@@ -1,6 +1,7 @@
 #if canImport(JavaScriptCore)
 import Foundation
 import Testing
+@testable import CodexBarCLI
 @testable import CodexBarCore
 
 struct VenicePluginGoldenTests {
@@ -85,6 +86,16 @@ struct VenicePluginGoldenTests {
         #expect(snapshot.primary == nil)
         #expect(snapshot.details.flatMap(\.rows).map(\.label) == ["Balance"])
         #expect(snapshot.detailRow(label: "Balance")?.value == fixture.expected)
+    }
+
+    @Test(arguments: [
+        (#""USD","balances":{"diem":null,"usd":12.34}"#, nil),
+        (#""DIEM","balances":{"diem":90.5,"usd":null},"diemEpochAllocation":100"#, 90.5),
+        (#""USD","balances":{"diem":null,"usd":0}"#, 0),
+    ] as [(String, Double?)])
+    func `guard measures an allocation and not a prepaid balance`(fields: String, remaining: Double?) async throws {
+        let snapshot = try await Self.fetch(#"{"canConsume":true,"consumptionCurrency":\#(fields)}"#)
+        #expect(CodexBarCLI.guardRemainingHeadroom(for: snapshot.primary) == remaining)
     }
 
     @Test(arguments: [

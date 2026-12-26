@@ -20,10 +20,12 @@ ApplicationWindow {
     readonly property var capsuleEntry: selectedEntry || desktop.entries[0]
     // Quota windows, or a monthly spend or credit limit when the provider reports none.
     readonly property var capsuleRows: Usage.headlineRows(capsuleEntry).slice(0, 2)
+    // A prepaid provider reports an amount and no quota window.
+    readonly property string capsuleBalance: !capsuleRows.length && capsuleEntry && capsuleEntry.balance || ""
     readonly property bool capsuleRefreshFailed: !!desktop.error || !!(capsuleEntry && capsuleEntry.failed)
     readonly property string capsuleStatus: desktop.busy ? "Refreshing…" :
         capsuleRefreshFailed ? "Refresh failed" :
-        desktop.stale ? "Stale" : !capsuleRows.length ? "No usage" :
+        desktop.stale ? "Stale" : !capsuleRows.length && !capsuleBalance ? "No usage" :
         desktop.updated ? "Up to date" : "Waiting…"
     readonly property string capsuleStatusIcon: desktop.busy ? "↻" :
         capsuleRefreshFailed ? "!" :
@@ -41,7 +43,8 @@ ApplicationWindow {
         const mode = desktop.settings.quotaDisplay;
         const quotas = capsuleRows.map(metric =>
             metric.label + " " + Usage.quotaValue(metric.remaining, mode) + "%");
-        const values = quotas.length ? quotas.join(" · ") + (mode === "used" ? " used" : " left") : "Usage unavailable";
+        const values = quotas.length ? quotas.join(" · ") + (mode === "used" ? " used" : " left") :
+            capsuleBalance ? "Balance " + capsuleBalance : "Usage unavailable";
         return Usage.providerName(entry.provider) + " · " + values + (desktop.stale ? " · Stale" : "");
     }
 
@@ -243,6 +246,14 @@ ApplicationWindow {
                             color: window.secondaryText
                         }
                     }
+                }
+                Label {
+                    visible: !!window.capsuleBalance
+                    text: window.capsuleBalance
+                    textFormat: Text.PlainText
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    color: window.primaryText
                 }
                 Label {
                     text: window.capsuleStatusIcon
@@ -485,7 +496,8 @@ ApplicationWindow {
                                         visible: weeklyPools.length === 0
                                         text: headline ?
                                             Usage.quotaValue(headline.remaining, desktop.settings.quotaDisplay) + "% " +
-                                            (desktop.settings.quotaDisplay === "used" ? "used" : "left") : "—"
+                                            (desktop.settings.quotaDisplay === "used" ? "used" : "left") : modelData.balance || "—"
+                                        textFormat: Text.PlainText
                                         color: window.secondaryText; font.pixelSize: 12
                                     }
                                 }

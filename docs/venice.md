@@ -19,7 +19,9 @@ uses that API account even when Web is configured.
 
 A spendable USD or DIEM balance without an epoch allocation has no limit to measure against. CodexBar shows it as an
 amount, without a usage bar, and the menu bar **Auto %** and **Balance** elements show that amount. CLI JSON has no
-`usage.primary` in this case; read the **Balance** row in `usage.details`. A DIEM epoch allocation keeps its percentage.
+`usage.primary` in this case; read the **Balance** row in `usage.details` instead of `usage.primary.resetDescription`. For the same reason
+`codexbar guard --provider venice` exits `69` (`window-unavailable`) in this case; see [CLI](cli.md). A DIEM epoch
+allocation keeps its percentage, and guard still measures it.
 
 If the API blocks consumption, CodexBar keeps the exhausted indicator and still shows a fetched balance as a neutral
 currency amount. It prefers the reported consumption currency, falls back to the other known balance, and preserves

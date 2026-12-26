@@ -387,6 +387,15 @@ test('a prepaid balance row counts as usage without inventing a quota window', (
     assert.equal(row.error, '');
     assert.equal(row.details[0].rows[0].value, '$12.34');
     assert.equal(model.cardRows(row).length, 0);
+    assert.equal(row.balance, '$12.34');
+    for (const detail of [false, true])
+        assert.equal(model.barSegments([row], 'remaining', {detail})[0].text, '$12.34');
+    const [measured] = model.rows(JSON.stringify([{provider: 'venice', usage: {details, primary: {usedPercent: 25}}}]));
+    assert.equal(model.barSegments([measured])[0].text, '75%', 'a measured quota leads');
+    const [long] = model.rows(JSON.stringify([{provider: 'venice',
+        usage: {details: [{rows: [{label: 'Balance', value: 'private@example.com ' + '9'.repeat(90)}]}]}}]));
+    assert.equal(long.balance.length, 40);
+    assert.doesNotMatch(long.balance, /private/);
     const [failed] = model.rows(JSON.stringify([{provider: 'venice', error: {message: 'private'}, usage: {details}}]));
     assert.match(failed.error, /^Usage unavailable/);
     for (const other of [{label: 'Plan', value: 'Pro'}, {label: 'Balance', value: ''}]) {

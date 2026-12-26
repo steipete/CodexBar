@@ -407,12 +407,15 @@ QJsonObject DesktopController::snapshot() const {
         }
         // A monthly spend or credit limit stays out of `windows`, which hold percentage quotas only.
         const auto limit = row.value("limit").toMap();
+        const auto balance = row.value("balance").toString();
         // Plan, status and balances carry no account identity; accountLabel stays out of IPC.
         compact.append(QJsonObject{{"provider", row.value("provider").toString()},
             {"windows", windows},
             {"limit", limit.isEmpty() ? QJsonValue() : QJsonValue(display(limit))},
-            // Adapters that draw `windows` only, as Omarchy's popup does, keep the message for limit- or balance-only entries.
-            {"error", windows.isEmpty() && row.value("error").toString().isEmpty() ? "No quota windows reported." : row.value("error").toString()},
+            // Adapters that draw `windows` and `balance` only, as Omarchy's popup does, keep the message for limit-only entries.
+            {"error", windows.isEmpty() && balance.isEmpty() && row.value("error").toString().isEmpty() ?
+                "No quota windows reported." : row.value("error").toString()},
+            {"balance", balance},
             {"plan", row.value("plan").toString()},
             {"status", row.value("status").toString()},
             {"statusLevel", row.value("statusLevel").toString()},

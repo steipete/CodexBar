@@ -1,7 +1,8 @@
 # CodexBar for Omarchy
 
 A compact Quickshell bar adapter for the [Linux desktop app](../Linux/README.md).
-The popup shows remaining quota and reset times; Usage & Spend and Settings open
+The popup shows remaining quota and reset times, or the balance of a prepaid provider
+without a quota; Usage & Spend and Settings open
 separate native windows. One desktop process owns provider polling, settings,
 notifications, and spending scans, including when multiple monitors show the bar.
 Requires Omarchy's plugin-based shell; older Waybar installations are not supported.

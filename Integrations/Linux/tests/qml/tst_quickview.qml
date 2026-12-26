@@ -191,7 +191,15 @@ TestCase {
             tryVerify(function() { return shown("All Systems Operational"); });
             verify(shown("Balance: $12.34"));
             verify(!shown("No quota windows reported."));
+            view.selectedIndex = -1;
+            tryVerify(function() { return shown("$12.34"); });
+            verify(!shown("—"));
+            view.setPinned(true);
+            compare(view.capsuleStatus, "Up to date");
+            compare(view.capsuleSummary, "Venice · Balance $12.34");
+            verify(shown("$12.34"));
         } finally {
+            view.setPinned(false);
             desktop.entries = previousEntries;
         }
     }

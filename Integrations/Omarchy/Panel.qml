@@ -180,6 +180,11 @@ Panel {
                             width: content.width; spacing: Style.space(6)
                             Caption { text: modelData.provider.toUpperCase(); font.bold: true }
                             Caption { text: modelData.error; visible: text !== "" }
+                            Caption {
+                                // Prepaid providers have no quota window. Older backends omit the field.
+                                text: "Balance · " + modelData.balance
+                                visible: !modelData.windows.length && !!modelData.balance
+                            }
                             Repeater {
                                 model: modelData.windows
                                 Column {
