@@ -2634,6 +2634,9 @@
 "Google AI Ultra cost summary is not available." = "خلاصه هزینه Google AI Ultra در دسترس نیست.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "نمایش مصرف Proton Lumo";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "نمایش مصرف Fireworks Nexus";
+"Trial" = "دورهٔ آزمایشی";
 "cache_savings_title" = "صرفه‌جویی حافظهٔ نهان با قیمت فهرست API";
 "cache_savings_help" = "برآورد همان پرامپت‌ها به‌صورت ورودی عادی با قیمت فهرست API، جدا از هزینهٔ اشتراک. برای مدت نامشخص نوشتن حافظهٔ نهان از نرخ یک‌ساعته استفاده می‌شود. درخواست‌های بدون قیمت یا خارج از قیمت‌گذاری API لحاظ نمی‌شوند.";
 "cache_savings_ratio" = "صرفه‌جویی / هزینهٔ API همان درخواست‌ها: %@ برابر.";

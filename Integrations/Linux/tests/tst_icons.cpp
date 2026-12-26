@@ -50,6 +50,9 @@ private slots:
             for (int x = 0; x < image.width(); ++x)
                 tinted |= image.pixelColor(x, y) == QColor("#123456");
         QVERIFY(tinted);
+        QVERIFY(QFile::exists(":/logos/ProviderIcon-fireworks_nexus.svg"));
+        QVERIFY(!provider.requestImage("fireworks_nexus?color=123456", nullptr, QSize(48, 48)).isNull());
+        QVERIFY(provider.requestImage("unknown_plugin", nullptr, QSize(48, 48)).isNull());
         QVERIFY(provider.requestImage("../outside", nullptr, QSize(36, 36)).isNull());
     }
 };

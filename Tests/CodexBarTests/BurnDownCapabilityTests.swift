@@ -37,6 +37,7 @@ struct BurnDownCapabilityTests {
                 .higgsfield,
                 .googleaiultra,
                 .lumo,
+                .fireworks_nexus,
             ]
                 .contains(provider) ? [] : [provider]
             for minutes in [90, 300, 1440, 10080, 43200] {

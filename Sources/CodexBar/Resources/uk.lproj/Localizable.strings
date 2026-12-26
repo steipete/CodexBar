@@ -2630,6 +2630,9 @@
 "Google AI Ultra cost summary is not available." = "Зведення витрат Google AI Ultra недоступне.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Показувати використання Proton Lumo";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Показувати використання Fireworks Nexus";
+"Trial" = "Пробний період";
 "cache_savings_title" = "Економія кешу за прайс-листом API";
 "cache_savings_help" = "Оцінка тих самих запитів як звичайного вводу за прайс-листом API, окремо від передплати. Для невідомого строку запису кешу застосовується годинний тариф. Запити без ціни або без тарифу API виключено.";
 "cache_savings_ratio" = "Економія / вартість API тих самих запитів: %@×.";

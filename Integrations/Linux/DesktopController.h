@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ProviderId.h"
+
 #include <QJSEngine>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -12,6 +14,7 @@
 
 class DesktopController : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QRegularExpression providerIdPattern READ providerIdPattern CONSTANT)
     Q_PROPERTY(QVariantList providers READ providers NOTIFY settingsChanged)
     Q_PROPERTY(bool launchAtLogin READ launchAtLogin NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
@@ -31,6 +34,7 @@ public:
     explicit DesktopController(const QString &cliOverride, QObject *parent = nullptr);
     ~DesktopController() override;
     bool listen(const QString &socket);
+    QRegularExpression providerIdPattern() const { return desktopProviderIdPattern(); }
     QVariantList providers() const { return m_providers; }
     bool launchAtLogin() const;
     Q_INVOKABLE bool setLaunchAtLogin(bool enabled);

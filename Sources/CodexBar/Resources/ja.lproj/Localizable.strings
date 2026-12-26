@@ -2630,6 +2630,9 @@
 "Google AI Ultra cost summary is not available." = "Google AI Ultra のコスト概要は利用できません。";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Proton Lumo の使用状況を表示";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Fireworks Nexus の使用状況を表示";
+"Trial" = "試用期間";
 "cache_savings_title" = "API定価でのキャッシュ節約額";
 "cache_savings_help" = "同じプロンプトを通常入力としてAPI定価で課金した場合の推定で、サブスクリプション料金とは別です。保存期間が不明なキャッシュ書き込みには1時間の料金を適用します。価格不明またはAPI価格の対象外のリクエストは除外します。";
 "cache_savings_ratio" = "節約額 / 同じリクエストのAPI推定費用：%@倍。";

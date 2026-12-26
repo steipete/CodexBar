@@ -2636,6 +2636,9 @@
 "Google AI Ultra cost summary is not available." = "Souhrn nákladů Google AI Ultra není k dispozici.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Zobrazit využití Proton Lumo";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Zobrazit využití Fireworks Nexus";
+"Trial" = "Zkušební období";
 "cache_savings_title" = "Úspora z mezipaměti podle ceníku API";
 "cache_savings_help" = "Odhad pro stejné prompty účtované jako běžný vstup podle ceníku API, nezávisle na poplatcích za předplatné. Pro neznámou dobu zápisu do mezipaměti se použije hodinová sazba. Požadavky bez ceny a bez ceníku API jsou vyloučeny.";
 "cache_savings_ratio" = "Úspora / odpovídající náklady podle ceníku API: %@×.";

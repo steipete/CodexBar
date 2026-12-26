@@ -2633,6 +2633,9 @@
 "Google AI Ultra cost summary is not available." = "Google AI Ultra maliyet özeti kullanılamıyor.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Proton Lumo kullanımını göster";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Fireworks Nexus kullanımını göster";
+"Trial" = "Deneme süresi";
 "cache_savings_title" = "API liste fiyatlarıyla önbellek tasarrufu";
 "cache_savings_help" = "Aynı istemlerin API liste fiyatlarıyla normal girdi olarak ücretlendirilme tahmini; abonelik ücretlerinden ayrıdır. Bilinmeyen önbellek yazma süreleri için bir saatlik tarife kullanılır. Fiyatı veya API fiyatı olmayan istekler hariç tutulur.";
 "cache_savings_ratio" = "Tasarruf / aynı isteklerin API maliyeti: %@×.";

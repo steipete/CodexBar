@@ -2620,6 +2620,9 @@
 "Google AI Ultra cost summary is not available." = "Google AI Ultra 成本摘要不可用。";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "显示 Proton Lumo 用量";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "显示 Fireworks Nexus 用量";
+"Trial" = "试用期";
 "cache_savings_title" = "按 API 标价估算的缓存节省";
 "cache_savings_help" = "估算相同提示词作为普通输入按 API 标价计费的差额，与订阅费用分开。缓存写入时长未知时使用一小时费率。未定价或不适用 API 价格的请求不计入。";
 "cache_savings_ratio" = "节省额 / 同批请求的 API 估算费用：%@ 倍。";

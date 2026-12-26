@@ -93,7 +93,7 @@ QJSValue DesktopController::call(const QJSValue &model, const QString &function,
 }
 
 bool DesktopController::validate(QVariantMap &values) {
-    if (!QRegularExpression("^[a-z0-9-]{1,80}$").match(values.value("provider").toString()).hasMatch()) {
+    if (!providerIdPattern().match(values.value("provider").toString()).hasMatch()) {
         m_configError = "Enter a provider ID such as codex, claude, both, or enabled."; return false;
     }
     if (!QStringList{"auto", "oauth", "cli", "api", "web"}.contains(values.value("source").toString())) {
@@ -117,7 +117,7 @@ bool DesktopController::validate(QVariantMap &values) {
     }
     QStringList unique;
     for (const auto &id : order) {
-        if (!QRegularExpression("^[a-z0-9-]{1,80}$").match(id).hasMatch() ||
+        if (!providerIdPattern().match(id).hasMatch() ||
             QStringList{"all", "both", "enabled", "custom"}.contains(id) || unique.contains(id)) {
             m_configError = "The provider list contains an invalid or duplicate ID."; return false;
         }
@@ -507,7 +507,7 @@ void DesktopController::loadProviders() {
             const auto row = item.toObject();
             const auto id = row.value("provider").toString();
             const auto name = row.value("displayName").toString();
-            if (QRegularExpression("^[a-z0-9-]{1,80}$").match(id).hasMatch() && !name.isEmpty())
+            if (providerIdPattern().match(id).hasMatch() && !name.isEmpty())
                 providers.append(QVariantMap{{"provider", id}, {"displayName", name.left(100)}});
         }
         if (!providers.isEmpty()) { m_providers = providers; emit settingsChanged(); }

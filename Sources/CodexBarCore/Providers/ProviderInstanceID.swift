@@ -8,7 +8,9 @@ public struct ProviderInstanceID: RawRepresentable, Hashable, Codable, Sendable,
     }
 
     public init?(rawValue: String) {
-        guard Self.isValid(rawValue) else { return nil }
+        // A registered built-in may use a spelling outside the local ID grammar to avoid
+        // claiming a local plugin's saved configuration or approval on upgrade.
+        guard Self.isValidLocalID(rawValue) || UsageProvider(rawValue: rawValue) != nil else { return nil }
         self.rawValue = rawValue
     }
 
@@ -36,7 +38,7 @@ public struct ProviderInstanceID: RawRepresentable, Hashable, Codable, Sendable,
         try container.encode(self.rawValue)
     }
 
-    private static func isValid(_ rawValue: String) -> Bool {
+    static func isValidLocalID(_ rawValue: String) -> Bool {
         guard (1...64).contains(rawValue.utf8.count) else { return false }
         return rawValue.utf8.allSatisfy { byte in
             (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte) ||

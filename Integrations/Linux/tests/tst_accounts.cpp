@@ -10,6 +10,40 @@
 class AccountActionsTest : public QObject {
     Q_OBJECT
 private slots:
+    void nexusCatalogEntryCanBeSavedDirectlyAndInACustomList() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const auto originalConfig = qgetenv("XDG_CONFIG_HOME");
+        const auto restore = qScopeGuard([&] {
+            if (originalConfig.isNull()) qunsetenv("XDG_CONFIG_HOME");
+            else qputenv("XDG_CONFIG_HOME", originalConfig);
+        });
+        qputenv("XDG_CONFIG_HOME", temporary.path().toUtf8());
+        QFile cli(temporary.filePath("fake-cli"));
+        QVERIFY(cli.open(QIODevice::WriteOnly));
+        cli.write("#!/bin/sh\n"
+                  "if [ \"$1\" = config ]; then\n"
+                  "  echo '[{\"provider\":\"fireworks_nexus\",\"displayName\":\"Fireworks Nexus\"},"
+                  "{\"provider\":\"unknown_plugin\",\"displayName\":\"Invalid\"}]'\n"
+                  "else echo '[]'; fi\n");
+        cli.close();
+        QVERIFY(cli.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+        const QString id = "fireworks_nexus";
+        const QStringList order{"fireworks", id};
+        {
+            DesktopController controller(cli.fileName());
+            QTRY_COMPARE(controller.providers().size(), 1);
+            QCOMPARE(controller.providers().first().toMap().value("provider").toString(), id);
+            QVERIFY(!controller.saveSettings({{"provider", "unknown_plugin"}}));
+            QVERIFY(controller.saveSettings({{"provider", id}}));
+            QVERIFY(controller.saveSettings({{"provider", "custom"}, {"providerOrder", order}}));
+        }
+        DesktopController restored(cli.fileName());
+        QCOMPARE(restored.settings().value("provider").toString(), QString("custom"));
+        QCOMPARE(restored.settings().value("providerOrder").toStringList(), order);
+    }
+
     void onlySupportedActionsReachTheTerminal() {
         QTemporaryDir temporary;
         QVERIFY(temporary.isValid());
