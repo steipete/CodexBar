@@ -157,6 +157,66 @@ struct CostUsageStoreLocationTests {
     }
 
     @Test
+    func `an import that does not fit on the disk leaves the legacy store for a later open`() throws {
+        let fm = CostUsageTemporaryHome()
+        defer { try? fm.removeItem(at: fm.root) }
+        let location = CostUsageStoreLocation(cacheRoot: nil, fileManager: fm)
+        let support = location.databaseURL.deletingLastPathComponent()
+        try fm.createDirectory(at: location.cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.createDirectory(at: support, withIntermediateDirectories: true)
+        try self.withDatabase(location.cacheURL) { db in
+            let sql = "CREATE TABLE daily(tokens INTEGER); INSERT INTO daily VALUES (42);"
+            try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+        }
+        let size = try #require(try fm.attributesOfItem(atPath: location.cacheURL.path)[.size] as? Int64)
+        let tooSmall = size + CostUsageStoreLocation.importHeadroomBytes - 1
+
+        #expect(throws: CocoaError.self) {
+            try location.importLegacyStoreIfNeeded(fileManager: fm, availableCapacity: { _ in tooSmall })
+        }
+        #expect(!fm.fileExists(atPath: location.databaseURL.path))
+        #expect(fm.fileExists(atPath: location.cacheURL.path))
+        #expect(try fm.contentsOfDirectory(atPath: support.path).isEmpty)
+
+        try location.importLegacyStoreIfNeeded(fileManager: fm, availableCapacity: { _ in tooSmall + 1 })
+        #expect(fm.fileExists(atPath: location.databaseURL.path))
+        #expect(!fm.fileExists(atPath: location.cacheURL.path))
+    }
+
+    @Test
+    func `staging folders of an import that died are removed on a later open`() throws {
+        let fm = CostUsageTemporaryHome()
+        defer { try? fm.removeItem(at: fm.root) }
+        let location = CostUsageStoreLocation(cacheRoot: nil, fileManager: fm)
+        let support = location.databaseURL.deletingLastPathComponent()
+        try fm.createDirectory(at: support, withIntermediateDirectories: true)
+        try Data().write(to: location.databaseURL)
+        func staging(_ name: String, age: TimeInterval) throws -> URL {
+            let folder = support.appendingPathComponent(CostUsageStoreLocation.importPrefix + name)
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            let snapshot = folder.appendingPathComponent("cost-usage.sqlite")
+            try Data(count: 16).write(to: snapshot)
+            let date = Date(timeIntervalSinceNow: -age)
+            for url in [snapshot, folder] {
+                try fm.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+            }
+            return folder
+        }
+        let abandoned = try staging("abandoned", age: CostUsageStoreLocation.abandonedImportAge + 60)
+        // Another process can still be writing this one.
+        let running = try staging("running", age: 1)
+        let unrelated = support.appendingPathComponent(".import-note")
+        try Data().write(to: unrelated)
+        try fm.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: unrelated.path)
+
+        try location.importLegacyStoreIfNeeded(fileManager: fm)
+        #expect(!fm.fileExists(atPath: abandoned.path))
+        #expect(fm.fileExists(atPath: running.path))
+        #expect(fm.fileExists(atPath: unrelated.path))
+        #expect(fm.fileExists(atPath: location.databaseURL.path))
+    }
+
+    @Test
     func `invalid legacy files do not block a new store`() throws {
         let fm = CostUsageTemporaryHome()
         defer { try? fm.removeItem(at: fm.root) }

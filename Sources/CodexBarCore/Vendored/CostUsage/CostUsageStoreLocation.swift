@@ -101,9 +101,14 @@ package struct CostUsageStoreLocation: Sendable {
     }
 
     #if os(macOS)
-    func importLegacyStoreIfNeeded(fileManager fm: FileManager = .default) throws {
-        guard self.databaseURL != self.cacheURL,
-              try Self.fileType(at: self.databaseURL) == nil,
+    func importLegacyStoreIfNeeded(
+        fileManager fm: FileManager = .default,
+        availableCapacity: (URL) -> Int64? = Self.availableCapacity) throws
+    {
+        guard self.databaseURL != self.cacheURL else { return }
+        let directory = self.databaseURL.deletingLastPathComponent()
+        Self.removeAbandonedImports(in: directory, fileManager: fm)
+        guard try Self.fileType(at: self.databaseURL) == nil,
               let source = try Self.fileType(at: self.cacheURL) else { return }
         if source == .typeSymbolicLink {
             // An offline target must not be masked by creating an empty replacement.
@@ -114,10 +119,17 @@ package struct CostUsageStoreLocation: Sendable {
             return
         }
 
+        // The snapshot is a full copy. Retry on a later open rather than fill the disk.
+        if let available = availableCapacity(directory),
+           available < Self.legacyBytes(at: self.cacheURL) + Self.importHeadroomBytes
+        {
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+
         // A live app can still have committed rows in the WAL. Publish a complete snapshot
         // with an exclusive link so a concurrent first launch never replaces the winner.
-        let staging = self.databaseURL.deletingLastPathComponent()
-            .appendingPathComponent(".import-" + UUID().uuidString, isDirectory: true)
+        let staging = directory
+            .appendingPathComponent(Self.importPrefix + UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         defer { try? fm.removeItem(at: staging) }
         let snapshot = staging.appendingPathComponent(Self.filename)
@@ -143,6 +155,45 @@ package struct CostUsageStoreLocation: Sendable {
             }
             // Keep the WAL with the original if the database could not be removed.
             if suffix.isEmpty { break }
+        }
+    }
+
+    static let importPrefix = ".import-"
+    static let importHeadroomBytes: Int64 = 256 * 1024 * 1024
+    /// A running import keeps writing its snapshot, so an untouched staging folder belongs to an import that died.
+    static let abandonedImportAge: TimeInterval = 60 * 60
+
+    static func availableCapacity(_ url: URL) -> Int64? {
+        try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            .volumeAvailableCapacityForImportantUsage
+    }
+
+    private static func legacyBytes(at url: URL) -> Int64 {
+        ["", "-wal"].reduce(0) { total, suffix in
+            var info = stat()
+            guard stat(url.path + suffix, &info) == 0 else { return total }
+            return total + Int64(info.st_size)
+        }
+    }
+
+    static func removeAbandonedImports(in directory: URL, fileManager fm: FileManager, now: Date = Date()) {
+        guard let entries = try? fm.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: []) else { return }
+        for entry in entries where entry.lastPathComponent.hasPrefix(self.importPrefix) {
+            guard (try? self.fileType(at: entry)) == .typeDirectory else { continue }
+            let contents = (try? fm.contentsOfDirectory(
+                at: entry,
+                includingPropertiesForKeys: [.contentModificationDateKey],
+                options: [])) ?? []
+            let modified = ([entry] + contents).compactMap {
+                try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            }
+            guard let latest = modified.max(), now.timeIntervalSince(latest) > self.abandonedImportAge else {
+                continue
+            }
+            try? fm.removeItem(at: entry)
         }
     }
 
