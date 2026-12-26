@@ -381,6 +381,29 @@ test('a limit row follows the quota windows and needs a positive limit', () => {
     assert.equal(model.rows(JSON.stringify([{provider: 'codex', usage: {}}]))[0].error, 'No quota windows reported.');
     assert.equal(model.cardRows(null).length, 0);
 });
+test('a prepaid balance row counts as usage without inventing a quota window', () => {
+    const details = [{title: 'Credits', rows: [{label: 'Balance', value: '$12.34'}]}];
+    const [row] = model.rows(JSON.stringify([{provider: 'venice', usage: {details}}]));
+    assert.equal(row.error, '');
+    assert.equal(row.details[0].rows[0].value, '$12.34');
+    assert.equal(model.cardRows(row).length, 0);
+    assert.equal(row.balance, '$12.34');
+    for (const detail of [false, true])
+        assert.equal(model.barSegments([row], 'remaining', {detail})[0].text, '$12.34');
+    const [measured] = model.rows(JSON.stringify([{provider: 'venice', usage: {details, primary: {usedPercent: 25}}}]));
+    assert.equal(model.barSegments([measured])[0].text, '75%', 'a measured quota leads');
+    const [long] = model.rows(JSON.stringify([{provider: 'venice',
+        usage: {details: [{rows: [{label: 'Balance', value: 'private@example.com ' + '9'.repeat(90)}]}]}}]));
+    assert.equal(long.balance.length, 40);
+    assert.doesNotMatch(long.balance, /private/);
+    const [failed] = model.rows(JSON.stringify([{provider: 'venice', error: {message: 'private'}, usage: {details}}]));
+    assert.match(failed.error, /^Usage unavailable/);
+    for (const other of [{label: 'Plan', value: 'Pro'}, {label: 'Balance', value: ''}]) {
+        const [entry] = model.rows(JSON.stringify([{provider: 'venice',
+            usage: {details: [{title: 'Credits', rows: [other]}]}}]));
+        assert.equal(entry.error, 'No quota windows reported.', other.label);
+    }
+});
 test('a budget another provider already draws as a window gets no second limit row', () => {
     // LiteLLM, Bifrost, Munito and Soniox report their budget both as a window and as providerCost.
     const budget = {used: 25, limit: 100, currencyCode: 'USD', period: 'Personal budget'};

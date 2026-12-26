@@ -4,11 +4,17 @@ import Foundation
 struct MenuBarLayoutResetText: Hashable {
     let value: String?
 
-    init(window: MenuBarLayoutRenderWindow?, provider: ProviderInstanceID, now: Date, absolute: Bool) {
+    init(
+        window: MenuBarLayoutRenderWindow?,
+        balance: String? = nil,
+        provider: ProviderInstanceID,
+        now: Date,
+        absolute: Bool)
+    {
         let metadata = provider.firstPartyProvider.map { ProviderDescriptorRegistry.descriptor(for: $0).metadata }
         // Balance-only providers keep their documented legacy reset-token balance aliases.
-        let fallback = metadata?.usesDetailBackedWindow == true && metadata?.balanceOnly != true ? nil : window?
-            .resetDescription
+        let fallback = metadata?.usesDetailBackedWindow == true && metadata?.balanceOnly != true ? nil
+            : window?.resetDescription ?? balance
         self.value = window?.resetsAt.map { date in
             MenuBarDisplayText.formattedTime(date, style: absolute ? .absolute : .countdown, now: now)
         } ?? fallback
@@ -16,6 +22,23 @@ struct MenuBarLayoutResetText: Hashable {
 }
 
 extension MenuBarLayoutRenderer {
+    static func resetText(
+        for token: MenuBarLayoutToken,
+        data: MenuBarLayoutRenderData,
+        now: Date) -> MenuBarLayoutResetText?
+    {
+        let window = self.resetWindow(for: token, data: data)
+        // Without an automatic window, Auto % resolves to the balance; its reset tokens show the same amount.
+        let balance = token.resetWindow == .automatic && data.automatic == nil ? data.automaticText : nil
+        guard window != nil || balance != nil else { return nil }
+        return MenuBarLayoutResetText(
+            window: window,
+            balance: balance,
+            provider: data.provider,
+            now: now,
+            absolute: token.resetIsAbsolute)
+    }
+
     static func resetWindow(
         for token: MenuBarLayoutToken,
         data: MenuBarLayoutRenderData) -> MenuBarLayoutRenderWindow?

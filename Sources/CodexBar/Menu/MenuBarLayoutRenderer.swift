@@ -291,12 +291,8 @@ final class MenuBarLayoutRenderer {
         var resets: [MenuBarLayoutToken: MenuBarLayoutResetText] = [:]
         let resetText = layout.flattenedTokens(byID: conditionals)
             .compactMap { token -> MenuBarLayoutResetText? in
-                guard let window = Self.resetWindow(for: token, data: data), resets[token] == nil else { return nil }
-                let text = MenuBarLayoutResetText(
-                    window: window,
-                    provider: data.provider,
-                    now: options.now,
-                    absolute: token.resetIsAbsolute)
+                guard resets[token] == nil,
+                      let text = Self.resetText(for: token, data: data, now: options.now) else { return nil }
                 resets[token] = text
                 return text
             }
@@ -538,7 +534,7 @@ final class MenuBarLayoutRenderer {
     {
         // A balance fallback is not a second reset value when automatic percent already shows it.
         let duplicateBalanceReset = data.automaticText != nil && data.automatic?.resetsAt == nil
-            && data.automatic?.resetDescription == data.automaticText
+            && (data.automatic == nil || data.automatic?.resetDescription == data.automaticText)
             && (lines.joined().contains(.percent(window: .automatic))
                 || lines.joined().contains(.progressBar(window: .automatic)))
         func shouldRemove(_ token: MenuBarLayoutToken) -> Bool {

@@ -237,7 +237,7 @@ Provider subprocesses retain the caller's environment on both platforms.
   - Reuses the same provider, source, account, credits, and status flags as `codexbar usage`.
   - Cards become wider for long quota labels and token counts when the terminal has space left next to the grid. Text that still does not fit is clipped.
   - Account lines and plan badges are included in the card grid by default.
-  - `--brief` renders a compact table (Provider / Usage / Reset) instead of the card grid.
+  - `--brief` renders a compact table (Provider / Usage / Reset) instead of the card grid. Without a quota, Usage shows the balance for providers that report it as a detail row, such as Venice.
   - Antigravity quota-summary text and full cards show each visible quota bucket, including weekly limits. Unknown usage is shown as unavailable without a percentage or bar; brief cards retain an unavailable first quota and its reset context. Idle-family filtering is display-only, and raw usage JSON retains every window. Legacy model-quota responses keep their family labels.
   - Stdout is always rendered text; `--json-output` only affects stderr logs (no JSON card payload).
   - Failed providers are summarized in a footer (not rendered as error cards).
@@ -321,6 +321,7 @@ Provider subprocesses retain the caller's environment on both platforms.
   - `--timeout <seconds>` bounds the complete fetch (range: `0...86400`; default: `60`; `0` disables this guard-level deadline while provider-specific timeouts still apply).
   - `--json` emits the provider, window, remaining quota, threshold, decision, unavailable reason, and exit code; add `--pretty` for formatted JSON.
   - Stable guard exit codes: `0` means safe, `1` means below threshold, `64` (`EX_USAGE`) means invalid arguments, and `69` (`EX_UNAVAILABLE`) means the quota could not be checked or the selected window is unavailable. `--fail-open` changes only unavailable results from `69` to `0`; JSON still reports `decision: "unknown"` and the reason.
+  - A prepaid balance has no limit, so it has no percentage to compare: a spendable Venice API balance without a DIEM epoch allocation exits `69` with `window-unavailable`. To gate on the amount, read the **Balance** row in `usage.details` from `codexbar usage --provider venice --format json`. A DIEM epoch allocation is still measured, and a blocked or empty balance still exits `1`.
   - Guard fetches are read-only and use background interaction policy, matching `codexbar usage`; they never request interactive Keychain access.
 - `--provider <id|both|all>` (default: enabled providers in config; falls back to defaults when missing).
   - Accepts raw IDs from `codexbar config providers --format json` as well as CLI names and aliases. For example, `alibabatokenplan` and `alibaba-token-plan` select the same provider; existing CLI names and aliases take precedence if names overlap.

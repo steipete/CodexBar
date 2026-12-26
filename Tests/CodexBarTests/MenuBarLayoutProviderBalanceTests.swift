@@ -205,6 +205,29 @@ struct MenuBarLayoutProviderBalanceTests {
     }
 
     @Test
+    func `Venice prepaid balance replaces the percentage while an allocation keeps it`() async throws {
+        let prepaid = try await VenicePluginGoldenTests.fetch("""
+        {"canConsume":true,"consumptionCurrency":"USD","balances":{"diem":null,"usd":12.34},"diemEpochAllocation":null}
+        """)
+        let data = self.data(provider: .venice, snapshot: prepaid)
+        for token: MenuBarLayoutToken in [.balance, .percent(window: .automatic)] {
+            #expect(self.render(layout: MenuBarLayout(lines: [[token]]), data: data).attributedTitle.string == "$12.34")
+        }
+        for reset: MenuBarLayoutToken in [.resetCountdown, .resetAbsolute] {
+            for tokens in [[reset], [.percent(window: .automatic), .separatorDot, reset]] {
+                let output = self.render(layout: MenuBarLayout(lines: [tokens]), data: data)
+                #expect(output.attributedTitle.string == "$12.34")
+            }
+        }
+        let allocation = try await VenicePluginGoldenTests.fetch("""
+        {"canConsume":true,"consumptionCurrency":"DIEM","balances":{"diem":75,"usd":12.34},"diemEpochAllocation":100}
+        """)
+        #expect(self.render(
+            layout: MenuBarLayout(lines: [[.percent(window: .automatic)]]),
+            data: self.data(provider: .venice, snapshot: allocation)).attributedTitle.string == "25%")
+    }
+
+    @Test
     func `TypeSafe plugin balance reaches automatic and explicit layout tokens`() async throws {
         let snapshot = try await TypeSafeTestFixture.fetch(engine: .quickJS)
         let data = self.data(provider: .typesafe, snapshot: snapshot)

@@ -75,6 +75,37 @@ struct VenicePresentationTests {
     }
 
     @Test
+    func `prepaid API balance shows no usage bar in the menu or the CLI`() async throws {
+        let snapshot = try await VenicePluginGoldenTests.fetch("""
+        {"canConsume":true,"consumptionCurrency":"USD","balances":{"diem":null,"usd":12.34}}
+        """)
+        let model = try Self.model(snapshot: snapshot, extras: false)
+        #expect(model.placeholder == nil)
+        #expect(model.metrics.isEmpty)
+        #expect(model.providerDetails.flatMap(\.rows).first { $0.label == "Balance" }?.value == "$12.34")
+        let input = CLICardBuildInput(
+            provider: .venice,
+            snapshot: snapshot,
+            credits: nil,
+            source: "api",
+            status: nil,
+            notes: [],
+            useColor: false,
+            resetStyle: .countdown,
+            weeklyWorkDays: nil,
+            now: Self.now)
+        let card = CLICardsRenderer.makeCard(input)
+        let output = CLICardsRenderer.render(cards: [card], failures: [], terminalWidth: 100, useColor: false)
+        #expect(output.contains("$12.34"))
+        #expect(!output.contains("%"))
+        let rows = CLICardsBriefRenderer.makeRows(cards: [CLICardsRenderer.makeCard(input, layout: .brief)])
+        let brief = CLICardsBriefRenderer.render(
+            rows: rows, failures: [], terminalWidth: 100, useColor: false, now: Self.now)
+        #expect(brief.contains("$12.34"))
+        #expect(!brief.contains("%"))
+    }
+
+    @Test
     func `blocked API balance is an amount rather than a reset time`() async throws {
         let snapshot = try await VenicePluginGoldenTests.fetch("""
         {"canConsume":false,"consumptionCurrency":"USD","balances":{"diem":null,"usd":0.09549}}

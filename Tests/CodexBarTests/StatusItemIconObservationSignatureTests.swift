@@ -467,7 +467,10 @@ struct StatusItemIconObservationSignatureTests {
             return controller.storeIconObservationSignature()
         }
 
-        for token in [automatic, .progressBar(window: .automatic), .conditional(id: rule.id)] {
+        let tokens: [MenuBarLayoutToken] = [
+            automatic, .progressBar(window: .automatic), .conditional(id: rule.id), .resetCountdown, .resetAbsolute,
+        ]
+        for token in tokens {
             settings.setMenuBarLayout(MenuBarLayout(lines: [[token]]), for: nil)
             settings.showOptionalCreditsAndExtraUsage = true
             let visible = signature(balance: 17.61)

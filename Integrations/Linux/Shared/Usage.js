@@ -99,6 +99,7 @@ function rows(text, showIdentity) {
         if (limit && !limit.resetsAt && entry.provider === "claude" && loginMethod !== "Admin API")
             limit.resetsAt = monthEnd(usage.providerCost.updatedAt);
         var credits = creditsRemaining(entry.credits);
+        var balance = balanceText(usage.details);
         return {
             provider: entry.provider,
             failed: !!entry.error,
@@ -117,12 +118,13 @@ function rows(text, showIdentity) {
             windows: windows,
             updatedAt: usage.updatedAt || "",
             credits: credits,
+            balance: balance,
             extraUsage: extraUsage,
             // Enterprise plans can report a monthly spend or credit limit and no quota windows.
             limit: limit,
             resetCredits: resetCredits(entry.resetCredits),
             error: entry.error ? "Usage unavailable. Check this provider’s CodexBar login/configuration." :
-                windows.length || limit ? "" : "No quota windows reported."
+                windows.length || limit || balance ? "" : "No quota windows reported."
         };
     });
 }
@@ -146,6 +148,16 @@ function command(settings) {
 function displayText(value, showIdentity) {
     var text = String(value || "").slice(0, 500);
     return showIdentity ? text : text.replace(/[^\s@]+@[^\s@]+/g, "[hidden email]");
+}
+
+// Prepaid providers report an amount in a detail row and no quota window. Bounded for bar text and IPC.
+function balanceText(details) {
+    if (!Array.isArray(details)) return "";
+    for (var i = 0; i < details.length; ++i) {
+        var row = (details[i].rows || []).find(function(item) { return /\bbalance$/i.test(item.label) && !!item.value; });
+        if (row) return displayText(row.value, false).slice(0, 40);
+    }
+    return "";
 }
 
 function chart(value) {
@@ -437,6 +449,8 @@ function laneSegments(entry, mode, options) {
     // last so the quota lanes read together. An unavailable pace gets no segment at all.
     if (settings.detail && settings.pace !== false && weekly && paceDeltaText(weekly.paceDelta))
         segments.push(paceDeltaText(weekly.paceDelta));
+    // A prepaid provider has no quota to lead with, so the bar shows its balance, as macOS does.
+    if (!windows.length && entry.balance) segments.push(entry.balance);
     return segments;
 }
 
