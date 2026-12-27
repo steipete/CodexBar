@@ -161,7 +161,12 @@ public final class ProviderPluginRuntime: @unchecked Sendable {
         let storageInstanceID = bundledPluginStorage
             ? Self.bundledStorageInstanceID(for: worker.manifest.id)
             : worker.manifest.id
-        let legacyStorageInstanceID = bundledPluginStorage ? worker.manifest.id : nil
+        let legacyStorageInstanceID: ProviderInstanceID? = {
+            guard bundledPluginStorage else { return nil }
+            let legacyID = worker.manifest.id
+            guard UserProviderPluginRegistry.plugin(for: legacyID) == nil else { return nil }
+            return legacyID
+        }()
         self.storage = worker.manifest.capabilities.contains(.persistentStorage)
             ? ProviderPluginStorage(
                 directory: storageDirectory ?? ProviderPluginStorage.defaultDirectory,

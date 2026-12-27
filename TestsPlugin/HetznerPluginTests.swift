@@ -398,6 +398,51 @@ struct HetznerPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `bundled storage does not migrate legacy state owned by a user plugin`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let providers = root.appendingPathComponent("providers")
+        let storage = root.appendingPathComponent("storage")
+        try FileManager.default.createDirectory(at: providers, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
+        let pluginURL = providers.appendingPathComponent("hetzner.js")
+        try Data("""
+        defineProvider({
+          id: "hetzner",
+          name: "Custom Hetzner",
+          endpoints: ["https://example.test"],
+          settings: [],
+          capabilities: ["persistent-storage"],
+          fetchUsage(ctx) {
+            if (ctx.storage.get("owner") !== "user-plugin") throw Error("user storage missing");
+            return { primary: { usedPercent: 5 } };
+          }
+        });
+        """.utf8).write(to: pluginURL)
+        let userPayload = #"{"version":1,"values":{"owner":"user-plugin"}}"#
+        try Data(userPayload.utf8).write(to: storage.appendingPathComponent("hetzner.json"))
+        let loader = UserProviderPluginLoader(
+            providersDirectory: providers,
+            cacheDirectory: root.appendingPathComponent("cache"),
+            storageDirectory: storage)
+        try await UserProviderPluginRegistry.$store.withValue(.init()) {
+            _ = UserProviderPluginRegistry.refresh(loader: loader)
+            _ = try await Self.fetch(
+                engine,
+                storageDirectory: storage,
+                replies: [
+                    .init(Self.pricingURL, #"{"pricing":{"currency":"EUR"}}"#),
+                    .init(Self.tokensURL + "1", #"{"inference_tokens":[],"meta":{"pagination":{"page":1,"next_page":null,"total_entries":0}}}"#),
+                ])
+            #expect(FileManager.default.fileExists(atPath: storage.appendingPathComponent("hetzner.json").path))
+            #expect(try String(contentsOf: storage.appendingPathComponent("hetzner.json")) == userPayload)
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `model transport failures still publish metered spend and caps`(
         engine: ProviderPluginEngineKind) async throws
     {

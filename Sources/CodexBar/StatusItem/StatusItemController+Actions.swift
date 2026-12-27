@@ -168,7 +168,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         originatingMenuID: ObjectIdentifier?,
         originatingMenuInteractionGeneration: Int?)
     {
-        let firstPartyProvider = provider?.firstPartyProvider
+        let firstPartyProvider = provider?.activeFirstPartyProvider
         let tracksFirstPartyCards = provider == nil || firstPartyProvider != nil
         let scope: ManualRefreshScope = provider.map(ManualRefreshScope.provider) ?? .global
         let scopedRefreshInFlight = provider.map { self.store.refreshingProviders.contains($0) }
