@@ -170,13 +170,149 @@ struct MistralBudgetAPITests {
         await #expect(throws: expected) { try await strategy.fetch(Self.context()) }
     }
 
+    @Test
+    func `parses percentage only API budget without deprecated initial budget or currency`() throws {
+        let payload = """
+        {"vibe_budget":{"usage_percentage":37.5,"included":true,"reset_at":"2027-02-01T00:00:00Z"},
+         "api_budget":{"usage_percentage":10,"included":false}}
+        """
+        let budgets = try MistralSubscriptionBudgetParser.parseAPIResponse(Data(payload.utf8))
+        #expect(budgets.api == nil)
+        let vibe = try #require(budgets.vibe)
+        #expect(vibe.usagePercentage == 37.5)
+        #expect(vibe.limit == nil)
+        #expect(vibe.currencyCode == nil)
+        let snapshot = MistralWebFetchStrategy.attachSubscriptionBudgets(
+            to: UsageSnapshot(primary: nil, secondary: nil, updatedAt: Date()),
+            budgets: budgets)
+        let plan = try #require(snapshot.extraRateWindows?.first { $0.id == "mistral-monthly-plan" })
+        #expect(plan.window.usedPercent == 37.5)
+        #expect(plan.window.resetDescription == nil)
+        #expect(plan.window.resetsAt != nil)
+    }
+
+    @Test
+    func `OIDC Vibe CLI session discovers workspace and fetches billing budget`() async throws {
+        let fixedNow = Date(timeIntervalSince1970: 1_790_000_000)
+        let idToken = Self.makeOIDCToken(exp: 1_790_003_600)
+        let vibeHome = "/tmp/vibe-oidc-fetch"
+        let tokenJSON = """
+        {"version":1,"issuer":"https://auth.mistral.ai","client_id":"829da7e7-628f-4795-829a-8cca609c76d4",\
+        "audience":"https://api.mistral.ai","subject":"sub-1","access_token":"acc-1","id_token":"\(idToken)",\
+        "expires_at":1790003600}
+        """
+        let storeData = try JSONSerialization.data(withJSONObject: [
+            "version": 1,
+            "entries": [MistralVibeCredentialResolver.oidcTokenEntry: tokenJSON],
+        ])
+        let storeJSON = try #require(String(bytes: storeData, encoding: .utf8))
+        let resolver = MistralVibeCredentialResolver(dependencies: .init(
+            platform: .linux,
+            readFile: { path, _, _ in path == "\(vibeHome)/oidc_tokens.json" ? storeJSON : nil },
+            readKeyring: { _, _ in nil }))
+
+        let strategy = MistralBudgetFetchStrategy(
+            transport: ProviderHTTPTransportHandler { request in
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(idToken)")
+                #expect(request.value(forHTTPHeaderField: "x-api-key") == nil)
+                #expect(!request.httpShouldHandleCookies)
+                if request.url?.path == "/v1/users/me/workspaces" {
+                    let body = #"{"workspaces":[{"id":"ws-42","organization_id":"org-99"}]}"#
+                    return try Self.response(request, status: 200, body: body)
+                }
+                #expect(request.url?.path == "/v1/billing/budget")
+                #expect(request.value(forHTTPHeaderField: "x-external-organization-id") == "org-99")
+                #expect(request.value(forHTTPHeaderField: "x-external-workspace-id") == "ws-42")
+                let body = #"{"vibe_budget":{"usage_percentage":62,"included":true}}"#
+                return try Self.response(request, status: 200, body: body)
+            },
+            credentialResolver: resolver,
+            now: { fixedNow })
+
+        let env = ["VIBE_HOME": vibeHome]
+        let context = Self.context(mode: .api, key: nil, extraEnv: env)
+        let result = try await strategy.fetch(context)
+        #expect(result.sourceLabel == "api")
+        let plan = try #require(result.usage.extraRateWindows?.first { $0.id == "mistral-monthly-plan" })
+        #expect(plan.window.usedPercent == 62)
+        #expect(plan.window.resetDescription == nil)
+    }
+
+    @Test
+    func `Auto falls back to Vibe CLI OIDC session when cookies are off or fail`() async throws {
+        let fixedNow = Date(timeIntervalSince1970: 1_790_000_000)
+        let idToken = Self.makeOIDCToken(exp: 1_790_003_600)
+        let vibeHome = "/tmp/vibe-auto-oidc"
+        let tokenJSON = """
+        {"version":1,"issuer":"https://auth.mistral.ai","client_id":"829da7e7-628f-4795-829a-8cca609c76d4",\
+        "audience":"https://api.mistral.ai","subject":"sub-1","access_token":"acc-1","id_token":"\(idToken)",\
+        "expires_at":1790003600,\
+        "tenant":{"selection":"","organization_id":"org-7","workspace_id":"ws-7"}}
+        """
+        let storeData = try JSONSerialization.data(withJSONObject: [
+            "version": 1,
+            "entries": [MistralVibeCredentialResolver.oidcTokenEntry: tokenJSON],
+        ])
+        let storeJSON = try #require(String(bytes: storeData, encoding: .utf8))
+        let resolver = MistralVibeCredentialResolver(dependencies: .init(
+            platform: .linux,
+            readFile: { path, _, _ in path == "\(vibeHome)/oidc_tokens.json" ? storeJSON : nil },
+            readKeyring: { _, _ in nil }))
+
+        let transport = ProviderHTTPTransportHandler { request in
+            if request.url?.host == "api.mistral.ai" {
+                let body = #"{"vibe_budget":{"usage_percentage":30,"included":true}}"#
+                return try Self.response(request, status: 200, body: body)
+            }
+            return try Self.response(request, status: 401, body: "{}")
+        }
+        let descriptor = MistralProviderDescriptor.makeDescriptor(
+            web: .init(transport: transport),
+            budget: .init(transport: transport, credentialResolver: resolver, now: { fixedNow }))
+
+        let context = Self.context(mode: .auto, key: nil, cookieSource: .off, extraEnv: ["VIBE_HOME": vibeHome])
+        let outcome = await descriptor.fetchPlan.fetchOutcome(context: context, provider: .mistral)
+        let result = try outcome.result.get()
+        #expect(result.sourceLabel == "api")
+        #expect(result.usage.extraRateWindows?.first?.window.usedPercent == 30)
+        #expect(outcome.attempts.map(\.wasAvailable) == [false, true])
+
+        let expiredBudget = MistralBudgetFetchStrategy(
+            transport: transport,
+            credentialResolver: resolver,
+            now: { Date(timeIntervalSince1970: 1_790_009_000) })
+        let expiredDescriptor = MistralProviderDescriptor.makeDescriptor(
+            web: .init(transport: transport),
+            budget: expiredBudget)
+        let manualContext = Self.context(
+            mode: .auto,
+            key: nil,
+            cookieSource: .manual,
+            extraEnv: ["VIBE_HOME": vibeHome])
+        let expiredOutcome = await expiredDescriptor.fetchPlan.fetchOutcome(context: manualContext, provider: .mistral)
+        #expect(throws: MistralBudgetError.expiredOIDCToken) { try expiredOutcome.result.get() }
+    }
+
+    private static func makeOIDCToken(exp: Double) -> String {
+        let header = Data(#"{"alg":"RS256"}"#.utf8).base64EncodedString()
+        let payload = Data(#"{"exp":\#(Int(exp))}"#.utf8).base64EncodedString()
+        return "\(header).\(payload).sig"
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
     private static func context(
         mode: ProviderSourceMode = .api,
         key: String? = key,
         selectedAccount: UUID? = nil,
-        cookieSource: ProviderCookieSource = .manual) -> ProviderFetchContext
+        cookieSource: ProviderCookieSource = .manual,
+        extraEnv: [String: String] = [:]) -> ProviderFetchContext
     {
-        let env = key.map { [MistralBudgetFetchStrategy.environmentKey: $0] } ?? [:]
+        var env = extraEnv
+        if let key {
+            env[MistralBudgetFetchStrategy.environmentKey] = key
+        }
         let browser = BrowserDetection(cacheTTL: 0)
         return ProviderFetchContext(
             runtime: .cli,

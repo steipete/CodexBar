@@ -2633,3 +2633,5 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ 청구 · %2$d회 요청 (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ 청구 · %2$d회 요청 (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code에서 로그아웃되었습니다. `claude auth login`을 실행하세요.";
+"API / Vibe CLI" = "API / Vibe CLI";
+"Optional when signed in with Mistral Vibe CLI. Also reads MISTRAL_API_KEY and ~/.vibe/.env." = "Mistral Vibe CLI에 로그인되어 있으면 선택 사항입니다. MISTRAL_API_KEY 및 ~/.vibe/.env도 읽습니다.";
