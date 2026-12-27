@@ -36,7 +36,10 @@ extension StatusItemController {
     /// `store.isStale` reports this Mac's fetch failures, not a remote account's state. Fleet usage is
     /// explicitly last-known data; its capture timestamp is exposed in the source description instead.
     func menuBarIsStale(for provider: UsageProvider) -> Bool {
-        !self.menuBarUsageSource(for: provider).isFleet && self.store.isStale(provider: provider)
+        if self.store.claudeSwapMenuBarSnapshotOverride(for: provider.instanceID) != nil {
+            return self.store.claudeSwapLastError != nil
+        }
+        return !self.menuBarUsageSource(for: provider).isFleet && self.store.isStale(provider: provider)
     }
 
     func isRefreshingLocalMenuBarUsage(_ provider: UsageProvider) -> Bool {
