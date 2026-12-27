@@ -1526,6 +1526,25 @@ extension UserProviderPluginTests {
 
 extension UserProviderPluginTests {
     @Test
+    func `installed plugins keep a newly reserved first-party id`() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try fixture.write(name: "hetzner.js", source: Self.javaScriptPlugin(id: "hetzner"))
+        let plugin = try #require(fixture.loader(transport: RecordingTransport(responseJSON: "{}")).discover()
+            .first?.plugin)
+        #expect(plugin.manifest.id.rawValue == "hetzner")
+        _ = UserProviderPluginRegistry
+            .refresh(loader: fixture.loader(transport: RecordingTransport(responseJSON: "{}")))
+        #expect(plugin.manifest.id.activeFirstPartyProvider == nil)
+        #expect(UsageProvider.hetzner.instanceID.activeFirstPartyProvider == nil)
+        let decoded = try JSONDecoder().decode(
+            CodexBarConfig.self,
+            from: Data(#"{"version":1,"providers":[{"id":"hetzner","enabled":true,"pluginSettings":{"TOKEN":"kept"}}]}"#
+                .utf8))
+        #expect(decoded.providerConfig(for: plugin.manifest.id)?.pluginSettings?["TOKEN"] == "kept")
+    }
+
+    @Test
     func `plugin CLI renders all standard window titles and JSON retains them`() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 extension UsageStore {
     func isEnabledProviderInstance(_ instanceID: ProviderInstanceID, now: Date) -> Bool {
-        if let provider = instanceID.firstPartyProvider {
+        if let provider = instanceID.activeFirstPartyProvider {
             return self.isProviderAvailable(provider, now: now)
         }
         return UserProviderPluginRegistry.plugin(for: instanceID) != nil
@@ -30,7 +30,7 @@ extension UsageStore {
     }
 
     func refreshUserPlugin(_ instanceID: ProviderInstanceID) async {
-        guard !Task.isCancelled, instanceID.firstPartyProvider == nil else { return }
+        guard !Task.isCancelled, instanceID.activeFirstPartyProvider == nil else { return }
         guard UserProviderPluginRegistry.plugin(for: instanceID) != nil,
               self.settings.isPluginEnabled(instanceID)
         else {
@@ -218,7 +218,7 @@ extension UsageStore {
         }
         let ids = Set(resetIDs).union(self.sessionQuotaTransitionStates.keys)
             .union(self.quotaLowHookUsage.keys.map(\.provider))
-        for id in ids where id.firstPartyProvider == nil {
+        for id in ids where id.activeFirstPartyProvider == nil {
             if UserProviderPluginRegistry.plugin(for: id) == nil || !self.settings.isPluginEnabled(id) {
                 self.clearUserPluginHookState(id)
             }

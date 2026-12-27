@@ -191,7 +191,7 @@ extension UsageStore {
             if Task.isCancelled {
                 break
             }
-            guard let provider = instanceID.firstPartyProvider else { continue }
+            guard let provider = instanceID.activeFirstPartyProvider else { continue }
             self.tokenRefreshSequenceProvider = instanceID
             await self.refreshTokenUsage(provider, force: force)
             self.tokenRefreshSequenceProvider = nil

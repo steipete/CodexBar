@@ -335,7 +335,9 @@ public final class UserProviderPluginLoader: @unchecked Sendable {
                 error: "Could not scan plugins directory: \(error.localizedDescription)")]
         }
 
-        var seen = Set(UsageProvider.allCases.map(\.instanceID))
+        // Provider-specific by design: hetzner was a valid user-plugin ID before this provider shipped.
+        let upgradePreservedIDs: Set<ProviderInstanceID> = [UsageProvider.hetzner.instanceID]
+        var seen = Set(UsageProvider.allCases.map(\.instanceID)).subtracting(upgradePreservedIDs)
         let results = urls.map { url in
             do {
                 let plugin = try self.load(fileURL: url)

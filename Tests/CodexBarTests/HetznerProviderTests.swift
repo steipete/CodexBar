@@ -151,6 +151,41 @@ struct HetznerProviderTests {
     }
 
     @Test
+    func `stored automatic layouts redraw when the estimated invoice amount changes`() throws {
+        let settings = self.makeSettings(suiteName: "HetznerProviderTests-automatic-signature")
+        settings.setMenuBarLayout(MenuBarLayout(lines: [[.icon, .percent(window: .automatic)]]), for: nil)
+        let (_, controller) = self.makeStoreAndController(settings: settings)
+        defer { controller.releaseStatusItemsForTesting() }
+        let first = try Self.cappedSnapshot(now: Date())
+        let second = try UsageSnapshot(
+            primary: first.primary,
+            secondary: nil,
+            providerCost: ProviderCostSnapshot(
+                used: 7.08,
+                limit: 0,
+                currencyCode: "EUR",
+                period: "Est. project invoice (excl. VAT)",
+                updatedAt: first.updatedAt),
+            details: first.details,
+            updatedAt: first.updatedAt,
+            identity: first.identity,
+            dataConfidence: .exact)
+        let firstSignature = controller.storedMenuBarLayoutSignature(
+            for: .hetzner, snapshot: first, scopedWeekly: nil, isFleet: false)
+        {
+            controller.menuBarLayoutWindows(provider: .hetzner, snapshot: first, now: Date())
+        }
+        let secondSignature = controller.storedMenuBarLayoutSignature(
+            for: .hetzner, snapshot: second, scopedWeekly: nil, isFleet: false)
+        {
+            controller.menuBarLayoutWindows(provider: .hetzner, snapshot: second, now: Date())
+        }
+        #expect(firstSignature != secondSignature)
+        #expect(firstSignature.contains("€7.07"))
+        #expect(secondSignature.contains("€7.08"))
+    }
+
+    @Test
     func `provider availability requires a configured project token`() throws {
         let settings = self.makeSettings(suiteName: "HetznerProviderTests-availability")
         let implementation = try #require(ProviderCatalog.implementation(for: .hetzner))

@@ -5,7 +5,7 @@ import SwiftUI
 
 extension StatusItemController {
     func switcherWeeklyRemaining(for instanceID: ProviderInstanceID) -> Double? {
-        guard let provider = instanceID.firstPartyProvider else {
+        guard let provider = instanceID.activeFirstPartyProvider else {
             return Self.pluginSwitcherMetricPercent(
                 snapshot: self.store.snapshot(for: instanceID),
                 showUsed: self.settings.usageBarsShowUsed,

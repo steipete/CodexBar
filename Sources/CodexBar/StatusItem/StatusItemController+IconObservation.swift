@@ -29,7 +29,7 @@ extension StatusItemController {
     private func providerStoreIconObservationSignature(
         for instanceID: ProviderInstanceID, showBrandPercent: Bool) -> String
     {
-        guard let provider = instanceID.firstPartyProvider else {
+        guard let provider = instanceID.activeFirstPartyProvider else {
             let layout = showBrandPercent ? self.menuBarLayoutRenderData(for: instanceID, now: Date()).hashValue : 0
             let signature = Self.pluginStoreIconObservationSignature(
                 for: instanceID,
@@ -201,17 +201,22 @@ extension StatusItemController {
         let showsBalance = tokens.contains(.balance) || metrics.contains(.balance)
         let showsOptionalCredits = self.settings.showOptionalCreditsAndExtraUsage
         guard showsBalance else {
-            // Auto percent and progress bars can display a prepaid wallet when no quota window is available.
-            guard tokens.contains(.percent(window: .automatic)) || tokens.contains(.progressBar(window: .automatic)),
-                  MenuBarLayoutBalanceResolver.prepaidBalanceCost(
-                      provider: provider, snapshot: snapshot, showsOptionalCredits: showsOptionalCredits) != nil
+            // Auto percent and progress bars can display prepaid wallets or Automatic spend currency.
+            guard tokens.contains(.percent(window: .automatic)) || tokens.contains(.progressBar(window: .automatic))
             else { return nil }
             let windows = windows()
-            return Self.menuBarLayoutAutomaticText(
+            let automatic = MenuBarLayoutRenderWindow(windows.automatic)
+            let automaticText = Self.menuBarLayoutAutomaticText(
                 provider: provider,
                 snapshot: snapshot,
-                automatic: MenuBarLayoutRenderWindow(windows.automatic),
+                automatic: automatic,
                 showsOptionalCredits: showsOptionalCredits)
+            let prepaid = MenuBarLayoutBalanceResolver.prepaidBalanceCost(
+                provider: provider, snapshot: snapshot, showsOptionalCredits: showsOptionalCredits)
+            let showsAutomaticSpend = ProviderDescriptorRegistry.descriptor(for: provider)
+                .presentation.automaticMenuBarShowsBalance
+            guard prepaid != nil || (showsAutomaticSpend && automaticText != nil) else { return nil }
+            return automaticText
         }
         // The rendered text only carries the remaining row. A `balance used` predicate reads the "Used"
         // row instead, which no display token surfaces, so sign both amounts exactly.

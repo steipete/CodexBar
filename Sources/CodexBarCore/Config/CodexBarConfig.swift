@@ -53,7 +53,7 @@ public struct CodexBarConfig: Codable, Sendable {
             let providerContainer = try providerDecoder.container(keyedBy: ProviderCodingKeys.self)
             let rawID = try providerContainer.decode(String.self, forKey: .id)
             let instanceID = ProviderInstanceID(rawValue: rawID)
-            if instanceID?.firstPartyProvider != nil {
+            if instanceID?.activeFirstPartyProvider != nil {
                 try providers.append(ProviderConfig(from: providerDecoder))
                 continue
             }
@@ -132,7 +132,7 @@ public struct CodexBarConfig: Codable, Sendable {
         struct RecordID: Decodable {
             let id: String
         }
-        guard entry.id.firstPartyProvider == nil else { throw CocoaError(.coderInvalidValue) }
+        guard entry.id.activeFirstPartyProvider == nil else { throw CocoaError(.coderInvalidValue) }
         let array = try OpaqueConfigJSON.providers(in: data)
         let decoder = JSONDecoder()
         let matches = try array.entries.filter {
@@ -201,7 +201,7 @@ public struct CodexBarConfig: Codable, Sendable {
             guard !seen.contains(provider.id) else { continue }
             seen.insert(provider.id)
             provider.modelRateLimits = provider.modelRateLimits.map(ProviderModelRateLimit.validated)
-            if let firstPartyProvider = provider.id.firstPartyProvider {
+            if let firstPartyProvider = provider.id.activeFirstPartyProvider {
                 ProviderDescriptorRegistry.descriptor(for: firstPartyProvider).normalizeConfig(&provider)
             }
             normalized.append(provider)
@@ -246,7 +246,7 @@ public struct CodexBarConfig: Codable, Sendable {
         metadata: [UsageProvider: ProviderMetadata] = ProviderDescriptorRegistry.metadata) -> [ProviderInstanceID]
     {
         self.providers.compactMap { config in
-            let enabled = config.enabled ?? config.id.firstPartyProvider
+            let enabled = config.enabled ?? config.id.activeFirstPartyProvider
                 .flatMap { metadata[$0]?.defaultEnabled } ?? false
             return enabled ? config.id : nil
         }
@@ -411,7 +411,7 @@ public struct ProviderConfig: Codable, Sendable, Identifiable {
     }
 
     package var manualTokenField: ProviderCredentialAdapter.ManualTokenField? {
-        guard let provider = self.id.firstPartyProvider else { return nil }
+        guard let provider = self.id.activeFirstPartyProvider else { return nil }
         return ProviderDescriptorRegistry.descriptor(for: provider).credentials?.manualTokenField
     }
 

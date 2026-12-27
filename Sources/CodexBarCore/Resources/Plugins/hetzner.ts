@@ -188,50 +188,76 @@ defineProvider({
       return cents;
     }
 
-    async function modelRoundedCents(tokenID: number): Promise<number> {
+    async function modelRoundedCents(tokenID: number): Promise<number | null> {
       const modelIDs = new Set<number>();
       let cents = 0;
       let page = 1;
       while (true) {
-        const body = await get(
-          `https://api.hetzner.com/v1/inference_tokens/${tokenID}/models?per_page=50&page=${page}`,
-          "inference token model",
-        );
+        const url = `https://api.hetzner.com/v1/inference_tokens/${tokenID}/models?per_page=50&page=${page}`;
+        const response = await ctx.http.get(url);
+        if (response.status === 401) {
+          throw ctx.fail.authenticationExpired(
+            "Hetzner rejected the project API token. Replace it in Settings or HETZNER_PROJECT_API_TOKEN.",
+          );
+        }
+        if (response.status === 403) {
+          throw ctx.fail.permissionDenied("Hetzner denied access. Use a read-only project token for this project.");
+        }
+        if (response.status === 429) {
+          throw ctx.fail.rateLimited("Hetzner is rate limiting requests. Wait and try again.");
+        }
+        if (response.status !== 200) return null;
+
+        let body: any;
+        try {
+          body = JSON.parse(response.bodyText);
+        } catch (error) {
+          void error;
+          return null;
+        }
         const pagination = body?.meta?.pagination;
-        if (!Array.isArray(body?.models) || pagination?.page !== page) invalid("inference token model");
+        if (!Array.isArray(body?.models) || pagination?.page !== page) return null;
 
         for (const model of body.models) {
-          if (!Number.isSafeInteger(model?.id) || model.id <= 0 || modelIDs.has(model.id)) {
-            invalid("inference token model");
-          }
+          if (!Number.isSafeInteger(model?.id) || model.id <= 0 || modelIDs.has(model.id)) return null;
           modelIDs.add(model.id);
-          cents += modelLineCents(model);
+          try {
+            cents += modelLineCents(model);
+          } catch (error) {
+            void error;
+            return null;
+          }
         }
 
         if (pagination.next_page === null) {
-          if (pagination.total_entries !== null && pagination.total_entries !== modelIDs.size) {
-            invalid("inference token model");
-          }
+          if (pagination.total_entries !== null && pagination.total_entries !== modelIDs.size) return null;
           break;
         }
-        if (pagination.next_page !== page + 1 || body.models.length === 0 || page >= maxPages) {
-          invalid("inference token model");
-        }
+        if (pagination.next_page !== page + 1 || body.models.length === 0 || page >= maxPages) return null;
         page = pagination.next_page;
       }
       return cents;
     }
 
-    async function collect(): Promise<TokenSpend[]> {
+    async function collect(): Promise<{ tokens: TokenSpend[]; modelsComplete: boolean }> {
       const listed = await listTokens();
       const tokens: TokenSpend[] = [];
+      let modelsComplete = true;
       for (const token of listed) {
         const meteredCents = ceilCents(token.usedText);
         // usage.net can stay 0.0000 while a model line still has billable amount, so always read /models.
-        const rounded = await modelRoundedCents(token.id);
-        tokens.push({ ...token, billedCents: Math.max(rounded, meteredCents) });
+        let billedCents = meteredCents;
+        if (modelsComplete) {
+          const rounded = await modelRoundedCents(token.id);
+          if (rounded == null) {
+            modelsComplete = false;
+          } else {
+            billedCents = Math.max(rounded, meteredCents);
+          }
+        }
+        tokens.push({ ...token, billedCents });
       }
-      return tokens;
+      return { tokens, modelsComplete };
     }
 
     function parseStoredLedger(candidate: unknown): Ledger | null {
@@ -256,7 +282,7 @@ defineProvider({
     }
 
     function parseLedgers(): Array<[string, Ledger]> {
-      const raw = ctx.storage.get("invoiceLedger");
+      const raw = withStorageRetry(() => ctx.storage.get("invoiceLedger"));
       if (raw == null) return [];
       try {
         const parsed = JSON.parse(raw) as { accounts?: unknown };
@@ -279,9 +305,37 @@ defineProvider({
       }
     }
 
+    function ledgerKey(scope: string): string {
+      return `invoiceLedger:${scope}`;
+    }
+
+    function withStorageRetry<T>(body: () => T): T {
+      let lastError: unknown;
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        try {
+          return body();
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      throw lastError;
+    }
+
+    function readScopeLedger(scope: string): Ledger | null {
+      const raw = withStorageRetry(() => ctx.storage.get(ledgerKey(scope)));
+      if (raw != null) {
+        try {
+          return parseStoredLedger(JSON.parse(raw));
+        } catch (error) {
+          void error;
+          return null;
+        }
+      }
+      return parseLedgers().find(([entryScope]) => entryScope === scope)?.[1] ?? null;
+    }
+
     function settleInvoice(scope: string, currency: string, currentMonth: string, currentCents: number) {
-      const accounts = parseLedgers();
-      const existing = accounts.find(([entryScope]) => entryScope === scope)?.[1];
+      const existing = readScopeLedger(scope);
       const currentIndex = monthIndex(currentMonth);
       const minIndex = currentIndex - maxLedgerHistoryMonths;
       const months =
@@ -321,9 +375,11 @@ defineProvider({
         month = nextMonth(month);
       }
 
-      const nextAccounts = accounts.filter(([entryScope]) => entryScope !== scope);
-      if (kept.length > 0) nextAccounts.push([scope, { currency, months: kept }]);
-      ctx.storage.set("invoiceLedger", JSON.stringify({ accounts: nextAccounts.slice(-maxLedgerScopes) }));
+      if (kept.length > 0) {
+        withStorageRetry(() => ctx.storage.set(ledgerKey(scope), JSON.stringify({ currency, months: kept })));
+      } else {
+        withStorageRetry(() => ctx.storage.remove(ledgerKey(scope)));
+      }
       const nextInvoiceCents = carryoverCents + currentCents;
       const cycleMonths = nextInvoiceCents > 0 ? span + 1 : 0;
       return { carryoverCents, nextInvoiceCents, cycleMonths };
@@ -343,14 +399,16 @@ defineProvider({
     // The figures are scoped to the current UTC month. Don't combine pages across a month boundary.
     const utcMonth = () => new Date(Date.now()).toISOString().slice(0, 7);
     let month = utcMonth();
-    let tokens = await collect();
+    let collected = await collect();
     if (month !== utcMonth()) {
       month = utcMonth();
-      tokens = await collect();
+      collected = await collect();
       if (month !== utcMonth()) {
         throw ctx.fail.providerUnavailable("Hetzner's reporting month changed during refresh.");
       }
     }
+    const tokens = collected.tokens;
+    const modelsComplete = collected.modelsComplete;
 
     const currentMonthCents = tokens.reduce((sum, token) => sum + token.billedCents, 0);
     const meteredUsed = tokens.reduce((sum, token) => sum + token.used, 0);
@@ -361,12 +419,20 @@ defineProvider({
     const cappedUsedNet = capped.reduce((sum, token) => sum + token.used, 0);
     const scope = ledgerScope(ctx.settings.getSecret("HETZNER_PROJECT_API_TOKEN") ?? "");
     let invoice: { carryoverCents: number; nextInvoiceCents: number; cycleMonths: number };
-    let carryoverUnavailable = false;
-    try {
-      invoice = settleInvoice(scope, currency, month, currentMonthCents);
-    } catch (error) {
-      void error;
-      carryoverUnavailable = true;
+    let carryoverUnavailable = !modelsComplete;
+    if (modelsComplete) {
+      try {
+        invoice = settleInvoice(scope, currency, month, currentMonthCents);
+      } catch (error) {
+        void error;
+        carryoverUnavailable = true;
+        invoice = {
+          carryoverCents: 0,
+          nextInvoiceCents: currentMonthCents,
+          cycleMonths: currentMonthCents > 0 ? 1 : 0,
+        };
+      }
+    } else {
       invoice = {
         carryoverCents: 0,
         nextInvoiceCents: currentMonthCents,
@@ -378,13 +444,15 @@ defineProvider({
     const carryover = invoice.carryoverCents / 100;
     const fmt = (value: number) => ctx.format.currency(value, currency);
     const minimum = currency === "EUR" ? "€10" : "$10";
-    const period = "Est. project invoice (excl. VAT)";
+    const period = modelsComplete ? "Est. project invoice (excl. VAT)" : "Consumed this month";
     const [year, monthNumber] = month.split("-").map(Number);
     const resetsAt = new Date(Date.UTC(year, monthNumber, 1)).toISOString();
 
     let timing = `No charges (${minimum} min or 3 mo)`;
     let timingProgress: number | undefined;
-    if (invoice.nextInvoiceCents >= 1000) {
+    if (carryoverUnavailable) {
+      timing = "Unavailable";
+    } else if (invoice.nextInvoiceCents >= 1000) {
       timing = "End of month (min met)";
     } else if (invoice.nextInvoiceCents > 0 && invoice.cycleMonths >= 3) {
       timing = "End of month (3-mo cycle)";
@@ -398,14 +466,16 @@ defineProvider({
       value: string;
       secondaryValue?: string;
       progress?: number;
-    }> = [
-      { label: period, value: fmt(nextInvoice) },
-      {
-        label: "Consumed this month",
-        value: fmt(meteredUsed),
-        ...(currentMonthInvoice > meteredUsed + 1e-9 ? { secondaryValue: fmt(currentMonthInvoice) } : {}),
-      },
-    ];
+    }> = modelsComplete
+      ? [
+          { label: period, value: fmt(nextInvoice) },
+          {
+            label: "Consumed this month",
+            value: fmt(meteredUsed),
+            ...(currentMonthInvoice > meteredUsed + 1e-9 ? { secondaryValue: fmt(currentMonthInvoice) } : {}),
+          },
+        ]
+      : [{ label: "Consumed this month", value: fmt(meteredUsed) }];
     if (carryoverUnavailable) {
       spendRows.push({ label: "Carried over", value: "Unavailable" });
     } else if (invoice.carryoverCents > 0) {
@@ -455,8 +525,10 @@ defineProvider({
             },
           }
         : {}),
-      cost: { used: nextInvoice, limit: 0, currency, period, resetsAt },
-      identity: { loginMethod: `Est. invoice: ${fmt(nextInvoice)}` },
+      cost: { used: modelsComplete ? nextInvoice : meteredUsed, limit: 0, currency, period, resetsAt },
+      identity: {
+        loginMethod: modelsComplete ? `Est. invoice: ${fmt(nextInvoice)}` : `Spend: ${fmt(meteredUsed)}`,
+      },
       details,
       dataConfidence: "exact",
     };

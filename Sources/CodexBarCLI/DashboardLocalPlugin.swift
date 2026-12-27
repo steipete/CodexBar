@@ -25,7 +25,7 @@ struct DashboardLocalPlugin: Sendable {
         guard let identityMode else { return [] }
         var number = 0
         return config.providers.enumerated().compactMap { index, record in
-            guard record.enabled == true, record.id.firstPartyProvider == nil,
+            guard record.enabled == true, record.id.activeFirstPartyProvider == nil,
                   ProviderSelection(argument: record.id.rawValue) == nil,
                   let plugin = plugins.first(where: { $0.manifest.id == record.id })
             else { return nil }

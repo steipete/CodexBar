@@ -306,7 +306,7 @@ extension CodexBarCLI {
     static func configProviderStatuses(_ config: CodexBarConfig) -> [ConfigProviderStatusResult] {
         let metadata = ProviderDescriptorRegistry.metadata
         var results = config.normalized().providers.map { providerConfig in
-            let provider = providerConfig.id.firstPartyProvider
+            let provider = providerConfig.id.activeFirstPartyProvider
             let meta = provider.flatMap { metadata[$0] }
             return ConfigProviderStatusResult(
                 config: providerConfig,

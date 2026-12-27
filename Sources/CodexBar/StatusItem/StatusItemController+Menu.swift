@@ -114,14 +114,14 @@ extension StatusItemController {
             }
         } else if let menuProvider = self.menuProviders[ObjectIdentifier(menu)] {
             self.lastMenuProvider = menuProvider
-            provider = menuProvider.firstPartyProvider
+            provider = menuProvider.activeFirstPartyProvider
         } else if menu === self.fallbackMenu {
             self.lastMenuProvider = self.store.enabledProvidersForDisplay().first ?? .codex
             provider = nil
         } else {
             let resolved = self.store.enabledProvidersForDisplay().first ?? .codex
             self.lastMenuProvider = resolved
-            provider = resolved.firstPartyProvider
+            provider = resolved.activeFirstPartyProvider
         }
 
         if self.isMenuRefreshEnabled, (provider?.instanceID ?? self.lastMenuProvider) == .codex {
@@ -374,7 +374,7 @@ extension StatusItemController {
             let instanceID = row.provider
             if index > 0 { menu.addItem(.separator()) }
             let identifier = "\(Self.overviewRowIdentifierPrefix)\(row.id)"
-            guard let provider = instanceID.firstPartyProvider,
+            guard let provider = instanceID.activeFirstPartyProvider,
                   let model = row.model
             else {
                 if let plugin = UserProviderPluginRegistry.plugin(for: instanceID) {
@@ -741,7 +741,7 @@ extension StatusItemController {
         width: CGFloat) -> NSView
     {
         ProviderSwitcherView(
-            providers: providerIDs.compactMap(\.firstPartyProvider),
+            providers: providerIDs.compactMap(\.activeFirstPartyProvider),
             pluginProviders: self.topLevelUserProviderPlugins(),
             providerOrder: providerIDs,
             selected: selected,
@@ -856,7 +856,7 @@ extension StatusItemController {
         if enabled.isEmpty {
             return .codex // Provider-specific by design: an empty first-party menu preserves the Codex default.
         }
-        if let selected = self.selectedMenuProvider?.firstPartyProvider, enabled.contains(selected) {
+        if let selected = self.selectedMenuProvider?.activeFirstPartyProvider, enabled.contains(selected) {
             return selected
         }
         // Prefer an available provider so the default menu content matches the status icon.
@@ -869,7 +869,7 @@ extension StatusItemController {
             return self.resolvedMenuProvider()
         }
         if let provider = self.menuProviders[ObjectIdentifier(menu)] {
-            return provider.firstPartyProvider
+            return provider.activeFirstPartyProvider
         }
         if menu === self.fallbackMenu {
             return nil
@@ -923,7 +923,7 @@ extension StatusItemController {
                 self.store.scheduleForcedTokenRefresh()
             }
             let retryInstanceIDs = plan.providers
-            let retryProviders = retryInstanceIDs.compactMap(\.firstPartyProvider)
+            let retryProviders = retryInstanceIDs.compactMap(\.activeFirstPartyProvider)
             guard !retryInstanceIDs.isEmpty else {
                 self.clearSatisfiedDeferredMenuInteractionRefreshes(
                     for: visibleInstanceIDs)
@@ -984,7 +984,7 @@ extension StatusItemController {
             if Self.isUserPluginSelection(switcher.selection) { return [] }
             if switcher.selection == .overview {
                 return self.visibleOverviewProviderIDs(enabledProviders: enabledProviders)
-                    .compactMap(\.firstPartyProvider)
+                    .compactMap(\.activeFirstPartyProvider)
             }
         }
         if let provider = self.menuProvider(for: menu)

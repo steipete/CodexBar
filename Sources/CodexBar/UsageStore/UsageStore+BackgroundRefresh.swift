@@ -106,7 +106,7 @@ extension UsageStore {
             .union(self.errors.keys)
             .union(self.lastSourceLabels.keys)
             .union(self.refreshingProviders)
-            .filter { $0.firstPartyProvider == nil }
+            .filter { $0.activeFirstPartyProvider == nil }
         for instanceID in dynamicIDs where !enabledProviders.contains(instanceID) {
             self.clearUserPluginState(instanceID)
         }
@@ -117,7 +117,7 @@ extension UsageStore {
         availableProviders: Set<ProviderInstanceID>)
     {
         for instanceID in displayEnabledProviders where !availableProviders.contains(instanceID) {
-            guard let provider = instanceID.firstPartyProvider else { continue }
+            guard let provider = instanceID.activeFirstPartyProvider else { continue }
             self.clearProviderState(provider)
         }
     }

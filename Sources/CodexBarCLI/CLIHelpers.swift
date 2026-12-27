@@ -25,7 +25,7 @@ extension CodexBarCLI {
         do {
             return try Self.providerSelection(
                 rawOverride: rawOverride,
-                enabled: config.enabledProviders().compactMap(\.firstPartyProvider))
+                enabled: config.enabledProviders().compactMap(\.activeFirstPartyProvider))
         } catch {
             Self.exit(code: .failure, message: "Error: \(error.localizedDescription)", output: output, kind: .args)
         }

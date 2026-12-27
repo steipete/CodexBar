@@ -8,11 +8,11 @@ extension UsageStore {
 
     /// Compile-time implementation kinds for provider-specific fetch and bespoke UI boundaries.
     func enabledFirstPartyProviders() -> [UsageProvider] {
-        self.enabledProviders().compactMap(\.firstPartyProvider)
+        self.enabledProviders().compactMap(\.activeFirstPartyProvider)
     }
 
     func enabledFirstPartyProvidersForDisplay() -> [UsageProvider] {
-        self.enabledProvidersForDisplay().compactMap(\.firstPartyProvider)
+        self.enabledProvidersForDisplay().compactMap(\.activeFirstPartyProvider)
     }
 
     struct DeepSeekProfileTransition {

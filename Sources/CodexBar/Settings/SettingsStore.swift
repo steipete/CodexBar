@@ -1097,8 +1097,9 @@ extension SettingsStore {
         }
         self.providerOrder = Self.effectiveProviderOrder(order)
         let metadata = ProviderDescriptorRegistry.metadata
-        let defaults = UsageProvider.allCases.map { provider in
-            (id: provider.instanceID, enabled: metadata[provider]?.defaultEnabled ?? false)
+        let defaults = UsageProvider.allCases.compactMap { provider -> (id: ProviderInstanceID, enabled: Bool)? in
+            guard provider.instanceID.activeFirstPartyProvider != nil else { return nil }
+            return (id: provider.instanceID, enabled: metadata[provider]?.defaultEnabled ?? false)
         } + UserProviderPluginRegistry.all.map { plugin in
             (id: plugin.manifest.id, enabled: true)
         }
@@ -1155,7 +1156,7 @@ extension SettingsStore {
     }
 
     func orderedFirstPartyProviders() -> [UsageProvider] {
-        self.orderedProviders().compactMap(\.firstPartyProvider)
+        self.orderedProviders().compactMap(\.activeFirstPartyProvider)
     }
 
     func isProviderEnabled(provider: UsageProvider, metadata: ProviderMetadata) -> Bool {
@@ -1211,8 +1212,9 @@ extension SettingsStore {
         var ordered: [ProviderInstanceID] = []
 
         for instanceID in providers {
-            guard instanceID.firstPartyProvider != nil || UserProviderPluginRegistry.plugin(for: instanceID) != nil,
-                  seen.insert(instanceID).inserted else { continue }
+            guard instanceID.activeFirstPartyProvider != nil || UserProviderPluginRegistry
+                .plugin(for: instanceID) != nil,
+                seen.insert(instanceID).inserted else { continue }
             ordered.append(instanceID)
         }
 

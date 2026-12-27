@@ -75,7 +75,7 @@ enum DashboardSnapshotBuilder {
         usageBarsShowUsed: Bool = false) -> DashboardSnapshotPayload
     {
         let providers = requestedProviders
-            ?? config.enabledProviders().compactMap(\.firstPartyProvider)
+            ?? config.enabledProviders().compactMap(\.activeFirstPartyProvider)
         let rows = providers.enumerated().map { index, provider in
             let presentation = self.providerPresentation(
                 id: provider.rawValue,
@@ -254,7 +254,7 @@ enum DashboardSnapshotBuilder {
     {
         let provider = UsageProvider(rawValue: id)
         let descriptor = provider.map { ProviderDescriptorRegistry.descriptor(for: $0) }
-        let enabledProviders = Set(config.enabledProviders().compactMap(\.firstPartyProvider))
+        let enabledProviders = Set(config.enabledProviders().compactMap(\.activeFirstPartyProvider))
         let sortKey = config.orderedProviders().firstIndex { $0.rawValue == id }.map { $0 * 10 }
             ?? fallbackSortKey
         let accentOverride = ProviderInstanceID(rawValue: id)

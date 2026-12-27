@@ -39,12 +39,18 @@ at or under that minimum. Other products on the same account can already have tr
 CodexBar cannot confirm actual invoice status. It reconstructs only inference spend for the configured
 project token, treats €10.00 / $10.00 as meeting that reconstructed minimum, and cannot see unbilled
 months from before the first successful refresh. Amounts exclude VAT. Tokens deleted during the month
-can still appear on the invoice. The provider requires a complete response before it publishes a total.
+can still appear on the invoice. Token-list failures still abort the refresh. If a later `/models`
+request fails, CodexBar publishes the metered current-month spend and caps from the token list and
+withholds the rounded invoice estimate.
 
 The Automatic menu-bar metric shows the estimated invoice amount, while API key limit shows combined
 cap usage as a percentage. The Balance menu-bar element stays unavailable because Hetzner reports
 spend, not a remaining prepaid balance. If the local invoice ledger cannot be read or written,
-CodexBar still publishes current-month spend and caps and marks carryover unavailable.
+CodexBar still publishes current-month spend and caps and marks carryover and estimate timing
+unavailable. An installed user plugin whose ID is `hetzner` keeps that ID after upgrade.
+
+Each project token stores its invoice ledger under its own hashed storage key so concurrent refreshes
+for different projects cannot overwrite each other.
 
 The monochrome icon uses the H from the [Hetzner mark in Simple Icons](https://simpleicons.org/?q=hetzner).
 

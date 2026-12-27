@@ -56,8 +56,8 @@ extension StatusItemController {
         guard !self.settings.menuBarHidesCritters, self.stackedMergeIconProvidersIfActive() == nil else { return [] }
         let merged = self.shouldMergeIcons
         let providers = merged
-            ? [self.primaryProviderForUnifiedIcon()].compactMap(\.firstPartyProvider)
-            : self.statusItems.keys.compactMap(\.firstPartyProvider).filter(self.isVisible)
+            ? [self.primaryProviderForUnifiedIcon()].compactMap(\.activeFirstPartyProvider)
+            : self.statusItems.keys.compactMap(\.activeFirstPartyProvider).filter(self.isVisible)
         return providers.filter { provider in
             guard !merged || self.isEnabled(provider),
                   !self.shouldAnimate(provider: provider) else { return false }
@@ -93,7 +93,7 @@ extension StatusItemController {
 
     func applySplitIcons(phase: Double?) {
         for (id, item) in self.statusItems {
-            guard let provider = id.firstPartyProvider else { continue }
+            guard let provider = id.activeFirstPartyProvider else { continue }
             _ = self.applyIcon(for: provider, phase: phase, statusItem: item, merged: false)
         }
     }
@@ -246,10 +246,10 @@ extension StatusItemController {
         }
         let selected = self.primaryProviderForUnifiedIcon()
         defer {
-            let providers = rows?.providers ?? selected.firstPartyProvider.map { [$0] } ?? []
+            let providers = rows?.providers ?? selected.activeFirstPartyProvider.map { [$0] } ?? []
             self.updateMenuBarSourceDescription(for: button, providers: providers)
         }
-        guard let provider = selected.firstPartyProvider else {
+        guard let provider = selected.activeFirstPartyProvider else {
             guard let plugin = UserProviderPluginRegistry.plugin(for: selected) else { return false }
             let snapshot = self.store.menuBarSnapshot(for: selected)
             let showUsed = self.settings.usageBarsShowUsed
@@ -1109,11 +1109,11 @@ extension StatusItemController {
         let allowsPlugins = self.shouldMergeIcons && self.settings.unifiedIconSource == .currentSelection
         let localEnabled = allowsPlugins ? Set(self.store.enabledProviders()) : []
         let enabled = self.store.enabledProvidersForDisplay().filter { instanceID in
-            if let provider = instanceID.firstPartyProvider { return self.isEnabled(provider) }
+            if let provider = instanceID.activeFirstPartyProvider { return self.isEnabled(provider) }
             return allowsPlugins && localEnabled.contains(instanceID)
         }
         if self.settings.unifiedIconSource == .highestUsage, self.shouldMergeIcons {
-            let candidates = overview.compactMap(\.firstPartyProvider)
+            let candidates = overview.compactMap(\.activeFirstPartyProvider)
             if let highest = self.store.providerWithHighestUsage(
                 candidateProviders: candidates,
                 usageSource: self.menuBarUsageSource)

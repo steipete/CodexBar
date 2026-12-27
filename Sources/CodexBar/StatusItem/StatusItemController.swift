@@ -783,7 +783,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
 
     private func reorderProviderStatusItems(previousOrder: [ProviderInstanceID]) {
         let ordered = self.settings.orderedFirstPartyProviders().filter(self.isVisible)
-        guard ordered != previousOrder.compactMap(\.firstPartyProvider).filter(self.isVisible) else { return }
+        guard ordered != previousOrder.compactMap(\.activeFirstPartyProvider).filter(self.isVisible) else { return }
         let defaults = self.settings.userDefaults
         let maximum = MenuBarStatusItemPlacementPreflight.currentMaximumPreferredPosition()
         let keys = ordered.map {
