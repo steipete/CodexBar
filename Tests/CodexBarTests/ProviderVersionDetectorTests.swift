@@ -180,6 +180,83 @@ final class ProviderVersionDetectorTests: XCTestCase {
         XCTAssertEqual(state.callCount, 0)
     }
 
+    func test_claudeVersion_followsNativeBundleUpdatesWithoutRunningClaude() async throws {
+        let profile = try self.makeClaudeProfile(accountID: "account-a")
+        let files = FileManager.default
+        defer { try? files.removeItem(at: profile.root) }
+        let versions = profile.root.appendingPathComponent("claude/versions")
+        let entry = versions.appendingPathComponent("2.1.358")
+        let launcher = profile.root.appendingPathComponent("claude-bin")
+        try files.createSymbolicLink(at: launcher, withDestinationURL: entry)
+        var environment = profile.environment
+        environment["CLAUDE_CLI_PATH"] = launcher.path
+        let state = MockDetectorState()
+        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in state.increment() }
+
+        // Keep the launcher and intermediate version name fixed while the bundle changes.
+        for version in ["2.1.358", "2.1.359"] {
+            let target = "bundles/\(version)@abc.123/claude.app/Contents/MacOS/claude"
+            try self.makeClaudeExecutable(at: versions.appendingPathComponent(target))
+            try files.createSymbolicLink(atPath: entry.path, withDestinationPath: target)
+
+            let background = await ClaudeCLIBackgroundAvailability.withIsolatedStoreForTesting {
+                ProviderInteractionContext.$current.withValue(.background) {
+                    ProviderVersionDetector.claudeVersion(environment: environment)
+                }
+            }
+            let manual = ProviderInteractionContext.$current.withValue(.userInitiated) {
+                ProviderVersionDetector.claudeVersion(environment: environment)
+            }
+            XCTAssertEqual(background, version)
+            XCTAssertEqual(manual, version)
+            XCTAssertEqual(state.callCount, 0)
+            try files.removeItem(at: entry)
+        }
+    }
+
+    func test_claudeVersion_ignoresLookalikeBundlePaths() throws {
+        let profile = try self.makeClaudeProfile(accountID: "account-a")
+        defer { try? FileManager.default.removeItem(at: profile.root) }
+        let bundles = "claude/versions/bundles"
+        let executable = "claude.app/Contents/MacOS/claude"
+        for path in [
+            "\(bundles)/2.1.358/\(executable)",
+            "\(bundles)/2.1.358@/\(executable)",
+            "\(bundles)/2.1.358@ /\(executable)",
+            "\(bundles)/2.1.358@@abc/\(executable)",
+            "\(bundles)/2.1.358\n@abc/\(executable)",
+            "\(bundles)/2.1@abc/\(executable)",
+            "\(bundles)/2.1.358-beta@abc/\(executable)",
+            "other/versions/bundles/2.1.358@abc/\(executable)",
+            "\(bundles)/2.1.358@abc/claudeXapp/Contents/MacOS/claude",
+            "\(bundles)/2.1.358@abc/claude.app/MacOS/claude",
+            "\(bundles)/2.1.358@abc/claude.app/Contents/MacOS/helper",
+        ] {
+            let binary = profile.root.appendingPathComponent(path)
+            try self.makeClaudeExecutable(at: binary)
+            var environment = profile.environment
+            environment["CLAUDE_CLI_PATH"] = binary.path
+            XCTAssertNil(ProviderVersionDetector.claudeVersion(
+                environment: environment, allowCommandExecution: false), path)
+        }
+    }
+
+    func test_claudeVersion_ignoresDirectoryInPlaceOfBundleExecutable() async throws {
+        let profile = try self.makeClaudeProfile(accountID: "account-a")
+        defer { try? FileManager.default.removeItem(at: profile.root) }
+        let folder = profile.root.appendingPathComponent(
+            "claude/versions/bundles/2.1.358@abc/claude.app/Contents/MacOS/claude")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var environment = profile.environment
+        environment["CLAUDE_CLI_PATH"] = folder.path
+        let version = await ClaudeCLIBackgroundAvailability.withIsolatedStoreForTesting {
+            ProviderInteractionContext.$current.withValue(.background) {
+                ProviderVersionDetector.claudeVersion(environment: environment)
+            }
+        }
+        XCTAssertNil(version)
+    }
+
     func test_claudeVersion_disabledKeychainWithoutMarkerStillSkipsChild() async throws {
         let state = MockDetectorState()
         self.configureClaudeVersionHooks(state: state)
@@ -513,6 +590,15 @@ final class ProviderVersionDetectorTests: XCTestCase {
         ProviderInteractionContext.$current.withValue(.userInitiated) {
             ProviderVersionDetector.claudeVersion()
         }
+    }
+
+    private func makeClaudeExecutable(at binary: URL) throws {
+        // A FakeExecutable symlink would resolve outside the installation under test.
+        try FileManager.default.createDirectory(
+            at: binary.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
+        try Data().write(to: binary)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
     }
 
     private func makeClaudeProfile(accountID: String) throws -> (
