@@ -1,5 +1,5 @@
 import CodexBarCore
 
 struct AsideProviderImplementation: ProviderImplementation {
-    let id: UsageProvider = .aside
+    let id: UsageProvider = .asidecli
 }

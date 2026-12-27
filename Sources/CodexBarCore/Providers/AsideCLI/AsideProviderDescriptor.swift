@@ -2,10 +2,10 @@ import Foundation
 
 public enum AsideProviderDescriptor {
     public static let descriptor = ProviderDescriptor(
-        id: .aside,
+        id: .asidecli,
         menuBarMetrics: ProviderMenuBarMetricCapabilities(supported: [.automatic, .primary]),
         metadata: ProviderMetadata(
-            id: .aside,
+            id: .asidecli,
             displayName: "Aside",
             sessionLabel: "Weekly",
             weeklyLabel: "Weekly",
@@ -14,14 +14,14 @@ public enum AsideProviderDescriptor {
             supportsCredits: false,
             creditsHint: "",
             toggleTitle: "Show Aside usage",
-            cliName: "aside",
+            cliName: "asidecli",
             defaultEnabled: false,
             widgetSelectable: false,
             dashboardURL: nil,
             statusPageURL: nil),
         branding: ProviderBranding(
-            iconStyle: .init(provider: .aside),
-            iconResourceName: "ProviderIcon-aside",
+            iconStyle: .init(provider: .asidecli),
+            iconResourceName: "ProviderIcon-asidecli",
             color: ProviderColor(hex: 0x6266CF),
             confettiPalette: [.init(hex: 0x6266CF), .init(hex: 0xA5B4FC), .init(hex: 0xDDD6FE)]),
         tokenCost: ProviderTokenCostConfig(
@@ -30,16 +30,18 @@ public enum AsideProviderDescriptor {
         pace: .init(primary: .weekly),
         // A plan name cannot distinguish two accounts on the same tier.
         history: .init(alwaysTracksPlanUtilization: false, requiresSnapshotIdentity: true),
+        presentation: ProviderUsagePresentation(
+            optionalDetails: .init(hiddenTitlesWithoutOptionalUsage: [AsideCLIUsage.creditTitle])),
         fetchPlan: ProviderFetchPlan(
             sourceModes: [.auto, .cli],
             pipeline: ProviderFetchPipeline(resolveStrategies: { context in
                 context.sourceMode == .auto || context.sourceMode == .cli ? [AsideCLIFetchStrategy()] : []
             })),
-        cli: ProviderCLIConfig(name: "aside", versionDetector: nil))
+        cli: ProviderCLIConfig(name: "asidecli", versionDetector: nil))
 }
 
 struct AsideCLIFetchStrategy: ProviderFetchStrategy {
-    let id = "aside.cli"
+    let id = "asidecli.cli"
     let kind: ProviderFetchKind = .cli
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {

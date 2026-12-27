@@ -5,8 +5,10 @@ import Testing
 struct AsideProviderTests {
     @Test
     func `Aside is opt in and uses only the CLI`() throws {
-        let provider = try #require(UsageProvider(rawValue: "aside"))
+        let provider = try #require(UsageProvider(rawValue: "asidecli"))
         let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
+        let pluginID = try #require(ProviderInstanceID(rawValue: "aside"))
+        #expect(pluginID.firstPartyProvider == nil)
         #expect(!descriptor.metadata.defaultEnabled)
         #expect(descriptor.fetchPlan.sourceModes == [.auto, .cli])
         #expect(descriptor.metadata.browserCookieOrder == nil)
@@ -21,6 +23,7 @@ struct AsideProviderTests {
     func `weekly usage comes from the CLI and keeps add-ons separate`(mode: ProviderSourceMode) async throws {
         let binary = try Self.fixture("""
         [ -z "$OTHER_SECRET" ] || exit 1
+        [ -x "$BROWSER" ] && [ "$BROWSER" -ef ./open ] || exit 1
         case "$*" in
           --help) echo '  usage [options]  Show weekly credits' ;;
           'usage --json') echo '\(Self.quota)' ;;
@@ -40,9 +43,9 @@ struct AsideProviderTests {
         #expect(snapshot.primary?.windowMinutes == 10080)
         #expect(snapshot.primary?.resetsAt == Date(timeIntervalSince1970: 1_798_761_600))
         #expect(snapshot.secondary == nil)
-        #expect(snapshot.loginMethod(for: .aside) == "Pro")
+        #expect(snapshot.loginMethod(for: .asidecli) == "Pro")
         #expect(snapshot.identity?.accountEmail == nil)
-        #expect(snapshot.details.first?.rows.map(\.value) == ["Pro", "12"])
+        #expect(snapshot.details.flatMap(\.rows).map(\.value) == ["Pro", "12"])
     }
 
     @Test
@@ -86,7 +89,8 @@ struct AsideProviderTests {
         exit 1
         """)
         defer { try? FileManager.default.removeItem(at: binary) }
-        await #expect(throws: AsideCLIError.failed) {
+        let expected: AsideCLIError = message == "private-fixture" ? .failed : .signedOut
+        await #expect(throws: expected) {
             try await AsideCLIUsage.fetch(binary: binary.path, environment: [:])
         }
     }

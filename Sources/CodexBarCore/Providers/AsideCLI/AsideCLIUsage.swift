@@ -3,6 +3,7 @@ import Foundation
 enum AsideCLIError: LocalizedError, Equatable {
     case disabled
     case unsupported
+    case signedOut
     case failed
     case malformed
 
@@ -10,6 +11,7 @@ enum AsideCLIError: LocalizedError, Equatable {
         switch self {
         case .disabled: "Keychain access is disabled. The Aside CLI may need it to read your login."
         case .unsupported: "Update the Aside CLI to a version with the usage command."
+        case .signedOut: "Run `aside login` or sign in to Aside Browser, then refresh."
         case .failed: "Aside usage failed. Check your login with `aside usage`."
         case .malformed: "Aside returned invalid weekly usage. Check your Aside CLI version."
         }
@@ -17,6 +19,8 @@ enum AsideCLIError: LocalizedError, Equatable {
 }
 
 enum AsideCLIUsage {
+    static let creditTitle = "Credits"
+
     static func fetch(binary: String, environment: [String: String]) async throws -> UsageSnapshot {
         let allowed: Set = [
             "HOME", "PATH", "USER", "TMPDIR", "LANG", "LC_ALL", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
@@ -25,16 +29,19 @@ enum AsideCLIUsage {
         let env = environment.filter { allowed.contains($0.key) }
         func run(_ arguments: [String], timeout: TimeInterval) async throws -> String {
             do {
-                return try await SubprocessRunner.run(
+                let data = try await CLIUsageCommand.run(
                     binary: binary,
                     arguments: arguments,
                     environment: env,
-                    timeout: timeout,
-                    maxOutputBytes: 64 * 1024,
-                    standardInput: FileHandle.nullDevice,
-                    label: "aside \(arguments[0])").stdout
-            } catch SubprocessRunnerError.nonZeroExit {
+                    label: "aside",
+                    timeout: timeout)
+                guard let output = String(data: data, encoding: .utf8) else { throw AsideCLIError.malformed }
+                return output
+            } catch let SubprocessRunnerError.nonZeroExit(_, stderr) {
                 // The CLI can include account details in its diagnostics.
+                if stderr.contains("Sign in first: run 'aside login'") || CLIUsageCommand.requiresSignIn(stderr) {
+                    throw AsideCLIError.signedOut
+                }
                 throw AsideCLIError.failed
             }
         }
@@ -74,23 +81,27 @@ enum AsideCLIUsage {
         else { throw AsideCLIError.malformed }
 
         let plan = SettingsValue.cleaned(response.plan?.name)
-        var rows: [ProviderDetailSection.Row] = []
-        if let plan { try rows.append(.init(label: "Plan", value: plan)) }
+        var details: [ProviderDetailSection] = []
+        if let plan {
+            try details.append(.init(title: "Subscription", rows: [.init(label: "Plan", value: plan)]))
+        }
         if let credits = response.addOnCredits {
             guard credits >= 0 else { throw AsideCLIError.malformed }
-            try rows.append(.init(label: "Add-on credits", value: credits.formatted()))
+            try details.append(.init(
+                title: self.creditTitle,
+                rows: [.init(label: "Add-on credits", value: credits.formatted())]))
         }
-        return try UsageSnapshot(
+        return UsageSnapshot(
             primary: RateWindow(
                 usedPercent: response.weekly.usedPercent,
                 windowMinutes: 7 * 24 * 60,
                 resetsAt: reset,
                 resetDescription: nil),
             secondary: nil,
-            details: rows.isEmpty ? [] : [.init(title: "Subscription", rows: rows)],
+            details: details,
             updatedAt: Date(),
             identity: ProviderIdentitySnapshot(
-                providerID: .aside, accountEmail: nil, accountOrganization: nil, loginMethod: plan),
+                providerID: .asidecli, accountEmail: nil, accountOrganization: nil, loginMethod: plan),
             dataConfidence: .exact)
     }
 }

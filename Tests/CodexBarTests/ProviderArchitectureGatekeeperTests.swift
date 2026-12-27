@@ -158,8 +158,8 @@ struct ProviderArchitectureGatekeeperTests {
         }
 
         // Aside extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 9_621_885_183_347_736_634)
-        #expect(burnDownFingerprint == 13_226_038_394_248_379_831)
+        #expect(widgetFingerprint == 3_680_896_958_252_365_200)
+        #expect(burnDownFingerprint == 17_700_831_150_248_241_203)
     }
 
     @Test

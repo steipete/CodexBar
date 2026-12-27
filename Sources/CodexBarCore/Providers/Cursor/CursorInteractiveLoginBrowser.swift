@@ -35,7 +35,6 @@ extension CursorStatusProbe {
     static let interactiveBrowserByBundleIdentifier: [String: Browser] = [
         "ai.perplexity.comet": .comet,
         "app.zen-browser.zen": .zen,
-        // Provider-specific by design: this is SweetCookieKit's Aside browser, independent of the Aside quota provider.
         "at.studio.asidebrowser": .aside,
         "com.apple.safari": .safari,
         "com.brave.browser": .brave,
