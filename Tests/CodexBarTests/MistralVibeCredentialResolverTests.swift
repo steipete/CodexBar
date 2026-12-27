@@ -169,6 +169,57 @@ struct MistralVibeCredentialResolverTests {
         ]) == .credential(.apiKey("dotenv-key")))
     }
 
+    @Test
+    func `configured CodexBar API key takes precedence over Vibe ignore shell key`() throws {
+        let vibeHome = "/tmp/vibe-config-key"
+        let idToken = Self.makeJWT(payload: ["iat": 1_700_000_100, "exp": 1_900_000_000])
+        let tokenJSON = Self.makeOIDCJSON(idToken: idToken, expiresAt: 1_900_000_000, orgID: "org-1")
+        let fileJSON = try Self.makeTokenStoreFile([
+            MistralVibeCredentialResolver.oidcTokenEntry: tokenJSON,
+        ])
+        let mechanismJSON = #"{"mechanism":"oidc","source":"explicit","ignore_shell_api_key":true}"#
+
+        let resolver = Self.resolver(files: [
+            "\(vibeHome)/auth_mechanism.json": mechanismJSON,
+            "\(vibeHome)/oidc_tokens.json": fileJSON,
+        ])
+
+        let config = ProviderConfig(id: .mistral, apiKey: "configured-codexbar-key")
+        let env = ProviderConfigEnvironment.applyAPIKeyOverride(
+            base: ["VIBE_HOME": vibeHome, "MISTRAL_API_KEY": "shell-key"],
+            provider: .mistral,
+            config: config)
+        #expect(resolver.resolve(environment: env) == .credential(.apiKey("configured-codexbar-key")))
+    }
+
+    @Test
+    func `preserves requested OIDC workspace ID when cached tenant does not match`() throws {
+        let vibeHome = "/tmp/vibe-ws-selection"
+        let idToken = Self.makeJWT(payload: ["iat": 1_700_000_100, "exp": 1_900_000_000])
+        let tokenJSON = Self.makeOIDCJSON(
+            idToken: idToken,
+            expiresAt: 1_900_000_000,
+            orgID: "org-default",
+            workspaceID: "ws-default",
+            selection: "")
+        let fileJSON = try Self.makeTokenStoreFile([
+            MistralVibeCredentialResolver.oidcTokenEntry: tokenJSON,
+        ])
+        let resolver = Self.resolver(files: ["\(vibeHome)/oidc_tokens.json": fileJSON])
+
+        let resolved = resolver.resolve(environment: [
+            "VIBE_HOME": vibeHome,
+            "VIBE_CLI_OIDC_WORKSPACE_ID": "ws-target",
+        ])
+        let expected = try MistralVibeCredential.OIDC(
+            idToken: idToken,
+            audience: #require(URL(string: Self.defaultAudience)),
+            expiresAt: Date(timeIntervalSince1970: 1_900_000_000),
+            organizationID: nil,
+            workspaceID: "ws-target")
+        #expect(resolved == .credential(.oidc(expected)))
+    }
+
     private static func resolver(
         platform: MistralVibeCredentialResolver.Platform = .macOS,
         files: [String: String],

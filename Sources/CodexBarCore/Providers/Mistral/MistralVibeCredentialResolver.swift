@@ -27,6 +27,7 @@ enum MistralVibeCredentialResolution: Equatable, Sendable {
 /// precedence without spawning the `vibe` binary or prompting the macOS Keychain.
 struct MistralVibeCredentialResolver: Sendable {
     static let apiKeyEnvironmentKey = "MISTRAL_API_KEY"
+    static let configuredAPIKeyEnvironmentKey = "CODEXBAR_MISTRAL_CONFIGURED_API_KEY"
     // Never read the legacy `vibe` service on macOS: Python keyring pinned it to a Python binary ACL.
     static let apiKeyKeyringService = "ai.mistral.vibe"
     static let oidcKeyringService = "ai.mistral.vibe.oidc"
@@ -94,6 +95,13 @@ struct MistralVibeCredentialResolver: Sendable {
     }
 
     func resolve(environment: [String: String]) -> MistralVibeCredentialResolution {
+        if let rawConfigured = environment[Self.configuredAPIKeyEnvironmentKey]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !rawConfigured.isEmpty
+        {
+            return Self.isValidHeaderValue(rawConfigured) ? .credential(.apiKey(rawConfigured)) : .invalidAPIKey
+        }
+
         let rawEnvKey = environment[Self.apiKeyEnvironmentKey]?.trimmingCharacters(in: .whitespacesAndNewlines)
         let nonEmptyEnvKey = rawEnvKey?.isEmpty == false ? rawEnvKey : nil
         let vibeHome = Self.resolveVibeHome(environment: environment)
@@ -304,7 +312,7 @@ struct MistralVibeCredentialResolver: Sendable {
             audience: lookup.audienceURL,
             expiresAt: Date(timeIntervalSince1970: expSeconds),
             organizationID: tenant?.organizationID,
-            workspaceID: tenant?.workspaceID)
+            workspaceID: tenant?.workspaceID ?? lookup.workspaceID)
     }
 
     private static func resolveOIDCLookup(

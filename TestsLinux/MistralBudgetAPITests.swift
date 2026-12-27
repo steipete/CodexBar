@@ -217,7 +217,11 @@ struct MistralBudgetAPITests {
                 #expect(request.value(forHTTPHeaderField: "x-api-key") == nil)
                 #expect(!request.httpShouldHandleCookies)
                 if request.url?.path == "/v1/users/me/workspaces" {
-                    let body = #"{"workspaces":[{"id":"ws-42","organization_id":"org-99"}]}"#
+                    let body = """
+                    {"workspaces":[\
+                    {"id":"ws-other","organization_id":"org-other"},\
+                    {"id":"ws-42","organization_id":"org-99"}]}
+                    """
                     return try Self.response(request, status: 200, body: body)
                 }
                 #expect(request.url?.path == "/v1/billing/budget")
@@ -229,7 +233,7 @@ struct MistralBudgetAPITests {
             credentialResolver: resolver,
             now: { fixedNow })
 
-        let env = ["VIBE_HOME": vibeHome]
+        let env = ["VIBE_HOME": vibeHome, "VIBE_CLI_OIDC_WORKSPACE_ID": "ws-42"]
         let context = Self.context(mode: .api, key: nil, extraEnv: env)
         let result = try await strategy.fetch(context)
         #expect(result.sourceLabel == "api")

@@ -4,6 +4,12 @@ public enum MistralProviderDescriptor {
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
     private static let credentials = ProviderCredentialAdapter.apiKey(
         environmentKey: MistralBudgetFetchStrategy.environmentKey,
+        requiresAPIKeyForAPISource: false,
+        additionalProjections: [
+            ProviderCredentialEnvironmentProjection(
+                key: MistralVibeCredentialResolver.configuredAPIKeyEnvironmentKey,
+                value: { $0.sanitizedAPIKey }),
+        ],
         resolve: MistralBudgetFetchStrategy.apiKey,
         tokenAccountSupport: TokenAccountSupport(
             title: "Session tokens",

@@ -35,7 +35,12 @@ struct MistralAPIRoutingTests {
         let environment = ProviderConfigEnvironment.applyAPIKeyOverride(
             base: [:], provider: .mistral, config: config)
         #expect(environment["MISTRAL_API_KEY"] == "fixture-mistral-key")
+        #expect(environment[MistralVibeCredentialResolver.configuredAPIKeyEnvironmentKey] == "fixture-mistral-key")
         #expect(ProviderTokenResolver.token(for: .mistral, environment: environment) == "fixture-mistral-key")
+        let apiOnlyConfig = CodexBarConfig(providers: [ProviderConfig(id: .mistral, source: .api, apiKey: nil)])
+        #expect(!CodexBarConfigValidator.validate(apiOnlyConfig).contains {
+            $0.provider == .mistral && $0.code == "api_key_missing"
+        })
     }
 
     @Test
