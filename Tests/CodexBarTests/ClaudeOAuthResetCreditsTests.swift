@@ -7,12 +7,13 @@ import Testing
 
 @Suite(ClaudeOAuthDefaultsFixtures())
 struct ClaudeOAuthResetCreditsTests {
-    @Test(arguments: ["native", "homebrew", "npm", "npm-native", "unknown"])
+    @Test(arguments: ["native", "bundle", "homebrew", "npm", "npm-native", "unknown"])
     func `OAuth reads available installation metadata without launching Claude`(installation: String) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let relativePath = switch installation {
         case "native": "claude/versions/9.9.9"
+        case "bundle": "claude/versions/bundles/9.9.9@abc.123/claude.app/Contents/MacOS/claude"
         case "homebrew": "Caskroom/claude-code/9.9.9/claude"
         case "npm-native": "node_modules/@anthropic-ai/claude-code/bin/claude.exe"
         case "unknown": "unrecognized/claude"
@@ -36,7 +37,10 @@ struct ClaudeOAuthResetCreditsTests {
         try FileManager.default.createSymbolicLink(at: launcher, withDestinationURL: binary)
         let transport = ProviderHTTPTransportStub { request in
             let url = try #require(request.url)
-            let accepted = request.value(forHTTPHeaderField: "User-Agent") == "claude-cli/9.9.9 (external, cli)"
+            let userAgent = request.value(forHTTPHeaderField: "User-Agent")
+            let expectedVersion = installation == "unknown" ? "2.1.0" : "9.9.9"
+            #expect(userAgent == "claude-cli/\(expectedVersion) (external, cli)")
+            let accepted = userAgent == "claude-cli/9.9.9 (external, cli)"
             let block = accepted ? Self.eligibleBlock
                 : #"{"eligible":false,"ineligible_reason":"cli_version","grants":[]}"#
             return try (Data(Self.payload(block: block).utf8), #require(HTTPURLResponse(

@@ -142,6 +142,11 @@ public enum ProviderVersionDetector {
                   binary.lastPathComponent == "claude"
         {
             parent.lastPathComponent
+        } else if !binary.hasDirectoryPath,
+                  let bundle = binary.path.firstMatch(
+                      of: #//claude/versions/bundles/([0-9.]+)@[^/@\s]+/claude\.app/Contents/MacOS/claude\z/#)
+        {
+            String(bundle.1)
         } else {
             nil
         }
