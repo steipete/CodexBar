@@ -11,6 +11,25 @@ import Testing
 @MainActor
 struct ClaudeSwapMenuBarSnapshotTests {
     @Test
+    func `menu bar staleness follows the source of the displayed Claude usage`() {
+        let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-staleness")
+
+        store.claudeSwapAccountSnapshots = Self.swapAccounts(count: 2, activeNumber: 1)
+        store._setErrorForTesting("Claude usage unavailable", provider: .claude)
+        #expect(!store.isMenuBarSnapshotStale(for: .claude))
+
+        store._setErrorForTesting(nil, provider: .claude)
+        store.claudeSwapLastError = "Account list unavailable"
+        #expect(store.isMenuBarSnapshotStale(for: .claude))
+
+        store.claudeSwapAccountSnapshots = []
+        store._setSnapshotForTesting(Self.ambientSnapshot(usedPercent: 42), provider: .claude)
+        #expect(!store.isMenuBarSnapshotStale(for: .claude))
+        store._setErrorForTesting("Claude usage unavailable", provider: .claude)
+        #expect(store.isMenuBarSnapshotStale(for: .claude))
+    }
+
+    @Test
     func `swap presentation keeps combined costs despite a saved token account mapping`() {
         let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-cost-scope")
         store.settings.claudeSwapEnabled = true

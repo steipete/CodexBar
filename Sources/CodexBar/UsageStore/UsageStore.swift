@@ -646,6 +646,13 @@ final class UsageStore {
         self.claudeSwapMenuBarSnapshotOverride(for: instanceID) ?? self.snapshot(for: instanceID)
     }
 
+    func isMenuBarSnapshotStale(for provider: UsageProvider) -> Bool {
+        if self.claudeSwapMenuBarSnapshotOverride(for: provider.instanceID) != nil {
+            return self.claudeSwapLastError != nil
+        }
+        return self.isStale(provider: provider)
+    }
+
     func sourceLabel(for provider: UsageProvider) -> String {
         let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
         let context = ProviderSourceLabelContext(
