@@ -102,12 +102,12 @@ struct MenuBarLayoutRenderData: Hashable {
     var spendCurrencySymbol = "$"
 
     var descriptor: ProviderDescriptor? {
-        self.provider.firstPartyProvider.map { ProviderDescriptorRegistry.descriptor(for: $0) }
+        self.provider.activeFirstPartyProvider.map { ProviderDescriptorRegistry.descriptor(for: $0) }
     }
 
     func extraTitle(_ id: String) -> String? {
         let title = self.extraRateWindows.first { $0.id == id }?.title
-        guard let provider = self.provider.firstPartyProvider else { return title }
+        guard let provider = self.provider.activeFirstPartyProvider else { return title }
         if MenuBarLayoutNamedExtra.isDynamicAntigravityQuota(id: id, provider: provider) {
             return MenuBarLayoutNamedExtra.title(id: id, provider: provider, reportedTitle: title)
         }
@@ -304,7 +304,7 @@ final class MenuBarLayoutRenderer {
         // and what the token resolver needs, so re-testing per placement would only duplicate work.
         let outcomes = conditionals.mapValues { $0.evaluatesTrue(data: data, now: options.now) }
         let accentColor = options.colorByProvider
-            ? data.provider.firstPartyProvider.map { ProviderAccentPalette.color(for: $0).hexString } : nil
+            ? data.provider.activeFirstPartyProvider.map { ProviderAccentPalette.color(for: $0).hexString } : nil
         let key = MenuBarLayoutRenderKey(
             layout: layout,
             data: data,
@@ -400,7 +400,9 @@ final class MenuBarLayoutRenderer {
         let font = options.monospacedDigits
             ? NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: isStacked ? .medium : .regular)
             : NSFont.systemFont(ofSize: fontSize, weight: isStacked ? .medium : .regular)
-        let providerTintColor = Self.effectiveProviderTintColor(for: data.provider.firstPartyProvider, options: options)
+        let providerTintColor = Self.effectiveProviderTintColor(
+            for: data.provider.activeFirstPartyProvider,
+            options: options)
         let foregroundColor = providerTintColor ?? Self.neutralForegroundColor(options)
         let isTintActive = providerTintColor != nil
         let renderedIcon = icon.map { image in
@@ -638,7 +640,7 @@ final class MenuBarLayoutRenderer {
         depth: Int = 0)
         -> MenuBarLayoutToken?
     {
-        if data.provider.firstPartyProvider == nil {
+        if data.provider.activeFirstPartyProvider == nil {
             let missing: Bool = switch token {
             case let .percent(window) where window == .session || window == .weekly:
                 self.window(window, data: data) == nil
@@ -683,7 +685,7 @@ final class MenuBarLayoutRenderer {
         let laneMatches = lanes.filter { self.laneWindow($0, data: data) == automatic }
         let extraMatches = extras.filter { $0.window == automatic }
         let projectedAlias = laneMatches.count == 1 && extraMatches.count == 1
-            && extraMatches[0].projectedLane(for: data.provider.firstPartyProvider) == laneMatches[0]
+            && extraMatches[0].projectedLane(for: data.provider.activeFirstPartyProvider) == laneMatches[0]
         guard projectedAlias || laneMatches.count + extraMatches.count <= 1 else { return nil }
         if matches.count == 1, let selected = matches.first {
             return self.windowLabels(selected, data: data)
@@ -714,7 +716,8 @@ final class MenuBarLayoutRenderer {
                 guard let selected = self.window(window, data: data) else { return nil }
                 extra = data.extraRateWindows.first { $0.window == selected }
             case let .lanePercent(lane):
-                extra = data.extraRateWindows.first { $0.projectedLane(for: data.provider.firstPartyProvider) == lane }
+                extra = data.extraRateWindows
+                    .first { $0.projectedLane(for: data.provider.activeFirstPartyProvider) == lane }
             default: return nil
             }
             return extra.flatMap { tags[$0.id] }
@@ -758,7 +761,7 @@ final class MenuBarLayoutRenderer {
             return self.paceToken(
                 pace.text,
                 delta: pace.delta,
-                accessibilityPrefix: item.editorLabel(provider: data.provider.firstPartyProvider),
+                accessibilityPrefix: item.editorLabel(provider: data.provider.activeFirstPartyProvider),
                 style: style,
                 options: options)
         case let .extraPace(id):
@@ -767,7 +770,7 @@ final class MenuBarLayoutRenderer {
                 extra?.pace,
                 delta: extra?.paceDelta,
                 accessibilityPrefix: data.extraTitle(id).map { L("%@ %@", $0, L("display_mode_pace").lowercased()) }
-                    ?? item.editorLabel(provider: data.provider.firstPartyProvider),
+                    ?? item.editorLabel(provider: data.provider.activeFirstPartyProvider),
                 style: style,
                 options: options)
         case let .extraResetCountdown(id), let .extraResetAbsolute(id):
@@ -782,7 +785,7 @@ final class MenuBarLayoutRenderer {
                 value,
                 unavailable: qualified ? L(
                     "%@ unavailable",
-                    item.editorLabel(provider: data.provider.firstPartyProvider))
+                    item.editorLabel(provider: data.provider.activeFirstPartyProvider))
                     : (item.resetIsAbsolute ? L("Reset time unavailable") : L("Reset countdown unavailable")),
                 accessibility: value.map { qualified ? L("%@: %@", label, $0) : "\(label) \($0)" })
         case .runsOut, .runsOutCompact:
@@ -881,13 +884,13 @@ final class MenuBarLayoutRenderer {
                 ? title.flatMap(\.first).map { String($0).uppercased() } ?? self.sessionPrefix(data.session) : ""
             return (short, title ?? L("Session"))
         case .weekly:
-            let title = data.provider.firstPartyProvider == nil ? data.laneLabels.secondary
-                : window.providerLabel(provider: data.provider.firstPartyProvider)
+            let title = data.provider.activeFirstPartyProvider == nil ? data.laneLabels.secondary
+                : window.providerLabel(provider: data.provider.activeFirstPartyProvider)
             let short = showWindowLabels ? title.flatMap(\.first).map { String($0).uppercased() } ?? "W" : ""
             return (short, title ?? L("Weekly"))
         case .scopedWeekly:
             let short = showWindowLabels ? data.scopedWeeklyTitle.map { String($0.prefix(1)).uppercased() }
-                ?? (data.provider.firstPartyProvider == nil ? "" : "F") : ""
+                ?? (data.provider.activeFirstPartyProvider == nil ? "" : "F") : ""
             return (short, data.scopedWeeklyTitle ?? L("Scoped weekly"))
         case .automatic: return ("", L("Usage"))
         case .spend: return (data.spendCurrencySymbol, L("Spend"))
@@ -941,7 +944,7 @@ final class MenuBarLayoutRenderer {
         case .spendAmount, .spendBudget:
             return style.optionalText(
                 item == .spendBudget ? data.spendBudget : data.spendAmount,
-                unavailable: L("%@ unavailable", item.editorLabel(provider: data.provider.firstPartyProvider)),
+                unavailable: L("%@ unavailable", item.editorLabel(provider: data.provider.activeFirstPartyProvider)),
                 prefix: L("Spend"))
         case .tokensPerMinute:
             return style.optionalText(
@@ -1153,7 +1156,7 @@ final class MenuBarLayoutRenderer {
     }
 
     private static func primaryLabel(data: MenuBarLayoutRenderData) -> String? {
-        guard let provider = data.provider.firstPartyProvider, let descriptor = data.descriptor
+        guard let provider = data.provider.activeFirstPartyProvider, let descriptor = data.descriptor
         else { return data.laneLabels.primary }
         if let label = descriptor.presentation.menuBarLayoutPrimaryLabel { return L(label) }
         let lane: MenuBarLayoutLane = descriptor.presentation.primarySemanticWindow == .session ? .primary : .secondary
@@ -1206,7 +1209,8 @@ extension MenuBarLayoutRenderer {
     /// Provider-declared menu bar tag for a lane; nil keeps the lane's percentage bare. A snapshot-dependent
     /// lane label (Cursor's X Subscription "Weekly" pool) means the static tag no longer names that lane.
     private static func laneShortLabel(_ lane: MenuBarLayoutLane, data: MenuBarLayoutRenderData) -> String? {
-        guard let provider = data.provider.firstPartyProvider, let descriptor = data.descriptor else { return nil }
+        guard let provider = data.provider.activeFirstPartyProvider,
+              let descriptor = data.descriptor else { return nil }
         let labels = descriptor.menuBarMetrics.laneShortLabels
         guard !labels.isEmpty else { return nil }
         let staticLabels = MenuBarLayoutLaneLabels(provider: provider, snapshot: nil)

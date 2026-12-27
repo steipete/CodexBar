@@ -23,7 +23,7 @@ struct ProviderMenuBarPercentWindowSettingsView: View {
 
     var body: some View {
         ProviderMenuBarPercentWindowPicker(
-            provider: self.instanceID.firstPartyProvider,
+            provider: self.instanceID.activeFirstPartyProvider,
             iconStyle: self.settings.menuBarIconStyle,
             layout: self.layoutBinding,
             metric: self.metricBinding,
@@ -33,7 +33,7 @@ struct ProviderMenuBarPercentWindowSettingsView: View {
     var layoutBinding: Binding<MenuBarLayout> {
         Binding(
             get: {
-                if let provider = self.instanceID.firstPartyProvider {
+                if let provider = self.instanceID.activeFirstPartyProvider {
                     return self.settings.menuBarLayoutResolution(for: provider).layout
                 }
                 return self.settings.menuBarLayout(forPlugin: self.instanceID)
@@ -42,7 +42,7 @@ struct ProviderMenuBarPercentWindowSettingsView: View {
     }
 
     var metricBinding: Binding<MenuBarMetricPreference> {
-        guard let provider = self.instanceID.firstPartyProvider else { return .constant(.automatic) }
+        guard let provider = self.instanceID.activeFirstPartyProvider else { return .constant(.automatic) }
         return Binding(
             get: { self.settings.menuBarMetricPreference(for: provider) },
             set: { self.settings.setMenuBarMetricPreference($0, for: provider) })

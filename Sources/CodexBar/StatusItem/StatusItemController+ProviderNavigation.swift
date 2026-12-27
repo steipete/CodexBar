@@ -77,7 +77,7 @@ extension StatusItemController {
         case .overview:
             self.navigationResolvedProvider(enabledProviders: enabledProviders) ?? .codex
         case let .provider(instanceID):
-            instanceID.firstPartyProvider
+            instanceID.activeFirstPartyProvider
         }
         self.preservingMergedSwitcherContentCachesDuringInvalidation {
             switch selection {
@@ -103,7 +103,7 @@ extension StatusItemController {
         if enabledProviders.isEmpty {
             return .codex
         }
-        if let selected = self.selectedMenuProvider?.firstPartyProvider, enabledProviders.contains(selected) {
+        if let selected = self.selectedMenuProvider?.activeFirstPartyProvider, enabledProviders.contains(selected) {
             return selected
         }
         return enabledProviders.first(where: { self.store.isProviderAvailable($0) }) ?? enabledProviders.first

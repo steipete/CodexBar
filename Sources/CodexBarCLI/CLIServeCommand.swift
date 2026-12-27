@@ -123,7 +123,8 @@ struct CLIServeConfigSnapshot {
     fileprivate let source: Data?
 
     var defaultSelection: ProviderSelection {
-        CodexBarCLI.defaultProviderSelection(enabled: self.config.enabledProviders().compactMap(\.firstPartyProvider))
+        CodexBarCLI
+            .defaultProviderSelection(enabled: self.config.enabledProviders().compactMap(\.activeFirstPartyProvider))
     }
 }
 

@@ -13,7 +13,7 @@ extension UsageStore {
 
     func profileScopedSnapshot(for instanceID: ProviderInstanceID) -> UsageSnapshot? {
         let snapshot = self.snapshots[instanceID]
-        guard let provider = instanceID.firstPartyProvider,
+        guard let provider = instanceID.activeFirstPartyProvider,
               let browsers = ProviderDescriptorRegistry.descriptor(for: provider).settingsSection
                   .selectedProfileBrowsers
         else { return snapshot }

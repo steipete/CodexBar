@@ -250,7 +250,7 @@ extension ProviderCredentialAdapter {
         isValid: @escaping @Sendable (String) -> Bool) -> ConfigValidator
     {
         { config in
-            guard let provider = config.id.firstPartyProvider,
+            guard let provider = config.id.activeFirstPartyProvider,
                   let region = config.sanitizedRegion,
                   !isValid(region)
             else { return [] }

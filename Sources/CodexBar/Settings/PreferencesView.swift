@@ -168,7 +168,7 @@ struct PreferencesView: View {
     private var showsToolbarTitle: Bool {
         switch self.selection.pane {
         case .usageSpend: false
-        case let .provider(instanceID): instanceID.firstPartyProvider == nil
+        case let .provider(instanceID): instanceID.activeFirstPartyProvider == nil
         default: true
         }
     }

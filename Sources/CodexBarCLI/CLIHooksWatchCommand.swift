@@ -304,7 +304,7 @@ extension CodexBarCLI {
         guard !enabled.isEmpty else {
             return .failure(CLIArgumentError("No providers are enabled."))
         }
-        return .success(enabled.compactMap(\.firstPartyProvider))
+        return .success(enabled.compactMap(\.activeFirstPartyProvider))
     }
 }
 

@@ -41,7 +41,7 @@ extension StatusItemController {
     func overviewProviderIDs(enabledProviders: [UsageProvider]) -> [ProviderInstanceID] {
         let enabled = Set(enabledProviders)
         return self.store.enabledProvidersForDisplay().filter {
-            $0.firstPartyProvider.map(enabled.contains) ?? true
+            $0.activeFirstPartyProvider.map(enabled.contains) ?? true
         }
     }
 

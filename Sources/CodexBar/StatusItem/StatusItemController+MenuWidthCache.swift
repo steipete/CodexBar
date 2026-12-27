@@ -39,7 +39,7 @@ extension StatusItemController {
         codexWorkspacesMenuEnabled: Bool = CodexWorkspacesMenuAvailability.isEnabledForCurrentProcess) -> MenuDescriptor
     {
         let pluginDashboardAvailable: Bool = if case let .provider(instanceID)? = selection,
-                                                instanceID.firstPartyProvider == nil
+                                                instanceID.activeFirstPartyProvider == nil
         {
             self.userPluginDashboardURL(for: instanceID) != nil
         } else {

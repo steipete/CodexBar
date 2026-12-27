@@ -759,10 +759,19 @@ enum MenuBarLayoutBalanceResolver {
         snapshot: UsageSnapshot?,
         showsOptionalCredits: Bool = true) -> String?
     {
-        guard ProviderDescriptorRegistry.descriptor(for: provider).presentation.legacyMenuBarShowsBalance else {
-            return nil
+        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).presentation
+        if presentation.legacyMenuBarShowsBalance,
+           let balance = self.balance(
+               provider: provider, snapshot: snapshot, showsOptionalCredits: showsOptionalCredits)
+        {
+            return balance
         }
-        return self.balance(provider: provider, snapshot: snapshot, showsOptionalCredits: showsOptionalCredits)
+        // Automatic spend stays off the Balance token and still appears on the legacy Automatic path.
+        guard presentation.automaticMenuBarShowsBalance,
+              self.ownsSnapshot(provider: provider, snapshot: snapshot),
+              let cost = snapshot?.providerCost
+        else { return nil }
+        return UsageFormatter.currencyString(cost.used, currencyCode: cost.currencyCode)
     }
 
     static func balance(

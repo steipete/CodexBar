@@ -65,6 +65,7 @@ public struct PluginProviderSpec: Sendable {
     public var environmentAliases: [String] = []
     public var apiKeyDebugLabel: String?
     public var missingCredentialMessage: ProviderCredentialAdapter.MissingCredentialMessage?
+    public var unavailableMessage: String?
     public var additionalProjections: [ProviderCredentialEnvironmentProjection] = []
     public var tokenAccountSupport: TokenAccountSupport?
     public var configValidator: ProviderCredentialAdapter.ConfigValidator = { _ in [] }
@@ -136,6 +137,7 @@ public struct PluginProviderSpec: Sendable {
             let strategies = Dictionary(uniqueKeysWithValues: timeouts.map { ($0, self.makeStrategy(timeout: $0)) })
             return ProviderFetchPlan(
                 sourceModes: self.webSource?.sourceModes ?? [.auto, .api],
+                unavailableMessage: self.unavailableMessage,
                 pipeline: ProviderFetchPipeline(resolveStrategies: { context in
                     if let web = self.webSource { return [self.webStrategy(web, context: context)] }
                     let timeout = self.fetchTimeout(environment: context.env)

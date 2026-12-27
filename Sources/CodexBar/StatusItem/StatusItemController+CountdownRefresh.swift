@@ -23,7 +23,7 @@ extension StatusItemController {
             if !resolution.usesLegacyRendering,
                self.settings.menuBarIconStyle == .iconAndPercent
             {
-                if provider.firstPartyProvider == nil,
+                if provider.activeFirstPartyProvider == nil,
                    self.store.menuBarSnapshot(for: provider)?.menuBarItems.isEmpty == false
                 {
                     continue
@@ -39,14 +39,14 @@ extension StatusItemController {
                     }
                 }
                 delays += resets.delays
-                if let builtIn = provider.firstPartyProvider {
+                if let builtIn = provider.activeFirstPartyProvider {
                     delays += self.menuBarPaceRefreshDelays(
                         provider: builtIn, resolution: resolution, now: now)
                 }
                 continue
             }
 
-            guard refreshLegacyResets, let builtIn = provider.firstPartyProvider else { continue }
+            guard refreshLegacyResets, let builtIn = provider.activeFirstPartyProvider else { continue }
             let resetDates = self.menuBarDisplayedResetDates(for: builtIn, now: now)
             switch self.settings.resetTimeDisplayStyle {
             case .countdown, .combined:
@@ -67,7 +67,7 @@ extension StatusItemController {
             delays.append(delay)
         }
 
-        if self.menuBarObservesCodexReset(providers: providers.compactMap(\.firstPartyProvider)) {
+        if self.menuBarObservesCodexReset(providers: providers.compactMap(\.activeFirstPartyProvider)) {
             let projection = self.store.codexConsumerProjection(surface: .menuBar, now: now)
             if let resetAt = projection.nextMenuBarStateChangeAt {
                 delays.append(max(

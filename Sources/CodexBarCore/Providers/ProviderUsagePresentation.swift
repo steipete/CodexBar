@@ -453,6 +453,8 @@ public struct ProviderUsagePresentation: Sendable {
     public let menuBarBalanceUsesPrepaidCost: Bool
     /// Whether legacy display modes may replace their allowance metric with a balance.
     public let legacyMenuBarShowsBalance: Bool
+    /// Automatic menu-bar metric shows currency text; Primary still shows the quota percent.
+    public let automaticMenuBarShowsBalance: Bool
     public let requestedMenuBarLaneOrders: [ProviderMenuBarMetric: [ProviderUsageLane]]
     public let automaticSelectionPrioritizesExhaustedWindow: Bool
     public let switcherUsesAutomaticMenuBarWindow: Bool
@@ -484,6 +486,7 @@ public struct ProviderUsagePresentation: Sendable {
         menuBarBalanceDetailLabels: [String]? = nil,
         menuBarBalanceUsesPrepaidCost: Bool = false,
         legacyMenuBarShowsBalance: Bool = true,
+        automaticMenuBarShowsBalance: Bool = false,
         requestedMenuBarLaneOrders: [ProviderMenuBarMetric: [ProviderUsageLane]] = [:],
         automaticSelectionPrioritizesExhaustedWindow: Bool = true,
         switcherUsesAutomaticMenuBarWindow: Bool = false,
@@ -517,6 +520,7 @@ public struct ProviderUsagePresentation: Sendable {
         self.menuBarBalanceDetailLabels = menuBarBalanceDetailLabels
         self.menuBarBalanceUsesPrepaidCost = menuBarBalanceUsesPrepaidCost
         self.legacyMenuBarShowsBalance = legacyMenuBarShowsBalance
+        self.automaticMenuBarShowsBalance = automaticMenuBarShowsBalance
         self.requestedMenuBarLaneOrders = requestedMenuBarLaneOrders
         self.automaticSelectionPrioritizesExhaustedWindow = automaticSelectionPrioritizesExhaustedWindow
         self.switcherUsesAutomaticMenuBarWindow = switcherUsesAutomaticMenuBarWindow

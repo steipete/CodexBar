@@ -47,7 +47,8 @@ enum DashboardManagedCodexAccounts {
         config: CodexBarConfig,
         accountStoreURL: URL = FileManagedCodexAccountStore.defaultURL()) -> DashboardAccountsInput?
     {
-        guard config.enabledProviders().compactMap(\.firstPartyProvider).contains(self.provider) else { return nil }
+        guard config.enabledProviders().compactMap(\.activeFirstPartyProvider).contains(self.provider)
+        else { return nil }
         let accounts: [ManagedCodexAccount]
         do {
             accounts = try FileManagedCodexAccountStore(fileURL: accountStoreURL).loadAccountMetadata().accounts

@@ -42,7 +42,7 @@ extension UsageStore {
     {
         let sortByWeeklyReset = self.settings.providersSortedByWeeklyReset
         let rows = providers.flatMap { instanceID -> [MergedOverviewRow] in
-            guard let provider = instanceID.firstPartyProvider else {
+            guard let provider = instanceID.activeFirstPartyProvider else {
                 guard UserProviderPluginRegistry.plugin(for: instanceID) != nil else { return [] }
                 return [MergedOverviewRow(
                     provider: instanceID,

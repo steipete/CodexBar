@@ -90,7 +90,7 @@ struct ShareStatsSubscriptionName: Sendable, Equatable {
 
 enum ShareStatsSanitizer {
     static func providerName(_ rawValue: String, for provider: ProviderInstanceID) -> String {
-        guard provider.firstPartyProvider == nil else { return rawValue }
+        guard provider.activeFirstPartyProvider == nil else { return rawValue }
         guard !rawValue.contains("/"), !rawValue.contains("\\"), !rawValue.contains(":") else {
             return provider.rawValue
         }

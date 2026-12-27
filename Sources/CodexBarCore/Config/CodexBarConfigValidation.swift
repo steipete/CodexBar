@@ -106,7 +106,7 @@ public enum CodexBarConfigValidator {
     }
 
     private static func validateProvider(_ entry: ProviderConfig, issues: inout [CodexBarConfigIssue]) {
-        let provider = entry.id.firstPartyProvider
+        let provider = entry.id.activeFirstPartyProvider
         func report(
             _ field: String,
             code: String,

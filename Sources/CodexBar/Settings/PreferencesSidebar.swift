@@ -161,7 +161,7 @@ struct SettingsSidebarView: View {
         let onlyEnabled = self.settings.providersEnabledOnly
         if self.settings.providersSortedByWeeklyReset {
             let active = self.store.providersOrderedByWeeklyReset(enabled.map(\.instanceID))
-                .compactMap(\.firstPartyProvider)
+                .compactMap(\.activeFirstPartyProvider)
             guard !onlyEnabled else { return active }
             let enabledSet = Set(enabled)
             return active + self.settings.orderedFirstPartyProviders().filter { !enabledSet.contains($0) }

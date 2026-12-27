@@ -20,6 +20,13 @@ public struct ProviderInstanceID: RawRepresentable, Hashable, Codable, Sendable,
         UsageProvider(rawValue: self.rawValue)
     }
 
+    /// First-party identity unless an installed user plugin already owns this ID.
+    /// A newly reserved built-in ID must not steal a plugin that loaded on the previous release.
+    public var activeFirstPartyProvider: UsageProvider? {
+        guard UserProviderPluginRegistry.plugin(for: self) == nil else { return nil }
+        return self.firstPartyProvider
+    }
+
     public init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         let rawValue = try container.decode(String.self)

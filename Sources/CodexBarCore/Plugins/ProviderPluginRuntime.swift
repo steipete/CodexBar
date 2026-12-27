@@ -87,7 +87,8 @@ public final class ProviderPluginRuntime: @unchecked Sendable {
             transport: transport,
             timeout: timeout,
             contextOptions: contextOptions,
-            engine: engine)
+            engine: engine,
+            bundledPluginStorage: true)
     }
 
     public convenience init(
@@ -98,7 +99,8 @@ public final class ProviderPluginRuntime: @unchecked Sendable {
         enforcesUserResponsePolicy: Bool = false,
         allowsDynamicID: Bool = false,
         engine: ProviderPluginEngineKind = .automatic,
-        storageDirectory: URL? = nil) throws
+        storageDirectory: URL? = nil,
+        bundledPluginStorage: Bool = false) throws
     {
         try self.init(
             source: source,
@@ -110,7 +112,8 @@ public final class ProviderPluginRuntime: @unchecked Sendable {
             allowsDynamicID: allowsDynamicID,
             contextOptions: .production,
             engine: engine,
-            storageDirectory: storageDirectory)
+            storageDirectory: storageDirectory,
+            bundledPluginStorage: bundledPluginStorage)
     }
 
     init(
@@ -123,7 +126,8 @@ public final class ProviderPluginRuntime: @unchecked Sendable {
         allowsDynamicID: Bool = false,
         contextOptions: ProviderPluginContextOptions = .production,
         engine: ProviderPluginEngineKind = .automatic,
-        storageDirectory: URL? = nil) throws
+        storageDirectory: URL? = nil,
+        bundledPluginStorage: Bool = false) throws
     {
         guard timeout > 0 else { throw ProviderPluginError.load("timeout must be positive") }
         guard responseSizeLimit > 0 else { throw ProviderPluginError.load("response size limit must be positive") }
@@ -154,11 +158,25 @@ public final class ProviderPluginRuntime: @unchecked Sendable {
         let worker = try self.makeWorker()
         self.worker = worker
         self.manifest = worker.manifest
+        let storageInstanceID = bundledPluginStorage
+            ? Self.bundledStorageInstanceID(for: worker.manifest.id)
+            : worker.manifest.id
+        let legacyStorageInstanceID: ProviderInstanceID? = {
+            guard bundledPluginStorage else { return nil }
+            let legacyID = worker.manifest.id
+            guard UserProviderPluginRegistry.plugin(for: legacyID) == nil else { return nil }
+            return legacyID
+        }()
         self.storage = worker.manifest.capabilities.contains(.persistentStorage)
             ? ProviderPluginStorage(
                 directory: storageDirectory ?? ProviderPluginStorage.defaultDirectory,
-                instanceID: worker.manifest.id)
+                instanceID: storageInstanceID,
+                legacyInstanceID: legacyStorageInstanceID)
             : nil
+    }
+
+    static func bundledStorageInstanceID(for manifestID: ProviderInstanceID) -> ProviderInstanceID {
+        ProviderInstanceID(rawValue: "bundled-\(manifestID.rawValue)")!
     }
 
     public func fetchUsage(

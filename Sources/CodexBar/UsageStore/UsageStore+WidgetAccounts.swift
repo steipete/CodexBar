@@ -6,7 +6,9 @@ extension UsageStore {
     func widgetAccountOverflowCounts() -> [String: Int] {
         guard self.settings.accountWidgetsEnabled else { return [:] }
         var counts: [String: Int] = [:]
-        for provider in self.enabledProviders().compactMap(\.firstPartyProvider).filter(Self.supportsWidgetUsage) {
+        for provider in self.enabledProviders().compactMap(\.activeFirstPartyProvider)
+            .filter(Self.supportsWidgetUsage)
+        {
             let count: Int
             // Match the account writer's source precedence without expanding its refresh or identity budget.
             // Provider-specific by design: Claude Swap owns its inventory when it supplies account snapshots.
@@ -32,7 +34,7 @@ extension UsageStore {
             self.widgetVerifiedTokenSnapshots = [:]
             return []
         }
-        let providers = self.enabledProviders().compactMap(\.firstPartyProvider).filter(Self.supportsWidgetUsage)
+        let providers = self.enabledProviders().compactMap(\.activeFirstPartyProvider).filter(Self.supportsWidgetUsage)
         self.widgetVerifiedTokenSnapshots = self.widgetVerifiedTokenSnapshots.filter { providers.contains($0.key) }
         return providers.flatMap { provider in
             self.widgetAccounts(for: provider, now: now)

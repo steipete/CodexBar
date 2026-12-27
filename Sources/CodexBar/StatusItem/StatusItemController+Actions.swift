@@ -168,7 +168,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         originatingMenuID: ObjectIdentifier?,
         originatingMenuInteractionGeneration: Int?)
     {
-        let firstPartyProvider = provider?.firstPartyProvider
+        let firstPartyProvider = provider?.activeFirstPartyProvider
         let tracksFirstPartyCards = provider == nil || firstPartyProvider != nil
         let scope: ManualRefreshScope = provider.map(ManualRefreshScope.provider) ?? .global
         let scopedRefreshInFlight = provider.map { self.store.refreshingProviders.contains($0) }
@@ -268,7 +268,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
 
         var models: [UsageProvider: UsageMenuCardView.Model] = [:]
         for instanceID in providers {
-            guard let provider = instanceID.firstPartyProvider else { continue }
+            guard let provider = instanceID.activeFirstPartyProvider else { continue }
             models[provider] = self.menuCardModel(for: provider)
         }
         return models
@@ -335,7 +335,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
     }
 
     func userPluginDashboardURL(for instanceID: ProviderInstanceID) -> URL? {
-        guard instanceID.firstPartyProvider == nil,
+        guard instanceID.activeFirstPartyProvider == nil,
               let plugin = UserProviderPluginRegistry.plugin(for: instanceID) else { return nil }
         return plugin.approvedDashboardURL(
             settings: self.settings.pluginConfig(instanceID)?.pluginSettings ?? [:],
@@ -343,7 +343,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
     }
 
     @objc func openDashboard() {
-        if let instanceID = self.lastMenuProvider, instanceID.firstPartyProvider == nil {
+        if let instanceID = self.lastMenuProvider, instanceID.activeFirstPartyProvider == nil {
             guard let url = self.userPluginDashboardURL(for: instanceID) else { return }
             NSWorkspace.shared.open(url)
             return

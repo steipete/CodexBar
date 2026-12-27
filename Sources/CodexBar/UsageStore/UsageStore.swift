@@ -576,7 +576,7 @@ final class UsageStore {
         }
         self.logStartupState()
         self.settings.onProviderFetchIdentityChange = { [weak self] instanceID in
-            guard instanceID.firstPartyProvider == nil else { return }
+            guard instanceID.activeFirstPartyProvider == nil else { return }
             self?.clearUserPluginHookState(instanceID)
         }
         self.pruneUserPluginHookState()
@@ -599,7 +599,7 @@ final class UsageStore {
         if enabled.count > 1 {
             return .combined
         }
-        if let provider = enabled.first?.firstPartyProvider {
+        if let provider = enabled.first?.activeFirstPartyProvider {
             return self.style(for: provider)
         }
         // Provider-specific by design: Codex is the historical empty-enabled-set icon fallback.
@@ -784,13 +784,15 @@ final class UsageStore {
                 displayEnabledProviders: enabledProviderSet,
                 availableProviders: Set(refreshProviders))
             if self.launchHistories != .waiting || enrichmentMode != .automatic {
-                self.scheduleStorageFootprintRefresh(for: displayEnabledProviders.compactMap(\.firstPartyProvider))
+                self
+                    .scheduleStorageFootprintRefresh(for: displayEnabledProviders
+                        .compactMap(\.activeFirstPartyProvider))
             }
 
             await withTaskGroup(of: Void.self) { group in
                 let statusRefresh = ProviderStatusRefresh()
                 for instanceID in refreshProviders {
-                    guard let provider = instanceID.firstPartyProvider else {
+                    guard let provider = instanceID.activeFirstPartyProvider else {
                         group.addTask { await self.refreshUserPlugin(instanceID) }
                         continue
                     }
@@ -1249,7 +1251,7 @@ extension UsageStore {
         let enabled = Set(self.enabledProvidersForDisplay())
         self.versionDetectionProviders = enabled
         let implementations = Self.versionDetectionImplementations(
-            enabled: Set(enabled.compactMap(\.firstPartyProvider)))
+            enabled: Set(enabled.compactMap(\.activeFirstPartyProvider)))
         // Provider-specific by design: only Claude's version probe is background-gated and needs recovery handling.
         let probesClaude = implementations.contains { $0.id == .claude }
         let browserDetection = self.browserDetection

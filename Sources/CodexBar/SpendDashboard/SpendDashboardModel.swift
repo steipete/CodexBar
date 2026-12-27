@@ -1113,7 +1113,7 @@ struct SpendDashboardModel: Equatable, Sendable {
     {
         let bucketCalendar = Self.bucketCalendar(for: input.provider, displayCalendar: displayCalendar)
         // Legacy plugins encode their civil windowEnd at noon UTC, independently of the viewer's zone.
-        let windowEnd = input.provider.firstPartyProvider == nil
+        let windowEnd = input.provider.activeFirstPartyProvider == nil
             ? bucketCalendar.date(from: Self.utcCalendar.dateComponents(
                 [.year, .month, .day], from: input.snapshot.updatedAt)) ?? input.snapshot.updatedAt
             : input.snapshot.updatedAt

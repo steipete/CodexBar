@@ -72,7 +72,7 @@ struct DashboardSnapshotProducer: Sendable {
         includeCost: Bool = true) async throws -> DashboardSnapshotResult
     {
         let selection = requestedProviders.map(ProviderSelection.custom) ?? CodexBarCLI.defaultProviderSelection(
-            enabled: config.enabledProviders().compactMap(\.firstPartyProvider))
+            enabled: config.enabledProviders().compactMap(\.activeFirstPartyProvider))
         let usageOutput = try await self.collectUsage(selection.asList)
         let costPayloads: [CostPayload] = if includeCost {
             await self.collectCost(CodexBarCLI.costProviders(from: selection), config)
@@ -171,7 +171,7 @@ extension CodexBarCLI {
     /// (Cards have their own eligibility in CLIClaudeSwapCards; serve /usage stays untouched.)
     static func dashboardClaudeSwapIsEligible(config: CodexBarConfig) -> Bool {
         // Provider-specific by design: only enabled Claude rows can expose claude-swap accounts.
-        config.enabledProviders().compactMap(\.firstPartyProvider).contains(.claude)
+        config.enabledProviders().compactMap(\.activeFirstPartyProvider).contains(.claude)
             && config.providerConfig(for: .claude)?.claudeSwapEnabled == true
     }
 

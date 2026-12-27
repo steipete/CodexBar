@@ -796,5 +796,19 @@
     "strategies": ["lumo.js"],
     "supportsTokenCost": false,
     "workspaceOrder": null
+  },
+  {
+    "availability": [false, false, true],
+    "cliResolution": {"HETZNER": ["hetzner"]},
+    "enterpriseHost": false,
+    "environmentAvailability": [[false, false], [true, true], [true, true], [true, true]],
+    "fields": ["secure"],
+    "id": "hetzner",
+    "projectToken": "",
+    "projections": {"HETZNER_PROJECT_API_TOKEN": "fixture-key"},
+    "sourceModes": ["api", "auto"],
+    "strategies": ["hetzner.js"],
+    "supportsTokenCost": false,
+    "workspaceOrder": null
   }
 ]

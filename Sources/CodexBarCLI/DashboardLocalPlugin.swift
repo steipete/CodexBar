@@ -25,10 +25,14 @@ struct DashboardLocalPlugin: Sendable {
         guard let identityMode else { return [] }
         var number = 0
         return config.providers.enumerated().compactMap { index, record in
-            guard record.enabled == true, record.id.firstPartyProvider == nil,
-                  ProviderSelection(argument: record.id.rawValue) == nil,
+            guard record.enabled == true,
                   let plugin = plugins.first(where: { $0.manifest.id == record.id })
             else { return nil }
+            if record.id.firstPartyProvider != nil,
+               UserProviderPluginRegistry.plugin(for: record.id) == nil
+            {
+                return nil
+            }
             number += 1
             return Self(plugin: plugin, config: record, sortKey: index * 10, identityMode: identityMode, number: number)
         }
