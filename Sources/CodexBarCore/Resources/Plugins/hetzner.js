@@ -230,7 +230,13 @@ defineProvider({
       let page = 1;
       while (true) {
         const url = `https://api.hetzner.com/v1/inference_tokens/${tokenID}/models?per_page=50&page=${page}`;
-        const response = await ctx.http.get(url);
+        let response;
+        try {
+          response = await ctx.http.get(url);
+        } catch (error) {
+          void error;
+          return null;
+        }
         if (response.status === 401) {
           throw ctx.fail.authenticationExpired(
             "Hetzner rejected the project API token. Replace it in Settings or HETZNER_PROJECT_API_TOKEN.",
@@ -375,12 +381,18 @@ defineProvider({
     function readScopeLedger(scope) {
       const raw = withStorageRetry(() => ctx.storage.get(ledgerKey(scope)));
       if (raw != null) {
+        let parsed;
         try {
-          return parseStoredLedger(JSON.parse(raw));
+          parsed = JSON.parse(raw);
         } catch (error) {
           void error;
-          return null;
+          throw new Error("invoice ledger is unreadable");
         }
+        const ledger = parseStoredLedger(parsed);
+        if (ledger == null) {
+          throw new Error("invoice ledger is unreadable");
+        }
+        return ledger;
       }
       return _nullishCoalesce(
         _optionalChain([

@@ -249,7 +249,7 @@ struct HetznerPluginTests {
                 == "End of month (3-mo cycle)")
 
             let storedText = try String(
-                contentsOf: storage.appendingPathComponent("hetzner.json"),
+                contentsOf: storage.appendingPathComponent("bundled-hetzner.json"),
                 encoding: .utf8)
             #expect(!storedText.contains(firstProject))
             #expect(!storedText.contains(secondProject))
@@ -275,7 +275,7 @@ struct HetznerPluginTests {
 
     @Test(arguments: BundledPluginTestSupport.engines)
     func `bad pages and missing currency fail instead of returning a partial total`(
-        engine: ProviderPluginEngineKind) async
+        engine: ProviderPluginEngineKind) async throws
     {
         let pricing = Self.Reply(Self.pricingURL, #"{"pricing":{"currency":"EUR"}}"#)
         let token = Self.token(id: 1, net: "2.14")
@@ -299,13 +299,6 @@ struct HetznerPluginTests {
             .init(
                 Self.tokensURL + "1",
                 Self.page(token, next: 1, count: 2)),
-        ])
-        await Self.expectFailure(.parseFailure, engine, replies: [
-            pricing,
-            .init(Self.tokensURL + "1", Self.page(token, count: 1)),
-            .init(
-                Self.modelsURL(1),
-                #"{"models":[],"meta":{"pagination":{"page":1,"next_page":1,"total_entries":1}}}"#),
         ])
         await Self.expectFailure(
             .permissionDenied,
@@ -340,7 +333,7 @@ struct HetznerPluginTests {
         engine: ProviderPluginEngineKind) async throws
     {
         try await Self.withStorage { storage in
-            try Data("{".utf8).write(to: storage.appendingPathComponent("hetzner.json"))
+            try Data("{".utf8).write(to: storage.appendingPathComponent("bundled-hetzner.json"))
             let usage = try await Self.fetch(
                 engine,
                 storageDirectory: storage,
@@ -357,6 +350,126 @@ struct HetznerPluginTests {
             #expect(usage.details.first { $0.title == "Spend" }?.rows.contains {
                 $0.label == "Carried over" && $0.value == "Unavailable"
             } == true)
+            #expect(usage.details.first { $0.title == "Spend" }?.rows.contains {
+                $0.label == "Estimate timing" && $0.value == "Unavailable"
+            } == true)
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `model usage outages still publish metered spend and caps`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let usage = try await Self.fetch(engine, replies: [
+            .init(Self.pricingURL, #"{"pricing":{"currency":"EUR"}}"#),
+            .init(
+                Self.tokensURL + "1",
+                Self.page(Self.token(id: 1, net: "2.1400", cap: "10.00"), count: 1)),
+            .init(Self.modelsURL(1), "unavailable", status: 503),
+        ])
+        #expect(usage.providerCost?.used == 2.14)
+        #expect(usage.providerCost?.period == "Consumed this month")
+        #expect(usage.identity?.loginMethod == "Spend: €2.14")
+        #expect(usage.primary?.resetDescription == "€2.14 / €10.00")
+        #expect(usage.dataConfidence == .exact)
+        #expect(usage.details.first { $0.title == "Spend" }?.rows.map(\.label) == [
+            "Consumed this month",
+            "Carried over",
+            "Estimate timing",
+        ])
+        #expect(usage.details.first { $0.title == "Spend" }?.rows.map(\.value) == [
+            "€2.14",
+            "Unavailable",
+            "Unavailable",
+        ])
+
+        let invalidModels = try await Self.fetch(engine, replies: [
+            .init(Self.pricingURL, #"{"pricing":{"currency":"EUR"}}"#),
+            .init(Self.tokensURL + "1", Self.page(Self.token(id: 1, net: "2.1400", cap: "10.00"), count: 1)),
+            .init(
+                Self.modelsURL(1),
+                #"{"models":[],"meta":{"pagination":{"page":1,"next_page":1,"total_entries":1}}}"#),
+        ])
+        #expect(invalidModels.providerCost?.used == 2.14)
+        #expect(invalidModels.primary?.resetDescription == "€2.14 / €10.00")
+        #expect(invalidModels.details.first { $0.title == "Spend" }?.rows.contains {
+            $0.label == "Estimate timing" && $0.value == "Unavailable"
+        } == true)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `model transport failures still publish metered spend and caps`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let replies: [Reply] = [
+            .init(Self.pricingURL, #"{"pricing":{"currency":"EUR"}}"#),
+            .init(
+                Self.tokensURL + "1",
+                Self.page(Self.token(id: 1, net: "2.1400", cap: "10.00"), count: 1)),
+        ]
+        let sequence = FixtureTransport(replies, credential: Self.credential)
+        let throwingTransport = ProviderHTTPTransportHandler { request in
+            if request.url?.absoluteString.contains("/models") == true {
+                throw NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut)
+            }
+            return try await sequence.respond(request)
+        }
+        let bundle = try #require(CodexBarCoreResources.bundle)
+        let url = try #require(bundle.url(forResource: "hetzner", withExtension: "js"))
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let runtime = try ProviderPluginRuntime(
+            source: source,
+            resourceBundle: bundle,
+            transport: throwingTransport,
+            timeout: BundledPluginTestSupport.timeout,
+            contextOptions: BundledPluginTestSupport.contextOptions,
+            engine: engine,
+            bundledPluginStorage: true)
+        let usage = try await runtime.fetchUsage(secrets: ["HETZNER_PROJECT_API_TOKEN": Self.credential])
+        #expect(usage.providerCost?.used == 2.14)
+        #expect(usage.primary?.resetDescription == "€2.14 / €10.00")
+        #expect(usage.details.first { $0.title == "Spend" }?.rows.map(\.value).contains("Deferred under €10") == false)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `concurrent project refreshes keep both invoice ledgers`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        try await Self.withStorage { storage in
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    _ = try await Self.fetch(
+                        engine,
+                        credential: "project-a-fixture-key",
+                        clock: Self.clock("2026-10-15T12:00:00Z"),
+                        storageDirectory: storage,
+                        replies: Self.spendReplies(net: "3.0000", currency: "EUR"))
+                }
+                group.addTask {
+                    _ = try await Self.fetch(
+                        engine,
+                        credential: "project-b-fixture-key",
+                        clock: Self.clock("2026-10-15T12:00:00Z"),
+                        storageDirectory: storage,
+                        replies: Self.spendReplies(net: "4.0000", currency: "EUR"))
+                }
+                try await group.waitForAll()
+            }
+
+            let firstNovember = try await Self.fetch(
+                engine,
+                credential: "project-a-fixture-key",
+                clock: Self.clock("2026-11-15T12:00:00Z"),
+                storageDirectory: storage,
+                replies: Self.spendReplies(net: "3.0000", currency: "EUR"))
+            let secondNovember = try await Self.fetch(
+                engine,
+                credential: "project-b-fixture-key",
+                clock: Self.clock("2026-11-15T12:00:00Z"),
+                storageDirectory: storage,
+                replies: Self.spendReplies(net: "4.0000", currency: "EUR"))
+            #expect(firstNovember.providerCost?.used == 6)
+            #expect(secondNovember.providerCost?.used == 8)
         }
     }
 
@@ -503,7 +616,8 @@ struct HetznerPluginTests {
             timeout: BundledPluginTestSupport.timeout,
             contextOptions: BundledPluginTestSupport.contextOptions,
             engine: engine,
-            storageDirectory: storageDirectory)
+            storageDirectory: storageDirectory,
+            bundledPluginStorage: true)
         let usage = try await runtime.fetchUsage(secrets: ["HETZNER_PROJECT_API_TOKEN": credential])
         #expect(await fixture.requests == replies.count)
         return usage

@@ -5,6 +5,37 @@ import Testing
 
 struct DashboardLocalPluginTests {
     @Test
+    func `installed hetzner user plugins stay in dashboard snapshots`() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("hetzner.js")
+        try Data("""
+        defineProvider({
+          id: "hetzner",
+          name: "Custom Hetzner",
+          endpoints: ["https://example.test"],
+          auth: { type: "bearer", secret: "TOKEN" },
+          settings: [{ key: "TOKEN", title: "API token", type: "secure" }],
+          async fetchUsage() { return { primary: { usedPercent: 11 } }; }
+        });
+        """.utf8).write(to: url)
+        let loader = UserProviderPluginLoader(
+            providersDirectory: root, cacheDirectory: root.appendingPathComponent("cache"))
+        try await UserProviderPluginRegistry.$store.withValue(.init()) {
+            let plugin = try #require(loader.discover().first?.plugin)
+            _ = UserProviderPluginRegistry.refresh(loader: loader)
+            let config = CodexBarConfig(providers: [
+                ProviderConfig(id: plugin.manifest.id, enabled: true),
+            ])
+            let enabled = DashboardLocalPlugin.enabled(
+                in: config, identityMode: .redacted, plugins: UserProviderPluginRegistry.all)
+            #expect(enabled.count == 1)
+            #expect(enabled[0].plugin.manifest.name == "Custom Hetzner")
+        }
+    }
+
+    @Test
     func `sharing defaults off and includes only enabled installed plugins`() throws {
         let plugin = try self.fixture(mode: .redacted)
         var config = CodexBarConfig(providers: [plugin.config])

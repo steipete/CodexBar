@@ -50,7 +50,8 @@ CodexBar still publishes current-month spend and caps and marks carryover and es
 unavailable. An installed user plugin whose ID is `hetzner` keeps that ID after upgrade.
 
 Each project token stores its invoice ledger under its own hashed storage key so concurrent refreshes
-for different projects cannot overwrite each other.
+for different projects cannot overwrite each other. The bundled provider keeps its ledger in
+`plugin-storage/bundled-hetzner.json`, separate from an installed user plugin's `plugin-storage/hetzner.json`.
 
 The monochrome icon uses the H from the [Hetzner mark in Simple Icons](https://simpleicons.org/?q=hetzner).
 

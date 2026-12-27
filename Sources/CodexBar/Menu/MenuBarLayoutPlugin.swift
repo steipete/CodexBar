@@ -44,14 +44,14 @@ extension MenuBarLayoutRenderData {
 
 extension StatusItemController {
     func renderedMenuBarLayoutResolution(forInstanceID instanceID: ProviderInstanceID) -> MenuBarLayoutResolution {
-        if let provider = instanceID.firstPartyProvider {
+        if let provider = instanceID.activeFirstPartyProvider {
             return self.renderedMenuBarLayoutResolution(for: provider)
         }
         return .stored(self.settings.menuBarLayout(forPlugin: instanceID))
     }
 
     func menuBarLayoutRenderData(for instanceID: ProviderInstanceID, now: Date) -> MenuBarLayoutRenderData {
-        if let provider = instanceID.firstPartyProvider {
+        if let provider = instanceID.activeFirstPartyProvider {
             return self.menuBarLayoutRenderData(
                 provider: provider,
                 snapshot: self.menuBarUsageSource(for: provider).snapshot,

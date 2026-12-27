@@ -20,12 +20,16 @@ final class ProviderPluginStorage: @unchecked Sendable {
 
     private let directory: URL
     private let fileURL: URL
+    private let legacyFileURL: URL?
     private let lock = NSLock()
     private var retired = false
 
-    init(directory: URL, instanceID: ProviderInstanceID) {
+    init(directory: URL, instanceID: ProviderInstanceID, legacyInstanceID: ProviderInstanceID? = nil) {
         self.directory = directory
         self.fileURL = directory.appendingPathComponent(instanceID.rawValue + ".json")
+        self.legacyFileURL = legacyInstanceID.map {
+            directory.appendingPathComponent($0.rawValue + ".json")
+        }
     }
 
     func access(
@@ -79,6 +83,12 @@ final class ProviderPluginStorage: @unchecked Sendable {
     }
 
     private func load() throws -> [String: String] {
+        if !FileManager.default.fileExists(atPath: self.fileURL.path),
+           let legacyFileURL = self.legacyFileURL,
+           FileManager.default.fileExists(atPath: legacyFileURL.path)
+        {
+            try FileManager.default.moveItem(at: legacyFileURL, to: self.fileURL)
+        }
         guard FileManager.default.fileExists(atPath: self.fileURL.path) else { return [:] }
         let attributes = try FileManager.default.attributesOfItem(atPath: self.fileURL.path)
         guard attributes[.type] as? FileAttributeType == .typeRegular,
