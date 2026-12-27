@@ -47,7 +47,8 @@ struct MuseTokenHistoryPresentationTests {
         #expect(section.sessionLine.contains("$1.25"))
         #expect(section.sessionLine.contains("300 tokens"))
         #expect(section.hintLine?.contains("Estimated") == true)
-        #expect(CostHistoryChartMenuView.estimateDisclaimer(provider: .muse)?.contains("Estimated") == true)
+        #expect(CostHistoryChartMenuView.estimateDisclaimer(provider: .muse, pricingNote: nil)?
+            .contains("Estimated") == true)
         let dashboard = try #require(model.inlineUsageDashboard)
         #expect(dashboard.detailLines.contains { $0.contains("Estimated") })
         #expect(dashboard.kpis.contains { $0.value.contains("$1.25") })
@@ -126,6 +127,7 @@ struct MuseTokenHistoryPresentationTests {
             provider: .muse, daily: snapshot.daily, totalCostUSD: 1.25, hidePersonalInfo: true, width: 320)
         #expect(chart.totalCostText.contains("Est. subtotal"))
         #expect(chart.totalCostText.contains("$1.25"))
+        #expect(chart.costDisclaimer?.contains("Unpriced 1") == true)
         #expect(chart.accessibilitySuffix(for: .cost).contains("Unpriced 1"))
         #expect(!chart.accessibilitySuffix(for: .tokens).contains("Unpriced"))
         let entryJSON = try #require(String(data: JSONEncoder().encode(entry), encoding: .utf8))
@@ -138,8 +140,6 @@ struct MuseTokenHistoryPresentationTests {
             costProvenance: .listPriceEstimate)
         #expect(CostHistoryChartMenuView.renderFingerprint(from: snapshot, provider: .muse)
             != CostHistoryChartMenuView.renderFingerprint(from: updated, provider: .muse))
-        #expect(CostHistoryChartMenuView.estimateDisclaimer(provider: .muse, daily: snapshot.daily)?
-            .contains("Unpriced 1") == true)
     }
 
     @Test

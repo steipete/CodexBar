@@ -15,6 +15,7 @@
 - Pi and OMP: opening Usage & Spend or starting a new day no longer reads the whole history again, and the first read takes about a sixth of the CPU time (#5884).
 - Claude and Codex: with a cost period of a year, the app needs about a third less memory at rest, and `codexbar cost` less than half (#5890).
 - Muse Code: reading the local session logs takes about half the CPU time and no longer needs several times their size in memory (#5885).
+- Grok and Muse Code now show how many tokens a partial cost estimate covers in the menu and in `codexbar cost` (#5919).
 
 ### Fixed
 

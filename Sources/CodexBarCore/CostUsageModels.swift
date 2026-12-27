@@ -582,6 +582,8 @@ public struct CostUsageDailyReport: Sendable, Codable {
         public let costUSD: Double?
         public let modelsUsed: [String]?
         public let modelBreakdowns: [ModelBreakdown]?
+        /// Tokens included in the cost subtotal. A request count alone cannot establish this split.
+        var pricedTokens: Int?
         public let unpricedRequestCount: Int?
         /// Per-event count of requests with valid vendor costs. Unlike the aggregate
         /// "costUSD != nil" check, this survives fail-closed aggregation when an invalid
@@ -600,6 +602,40 @@ public struct CostUsageDailyReport: Sendable, Codable {
 
         public var coverageCounts: CostUsageCoverageCounts {
             self.coverageCounts(detail: .exact)
+        }
+
+        /// Compare the public fields so callers can reconstruct an equal entry without internal pricing evidence.
+        public static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.date == rhs.date
+                && lhs.inputTokens == rhs.inputTokens
+                && lhs.cacheReadTokens == rhs.cacheReadTokens
+                && lhs.cacheCreationTokens == rhs.cacheCreationTokens
+                && lhs.outputTokens == rhs.outputTokens
+                && lhs.reasoningTokens == rhs.reasoningTokens
+                && lhs.totalTokens == rhs.totalTokens
+                && lhs.requestCount == rhs.requestCount
+                && lhs.costUSD == rhs.costUSD
+                && lhs.unpricedRequestCount == rhs.unpricedRequestCount
+                && lhs.pricedRequestCount == rhs.pricedRequestCount
+                && lhs.unmeteredRequestCount == rhs.unmeteredRequestCount
+                && lhs.estimatedRequestCount == rhs.estimatedRequestCount
+                && lhs.modelsUsed == rhs.modelsUsed
+                && lhs.modelBreakdowns == rhs.modelBreakdowns
+                && lhs.cacheSavings == rhs.cacheSavings
+                && lhs.claudeAccountCosts == rhs.claudeAccountCosts
+        }
+
+        fileprivate var tokenPricingCoverage: (priced: Int, total: Int)? {
+            guard let pricedTokens, let totalTokens, pricedTokens >= 0, pricedTokens <= totalTokens else { return nil }
+            if pricedTokens < totalTokens || self.costUSD == nil {
+                guard (self.unpricedRequestCount ?? 0) > 0 else { return nil }
+            }
+            if pricedTokens == 0 {
+                guard (self.costUSD ?? 0) == 0 else { return nil }
+            } else {
+                guard let costUSD, costUSD.isFinite, costUSD >= 0 else { return nil }
+            }
+            return (pricedTokens, totalTokens)
         }
 
         package func coverageCounts(detail: CostUsageCoverageDetail) -> CostUsageCoverageCounts {
@@ -662,6 +698,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
             case modelsUsed
             case models
             case modelBreakdowns
+            case pricedTokens
             case unpricedRequestCount
             case pricedRequestCount
             case unmeteredRequestCount
@@ -693,6 +730,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
                 ?? container.decodeIfPresent(Double.self, forKey: .totalCost)
             self.modelsUsed = Self.decodeModelsUsed(from: container)
             self.modelBreakdowns = try container.decodeIfPresent([ModelBreakdown].self, forKey: .modelBreakdowns)
+            self.pricedTokens = try? container.decodeIfPresent(Int.self, forKey: .pricedTokens)
             self.unpricedRequestCount = try container.decodeIfPresent(Int.self, forKey: .unpricedRequestCount)
             self.pricedRequestCount = try container.decodeIfPresent(Int.self, forKey: .pricedRequestCount)
             self.unmeteredRequestCount = try container.decodeIfPresent(Int.self, forKey: .unmeteredRequestCount)
@@ -978,7 +1016,7 @@ extension CostUsageDailyReport {
         var totalTokens = OptionalCountAccumulator()
         var sawExplicitTotalTokens = false
         var totalTokensAreComplete = true
-        var cost = CostUsageTemporalTotals()
+        var pricedUsage = CostUsageTemporalTotals()
         var modelsUsed: Set<String> = []
         var breakdowns: [String: BreakdownAccumulator] = [:]
 
@@ -988,7 +1026,7 @@ extension CostUsageDailyReport {
             CostUsageDailyReport.entryAccumulationObserverForTesting?()
             #endif
             self.tokenMix.merge(.from(entry: entry))
-            self.cost.addCost(entry.costUSD)
+            self.pricedUsage.addCost(entry.costUSD)
             if let total = entry.totalTokens {
                 self.totalTokens.add(total)
                 self.sawExplicitTotalTokens = true
@@ -1018,6 +1056,7 @@ extension CostUsageDailyReport {
             self.requestCount.add(entry.requestCount)
             // Classify each source before combining costs: a priced source cannot price another source's missing rows.
             self.coverage.add(entry)
+            self.pricedUsage.addTokens(entry.tokenPricingCoverage?.priced)
             self.entryCount += 1
             self.hasExplicitCoverage = self.hasExplicitCoverage
                 || entry.pricedRequestCount != nil || entry.unpricedRequestCount != nil
@@ -1060,13 +1099,14 @@ extension CostUsageDailyReport {
                 reasoningTokens: self.tokenMix.reasoningTokens,
                 totalTokens: self.totalTokensAreComplete ? self.resolvedTotalTokens : nil,
                 requestCount: self.requestCount.value,
-                costUSD: self.cost.costUSD,
+                costUSD: self.pricedUsage.costUSD,
                 modelsUsed: modelsUsed,
                 modelBreakdowns: modelBreakdowns,
                 unpricedRequestCount: includeCoverage ? self.coverage.exact?.unpriced : nil,
                 unmeteredRequestCount: includeCoverage ? self.coverage.exact?.unmetered : nil,
                 estimatedRequestCount: includeCoverage ? self.coverage.exact?.estimated : nil,
                 pricedRequestCount: includeCoverage ? self.coverage.exact?.priced : nil)
+            entry.pricedTokens = self.pricedUsage.tokensAreComplete ? self.pricedUsage.totalTokens : nil
             entry.cacheSavings = self.sawCacheSavings ? self.cacheSavings : nil
             if !self.accountEntries.isEmpty {
                 var accounts = self.accountEntries
@@ -1185,6 +1225,33 @@ extension CostUsageDailyReport {
             }
     }
 
+    package static func unpricedRequestCount(in entries: [Entry]) -> Int {
+        var count = OptionalCountAccumulator(0)
+        for entry in entries {
+            count.add(entry.unpricedRequestCount)
+        }
+        return count.value ?? Int.max
+    }
+
+    package static func partialTokenCoverage(for entries: [Entry]) -> (priced: Int, total: Int)? {
+        guard let totals = self.tokenPricingTotals(for: entries), totals.priced < totals.total else { return nil }
+        return (totals.priced, totals.total)
+    }
+
+    static func tokenPricingTotals(for entries: [Entry]) -> (priced: Int, total: Int, costUSD: Double)? {
+        var estimate = CostUsageTemporalTotals()
+        var total = OptionalCountAccumulator()
+        for entry in entries {
+            guard let coverage = entry.tokenPricingCoverage else { return nil }
+            estimate.add(totalTokens: coverage.priced, costUSD: entry.costUSD)
+            total.add(coverage.total)
+        }
+        guard let cost = estimate.costUSD, let priced = estimate.totalTokens, let total = total.value else {
+            return nil
+        }
+        return (priced, total, cost)
+    }
+
     static func summary(for entries: some Sequence<Entry>) -> Summary {
         // Reuse source accumulators so daily overflow cannot revive in a later day, while a
         // missing metric does not erase useful subtotals from the rest of the history.
@@ -1199,7 +1266,7 @@ extension CostUsageDailyReport {
             cacheCreationTokens: totals.tokenMix.cacheCreationTokens,
             reasoningTokens: totals.tokenMix.reasoningTokens,
             totalTokens: totals.resolvedTotalTokens,
-            totalCostUSD: totals.cost.costUSD)
+            totalCostUSD: totals.pricedUsage.costUSD)
     }
 
     static func sortedModelBreakdowns(_ breakdowns: [ModelBreakdown]) -> [ModelBreakdown] {

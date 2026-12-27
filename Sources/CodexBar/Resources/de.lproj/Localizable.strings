@@ -672,6 +672,8 @@
 
 /* Cost estimation */
 "cost_estimate_hint" = "Schätzung aus lokalen Protokollen · kann von Ihrer Rechnung abweichen";
+"cost_estimate_token_coverage" = "Schätzung für %@ von %@ Tokens";
+"cost_estimate_excluded_tokens" = "Nicht geschätzte Tokens · %@";
 "codex_api_estimate_hint" = "Aus Token-Nutzung geschätzt · keine Abonnementrechnung";
 "cost_data_explanation" = "Kosten können vom Anbieter gemeldet oder anhand der Token-Nutzung zu öffentlichen API-Preisen geschätzt werden. Schätzungen sind keine Abonnementgebühren.";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "Keine JetBrains-IDE mit AI Assistant erkannt. Installieren Sie eine JetBrains-IDE und aktivieren Sie AI Assistant.";

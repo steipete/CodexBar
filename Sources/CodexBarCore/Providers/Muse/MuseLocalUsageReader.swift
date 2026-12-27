@@ -311,6 +311,7 @@ enum MuseLocalUsageReader {
                 let subtotal = (model.costUSD ?? 0) + cost
                 if subtotal.isFinite {
                     model.costUSD = subtotal
+                    totals.pricedTokens += event.totalTokens
                     model.estimatedRequests += 1
                 } else {
                     complete = false
@@ -329,7 +330,7 @@ enum MuseLocalUsageReader {
         let daily = days.map { date, totals in
             let models = totals.models.sorted { $0.key < $1.key }
             let estimated = totals.models.values.reduce(0) { $0 + $1.estimatedRequests }
-            return CostUsageDailyReport.Entry(
+            var entry = CostUsageDailyReport.Entry(
                 date: date,
                 inputTokens: totals.inputTokens,
                 outputTokens: totals.outputTokens,
@@ -345,6 +346,8 @@ enum MuseLocalUsageReader {
                 },
                 unpricedRequestCount: totals.requestCount - estimated,
                 estimatedRequestCount: estimated)
+            if isComplete { entry.pricedTokens = totals.pricedTokens }
+            return entry
         }.sorted { $0.date < $1.date }
         let input = CheckedSum.integers(daily.compactMap(\.inputTokens))
         let output = CheckedSum.integers(daily.compactMap(\.outputTokens))

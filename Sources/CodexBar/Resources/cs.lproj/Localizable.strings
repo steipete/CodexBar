@@ -669,6 +669,8 @@
 
 /* Cost estimation */
 "cost_estimate_hint" = "Odhad z lokálních protokolů · může se lišit od vyúčtování";
+"cost_estimate_token_coverage" = "Odhad zahrnuje %@ z %@ tokenů";
+"cost_estimate_excluded_tokens" = "Tokeny mimo odhad · %@";
 "codex_api_estimate_hint" = "Odhad z využití tokenů · nejde o vyúčtování předplatného";
 "cost_data_explanation" = "Náklady mohou pocházet od poskytovatele nebo být odhadnuty z využití tokenů podle veřejných cen API. Odhady nejsou poplatky za předplatné.";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "Nebylo nalezeno žádné JetBrains IDE s AI Assistant. Nainstalujte JetBrains IDE a zapněte AI Assistant.";

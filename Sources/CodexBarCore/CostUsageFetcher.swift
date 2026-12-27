@@ -1858,13 +1858,22 @@ public struct CostUsageFetcher: Sendable {
         let emptySession: Int? = historyCoverageIsEstablished && !historyScanIsPartial ? 0 : nil
         let sessionCostUSD = monetaryValuesAreAvailable
             ? (sessionEntry.map(\.costUSD) ?? emptySession.map(Double.init)) : nil
-        // Prefer summary totals when present; fall back to summing daily entries. A non-empty
-        // row set where every row carries an explicit value is a known total even when it sums
-        // to zero; keep nil only for genuinely missing values.
-        let last30DaysCostUSD = monetaryValuesAreAvailable ? daily.summary?.totalCostUSD
-            ?? (!daily.data.isEmpty && daily.data.allSatisfy { $0.costUSD != nil }
-                ? daily.data.compactMap(\.costUSD).reduce(0, +)
-                : establishedEmptyHistory ? 0 : nil) : nil
+        let last30DaysCostUSD: Double? = if !monetaryValuesAreAvailable {
+            nil
+        } else if let cost = daily.summary?.totalCostUSD {
+            cost
+        } else if daily.data.isEmpty {
+            establishedEmptyHistory ? 0 : nil
+        } else if daily.data.allSatisfy({ $0.costUSD != nil }) {
+            daily.data.compactMap(\.costUSD).reduce(0, +)
+        } else if costProvenance == .listPriceEstimate {
+            // Partial scans retain dated spend even when the priced token count is unknown.
+            historyScanIsPartial
+                ? CostUsageDailyReport.summary(for: daily.data).totalCostUSD
+                : CostUsageDailyReport.tokenPricingTotals(for: daily.data)?.costUSD
+        } else {
+            nil
+        }
         let last30DaysTokens = daily.summary?.totalTokens
             ?? (!daily.data.isEmpty && daily.data.allSatisfy { $0.totalTokens != nil }
                 ? CheckedSum.integers(daily.data.compactMap(\.totalTokens))

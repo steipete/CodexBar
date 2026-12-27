@@ -671,6 +671,8 @@
 
 /* Cost estimation */
 "cost_estimate_hint" = "ローカルログからの推定値 · 請求額と異なる場合があります";
+"cost_estimate_token_coverage" = "全%2$@トークン中%1$@を見積もりに反映";
+"cost_estimate_excluded_tokens" = "見積もり対象外のトークン数 · %@";
 "codex_api_estimate_hint" = "トークン使用量からの見積もり · サブスクリプションの請求額ではありません";
 "cost_data_explanation" = "コストはプロバイダーから報告される場合と、トークン使用量を公開 API 価格で換算して見積もられる場合があります。見積もりはサブスクリプション料金ではありません。";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "AI Assistant 対応の JetBrains IDE が検出されませんでした。JetBrains IDE をインストールし、AI Assistant を有効にしてください。";

@@ -630,6 +630,8 @@
 "Open Menu Bar Settings" = "打开菜单栏设置";
 "macOS Tahoe can block menu bar apps in System Settings → Menu Bar → Allow in the Menu Bar. CodexBar is running, but macOS may be hiding its icon. Open Menu Bar settings and turn CodexBar on." = "macOS Tahoe 可能会在“系统设置”→“菜单栏”→“允许显示在菜单栏”中阻止菜单栏应用。CodexBar 正在运行，但 macOS 可能隐藏了它的图标。请打开菜单栏设置并启用 CodexBar。";
 "cost_estimate_hint" = "根据本地日志估算 · 可能与账单不同";
+"cost_estimate_token_coverage" = "估算已包括 %@ 个 token，共 %@ 个";
+"cost_estimate_excluded_tokens" = "估算未包含的 token 数 · %@";
 "codex_api_estimate_hint" = "根据 Token 用量估算 · 不是订阅账单";
 "cost_data_explanation" = "费用可能由提供商报告，也可能根据 Token 用量按公开 API 价格估算。估算值不是订阅费用。";
 "Estimated from local Codex logs for the selected account." = "根据所选账户的本地 Codex 日志估算。";

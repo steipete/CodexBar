@@ -680,6 +680,8 @@
 
 /* Cost estimation */
 "cost_estimate_hint" = "تقديرات من سجلات محلية · قد تختلف عن فاتورتك";
+"cost_estimate_token_coverage" = "يشمل التقدير %@ من أصل %@ رمزًا";
+"cost_estimate_excluded_tokens" = "الرموز المستبعدة من التقدير · %@";
 "codex_api_estimate_hint" = "تقدير استنادًا إلى استخدام الرموز · ليست فاتورة اشتراك";
 "cost_data_explanation" = "قد تكون التكاليف واردة من المزوّد أو مقدّرة من استخدام الرموز وفق أسعار API العامة. التقديرات ليست رسوم اشتراك.";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "لم يتم اكتشاف أي JetBrains IDE مع مساعدة الذكاء الاصطناعي. قم بتثبيت JetBrains IDE وفعل AI Assistant.";

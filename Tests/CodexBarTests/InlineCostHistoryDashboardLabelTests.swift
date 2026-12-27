@@ -1,9 +1,65 @@
-import CodexBarCore
 import Foundation
 import Testing
 @testable import CodexBar
+@testable import CodexBarCore
 
 struct InlineCostHistoryDashboardLabelTests {
+    @MainActor
+    @Test(arguments: [UsageProvider.grok, .muse], [30, 31])
+    func `partial estimates distinguish token pricing from month-to-date history coverage`(
+        _ provider: UsageProvider,
+        historyDays: Int) throws
+    {
+        let now = Date(timeIntervalSince1970: 1_788_177_600)
+        let calendar = CostUsageBucketTimeZone.calendar(identifier: "UTC")
+        var entry = CostUsageDailyReport.Entry(
+            date: "2026-08-31",
+            inputTokens: nil,
+            outputTokens: nil,
+            totalTokens: 5_000_000,
+            requestCount: 2,
+            costUSD: 0.25,
+            modelsUsed: nil,
+            modelBreakdowns: nil,
+            unpricedRequestCount: 1,
+            estimatedRequestCount: 1)
+        entry.pricedTokens = 125_000
+        let history = CostUsageFetcher.tokenSnapshot(
+            from: .init(data: [entry], summary: nil),
+            now: now,
+            historyDays: historyDays,
+            calendar: calendar,
+            costProvenance: .listPriceEstimate).selecting(.monthToDate, now: now, calendar: calendar)
+        let card = try ProviderMenuCardTestFixture.make(
+            provider: provider,
+            metadata: #require(ProviderDefaults.metadata[provider]),
+            snapshot: UsageSnapshot(primary: nil, secondary: nil, updatedAt: now),
+            tokenSnapshot: history,
+            tokenCostUsageEnabled: true,
+            costSummaryInlineEnabled: true,
+            costComparisonPeriodsEnabled: true,
+            now: now)
+        let note = "Estimate covers 125K of 5M tokens"
+        let warning = "Partial local history · recorded token subtotal"
+        let partial = historyDays == 30
+        #expect(history.historyIsFullyScanned == !partial)
+        #expect(card.inlineUsageDashboard?.detailLines.first == note)
+        #expect(card.tokenUsage?.hintLine?.contains("Unpriced 1") == true)
+        #expect(card.tokenUsage?.hintLine?.contains(warning) == partial)
+        let chart = CostHistoryChartMenuView(
+            provider: provider,
+            daily: history.daily,
+            totalCostUSD: history.last30DaysCostUSD,
+            historyCoverageIsEstablished: history.historyCoverageIsEstablished,
+            hidePersonalInfo: true,
+            width: 320)
+        #expect(chart.costDisclaimer == (partial ? "\(note)\n\(warning)" : note))
+        #expect(chart.accessibilitySuffix(for: .cost).contains(note))
+        #expect(chart.accessibilitySuffix(for: .cost).contains(warning) == partial)
+        #expect(!chart.accessibilitySuffix(for: .tokens).contains(note))
+        #expect(CostHistoryChartMenuView.renderFingerprint(from: history, provider: provider).unpricedHint == note)
+    }
+
     @Test
     func `Antigravity renders cost windows and names the window's model-family scope`() throws {
         var calendar = Calendar(identifier: .gregorian)

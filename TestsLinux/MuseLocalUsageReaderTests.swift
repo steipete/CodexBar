@@ -120,6 +120,7 @@ struct MuseLocalUsageReaderTests {
         let cache = root.appendingPathComponent("cache")
         let withoutOverride = try #require(Self.read(root: root, cacheRoot: cache).report.data.first)
         #expect(withoutOverride.unpricedRequestCount == 2)
+        #expect(withoutOverride.pricedTokens == 41331)
         #expect(abs((withoutOverride.costUSD ?? -1) - 0.0103602) < 0.0000001)
 
         let customPricing = CostUsageCustomPricing.parse(Data("""
@@ -129,9 +130,46 @@ struct MuseLocalUsageReaderTests {
         let entry = try #require(report.data.first)
         #expect(entry.unpricedRequestCount == 1)
         #expect(entry.estimatedRequestCount == 2)
+        #expect(entry.pricedTokens == 82662)
         #expect(abs((report.summary?.totalCostUSD ?? -1) - 0.0228404) < 0.0000001)
         let full = try #require(entry.modelBreakdowns?.first { $0.modelName == "muse-custom-model" })
         #expect(abs((full.costUSD ?? -1) - 0.0124802) < 0.0000001)
+        let snapshot = CostUsageFetcher.tokenSnapshot(
+            from: report, now: Date(timeIntervalSince1970: Double(Self.baseMicros) / 1_000_000),
+            costProvenance: .listPriceEstimate)
+        let text = CodexBarCLI.renderCostText(provider: .muse, snapshot: snapshot, useColor: false)
+        #expect(text.contains("The estimate covers 82,662 of 117,784 tokens."))
+    }
+
+    @Test
+    func `narrowing a partial Muse scan keeps dated spend without claiming token coverage`() async throws {
+        let dayMicros = 86_400_000_000
+        let model = #""muse-wonder-1.0""#
+        let older = Self.record(id: "older", recordedAt: Self.baseMicros - 10 * dayMicros, model: model)
+        let priced = Self.record(id: "priced", recordedAt: Self.baseMicros - dayMicros, model: model)
+        let root = try Self.makeTree([
+            ("2026-08-21", "older", [older]),
+            ("2026-08-30", "a", [priced]),
+            ("2026-08-31", "b", [Self.record(id: "unpriced"), "not JSON"]),
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let calendar = CostUsageBucketTimeZone.calendar(identifier: "UTC")
+        let now = Date(timeIntervalSince1970: Double(Self.baseMicros) / 1_000_000)
+        let source = try await CostUsageFetcher.loadMuseLocalSnapshot(
+            environment: ["HOME": root.path, "MUSE_SESSIONS_DIR": root.path],
+            now: now,
+            historyDays: 30,
+            options: .init(cacheRoot: root.appendingPathComponent("cache"), calendar: calendar))
+        let week = source.selecting(.rolling(days: 7), now: now, calendar: calendar)
+        #expect(week.historyScanIsPartial)
+        let amount = try #require(source.daily.first { $0.date == "2026-08-30" }?.costUSD)
+        #expect(week.last30DaysCostUSD == amount)
+        #expect(week.last30DaysTokens == 70244)
+        #expect(week.daily.allSatisfy { $0.pricedTokens == nil })
+        let text = CodexBarCLI.renderCostText(provider: .muse, snapshot: week, useColor: false)
+        #expect(text.contains("1 recorded request had no price"))
+        #expect(!text.contains("The estimate covers"))
+        #expect(source.selecting(.rolling(days: 1), now: now, calendar: calendar).last30DaysCostUSD == nil)
     }
 
     @Test

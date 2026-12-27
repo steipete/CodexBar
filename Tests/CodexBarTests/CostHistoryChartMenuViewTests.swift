@@ -19,8 +19,9 @@ struct CostHistoryChartMenuViewTests {
             modelBreakdowns: [
                 .init(modelName: "fixture-model", costUSD: 3, totalTokens: nil, sourceRecorded: true),
             ])
-        #expect(CostHistoryChartMenuView.estimateDisclaimer(provider: .codex, daily: [entry]) == nil)
-        #expect(CostHistoryChartMenuView.estimateDisclaimer(provider: .codex) != nil)
+        #expect(CostHistoryChartMenuView.estimateDisclaimer(
+            provider: .codex, pricingNote: "Partial estimate", daily: [entry]) == nil)
+        #expect(CostHistoryChartMenuView.estimateDisclaimer(provider: .codex, pricingNote: nil) != nil)
     }
 
     @Test
@@ -313,9 +314,9 @@ struct CostHistoryChartMenuViewTests {
     @Test
     func `Codex chart explains that its token estimate is not a subscription bill`() {
         #expect(
-            CostHistoryChartMenuView.estimateDisclaimer(provider: .codex)
+            CostHistoryChartMenuView.estimateDisclaimer(provider: .codex, pricingNote: nil)
                 == "Estimated from token usage · not a subscription bill")
-        #expect(CostHistoryChartMenuView.estimateDisclaimer(provider: .claude) == nil)
+        #expect(CostHistoryChartMenuView.estimateDisclaimer(provider: .claude, pricingNote: nil) == nil)
     }
 
     @Test

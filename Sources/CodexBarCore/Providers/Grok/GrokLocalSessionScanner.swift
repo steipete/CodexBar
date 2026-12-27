@@ -39,6 +39,7 @@ public struct GrokLocalSessionSummary: Sendable {
 
     private let calendar: Calendar
     var isPartial = false
+    fileprivate var pricedTokensByDay: [String: Int] = [:]
 
     public init(
         totalTokens: Int, daily: [GrokLocalDailyBucket] = [], scannedAt: Date = .init(), calendar: Calendar = .current)
@@ -52,7 +53,7 @@ public struct GrokLocalSessionSummary: Sendable {
     /// API equivalents use public rates for the recorded tokens. SuperGrok credits remain a separate quota.
     public func toCostUsageTokenSnapshot(historyDays: Int) -> CostUsageTokenSnapshot? {
         let entries = self.daily.map { bucket in
-            CostUsageDailyReport.Entry(
+            var entry = CostUsageDailyReport.Entry(
                 date: bucket.date,
                 inputTokens: nil,
                 outputTokens: nil,
@@ -63,6 +64,8 @@ public struct GrokLocalSessionSummary: Sendable {
                 modelBreakdowns: nil,
                 unpricedRequestCount: bucket.unpricedCount,
                 estimatedRequestCount: bucket.estimatedCount)
+            entry.pricedTokens = self.pricedTokensByDay[bucket.date]
+            return entry
         }
         guard !entries.isEmpty || self.isPartial else { return nil }
         let todayKey = GrokLocalSessionScanner.dayKey(for: self.scannedAt, calendar: self.calendar)
@@ -152,6 +155,8 @@ public enum GrokLocalSessionScanner {
             scannedAt: now,
             calendar: calendar)
         summary.isPartial = scan.partial
+        // A folded child's price may cover tokens counted only in its unpriced parent.
+        if !scan.partial { summary.pricedTokensByDay = days.mapValues(\.pricedTokens) }
         return summary
     }
 
@@ -160,6 +165,7 @@ public enum GrokLocalSessionScanner {
         var tokens = 0
         var models: [String: Int] = [:]
         var costUSD = 0.0
+        var pricedTokens = 0
         var estimated = 0
         var unpriced = 0
 
@@ -170,6 +176,7 @@ public enum GrokLocalSessionScanner {
             }
             if let cost = turn.costUSD {
                 self.costUSD += cost
+                self.pricedTokens += turn.totalTokens
                 self.estimated += 1
             } else {
                 self.unpriced += 1
