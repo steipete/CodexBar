@@ -400,6 +400,19 @@ struct CostUsageCodexPreviousReport: Codable, Equatable {
     }
 }
 
+extension CostUsageDailyReport.Entry {
+    func preservesCodexCost(_ previousCost: Double?) -> Bool {
+        let previous = previousCost ?? 0
+        let current = self.costUSD ?? 0
+        if current >= previous { return true }
+        // Merging many sessions in a different order can change the last digits of a daily sum.
+        // Bound relative roundoff by half a ledger unit so a lost nanodollar still blocks publication.
+        guard current > 0, previous.isFinite else { return false }
+        let tolerance = min(previous * 1e-12, 0.5 / CostUsageScanner.costScale)
+        return previous - current <= tolerance
+    }
+}
+
 extension CostUsageTokenSnapshot {
     package func retainsCodexHistory(over next: Self) -> Bool {
         guard !next.historyCoverageIsEstablished, !next.hasSettledMissingParentGap else { return false }
@@ -424,7 +437,7 @@ extension CostUsageTokenSnapshot {
         for old in prior {
             guard let new = byDay[old.date],
                   (new.totalTokens ?? 0) >= (old.totalTokens ?? 0),
-                  (new.costUSD ?? 0) >= (old.costUSD ?? 0) else { return false }
+                  new.preservesCodexCost(old.costUSD) else { return false }
             if (new.totalTokens ?? 0) > (old.totalTokens ?? 0) { advanced = true }
         }
         return advanced
