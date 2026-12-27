@@ -977,6 +977,8 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "9f227640dd9e5692",
+        "51c1ffae8e10465f",
         "f73e4ddd891a7e1f",
         "000d57e92ab78515",
         "1365854c5b67ffb9",
@@ -1087,6 +1089,182 @@ extension CostUsageStoreTests {
         "7b1b44d62a411215",
     ]
 
+    @Test(arguments: [0.04, 0.05], [1, 2])
+    func `adoption reconciles a retained day before comparing new Codex usage`(
+        small: Double,
+        perMillisecond: Int) async throws
+    {
+        let fixture = try StoreFixture()
+        defer { fixture.remove() }
+        let hash = "51b6e86bcd8ce341" // v0.88.3
+        let predecessor = CostUsageStore(
+            cacheRoot: fixture.root,
+            schemaVersion: CostUsageStore.combinedSchemaVersion(
+                base: CostUsageStore.baseSchemaVersion,
+                parserHash: hash),
+            parserHash: hash)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 8, day: 3, hour: 12)))
+        let yesterday = now.addingTimeInterval(-86400)
+        let range = CostUsageScanner.CostUsageDayRange(since: yesterday, until: now, calendar: calendar)
+        let charges = Array(repeating: 100.0, count: 100) + Array(repeating: small, count: 2000)
+        let legacy = charges.reduce(0, +)
+        let corrected = 10000 + 2000 * small
+        #expect(abs(legacy - corrected) > 1e-9)
+        let tokens = charges.count * 1000
+        var aggregate = CostUsageStoreDayAggregate.zero(day: range.untilKey, model: "test-model")
+        aggregate.requestCount = Int64(charges.count)
+        aggregate.inputTokens = Int64(tokens)
+        aggregate.authoritativeCostNanos = Int64(corrected * CostUsageScanner.costScale)
+        var routed = CostUsageStoreDayAggregate.zero(day: range.untilKey, model: "opencode-go/test-model")
+        routed.inputTokens = 1
+        routed.requestCount = 1
+        #expect(await predecessor.mergeDayAggregates([aggregate, routed]))
+        let slices = CostUsageScanner.sortedQuotaSlices(charges.enumerated().map { index, cost in
+            var totals = CostUsageTemporalTotals()
+            totals.add(totalTokens: 1000, costUSD: cost)
+            return (now.addingTimeInterval(Double(index / perMillisecond)), totals)
+        })
+        let earlier = Self.billedDay(date: range.sinceKey, tokens: 7, cost: 3.25)
+        func report(_ tokens: Int, _ amount: Double) -> CostUsageDailyReport {
+            let days = [earlier, Self.billedDay(date: range.untilKey, tokens: tokens, cost: amount)]
+            return CostUsageDailyReport(
+                data: days,
+                summary: CostUsageDailyReport.summary(for: days),
+                quotaSlices: slices)
+        }
+        var metadata = Self.metadata()
+        metadata.timeZoneIdentifier = calendar.timeZone.identifier
+        var retained = try #require(CostUsageCodexPreviousReport(
+            report: report(tokens, legacy),
+            cache: CostUsageCache(
+                lastScanUnixMs: metadata.lastScanUnixMs,
+                timeZoneIdentifier: metadata.timeZoneIdentifier,
+                roots: metadata.rootMtimes),
+            reportSinceKey: range.sinceKey,
+            reportUntilKey: range.untilKey))
+        retained.isPartial = true
+        metadata.previousReportPayload = try JSONEncoder().encode(retained)
+        #expect(await predecessor.setMetadata(metadata))
+        // Another home with unreadable metadata must not cause the whole database to be rebuilt.
+        try SQLiteTestConnection.execute(
+            at: fixture.databaseURL,
+            sql: "INSERT INTO scan_metadata(home, id, payload) VALUES ('other-home', 1, X'7B7D')")
+
+        let current = CostUsageStore(cacheRoot: fixture.root)
+        let adopted = await current.fetchMetadata()
+        let prior = try JSONDecoder().decode(
+            CostUsageCodexPreviousReport.self, from: #require(adopted.previousReportPayload))
+        #expect(await current.rebuildCount == 0)
+        #expect(adopted.processedBytes == metadata.processedBytes)
+        #expect(adopted.catchUpPending)
+        #expect(prior.data.first == retained.data.first)
+        #expect(prior.data.last?.costUSD == corrected)
+        #expect(prior.summary?.totalCostUSD == corrected + 3.25)
+        #expect(prior.quotaSlices == retained.quotaSlices)
+        let next = prior.advancing(with: report(tokens + 1000, corrected + 1e-9), range: range, updatedAt: 200)
+        #expect(next.data.last?.totalTokens == tokens + 1000)
+        #expect(next.isPartial == true)
+        #expect(prior.advancing(with: report(tokens + 1000, corrected - 1e-9), range: range, updatedAt: 200) == prior)
+        func snapshot(_ value: CostUsageCodexPreviousReport) -> CostUsageTokenSnapshot {
+            CostUsageFetcher.tokenSnapshot(
+                from: value.report(in: range),
+                now: now,
+                calendar: calendar,
+                historyCoverageIsEstablished: false,
+                historyScanIsPartial: true)
+        }
+        #expect(snapshot(next).advancesCodexSubtotal(from: snapshot(prior)))
+    }
+
+    @Test
+    func `retained cost migration requires complete matching evidence from the original day`() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        let start = try #require(calendar.date(from: DateComponents(year: 2026, month: 8, day: 3, hour: 1)))
+        let charges = [10000.0] + Array(repeating: 0.04, count: 2000)
+        let slices = charges.enumerated().map { index, cost in
+            CostUsageTimedEntry(timestamp: start.addingTimeInterval(Double(index)), totalTokens: 1, costUSD: cost)
+        }
+        let old = charges.reduce(0, +)
+        let day = Self.billedDay(date: "2026-08-03", tokens: charges.count, cost: old)
+        let retained = try #require(CostUsageCodexPreviousReport(
+            report: CostUsageDailyReport(data: [day], summary: nil, quotaSlices: slices),
+            cache: CostUsageCache(timeZoneIdentifier: calendar.timeZone.identifier),
+            reportSinceKey: day.date,
+            reportUntilKey: day.date))
+        var valid = retained
+        let changed = valid.reconcileLegacyCosts()
+        #expect(changed)
+        #expect(valid.data.first?.costUSD == 10080)
+        let repeated = valid.reconcileLegacyCosts()
+        #expect(!repeated)
+
+        func unchanged(
+            aggregates: [CostUsageStoreDayAggregate] = [],
+            _ mutate: (inout CostUsageCodexPreviousReport) -> Void)
+        {
+            var original = retained
+            mutate(&original)
+            var value = original
+            let changed = value.reconcileLegacyCosts(aggregates: aggregates)
+            #expect(!changed)
+            #expect(value == original)
+        }
+        unchanged { $0.timeZoneIdentifier = nil }
+        unchanged { $0.timeZoneIdentifier = "GMT" }
+        unchanged { $0.quotaSlices = nil }
+        unchanged { $0.quotaSlices?[0].tokensAreComplete = false }
+        unchanged { $0.quotaSlices?[0].costIsComplete = false }
+        unchanged { $0.quotaSlices?[0].totalTokens = Int.max }
+        unchanged { $0.quotaSlices?[0].totalTokens = 2 }
+        unchanged { $0.quotaSlices?[0].costUSD = 9999.99 }
+        unchanged { $0.data[0].unpricedRequestCount = 1 }
+        unchanged { $0.data[0].costUSD = nil }
+        // One timestamp containing many requests can itself be off by more than a nanodollar.
+        var regrouped = CostUsageStoreDayAggregate.zero(day: day.date, model: "test-model")
+        regrouped.inputTokens = 4100
+        regrouped.requestCount = 2001
+        regrouped.authoritativeCostNanos = 10_180_000_000_000
+        unchanged(aggregates: [regrouped]) {
+            $0.data[0].inputTokens = 4100
+            $0.quotaSlices?[0].totalTokens = 2100
+            $0.quotaSlices?[0].costUSD = 10100 - 1.455e-9
+            $0.data[0].totalTokens = 4100
+            $0.data[0].costUSD = 10180
+        }
+        // The uncorrected slice sum can match the old total by cancellation alone.
+        regrouped.inputTokens = 3767
+        regrouped.requestCount = 3767
+        regrouped.authoritativeCostNanos = 10_166_680_000_000
+        unchanged(aggregates: [regrouped]) {
+            $0.quotaSlices?.removeLast(333)
+            $0.quotaSlices?[0].totalTokens = 2100
+            $0.quotaSlices?[0].costUSD = Array(repeating: 0.05, count: 2000).reduce(10000, +)
+            $0.data[0].inputTokens = 3767
+            $0.data[0].totalTokens = 3767
+            $0.data[0].costUSD = 10166.68
+        }
+        unchanged {
+            $0.quotaSlices?[0].totalTokens = 35
+            $0.quotaSlices?[0].costUSD = 200_000.0000027875
+            $0.data[0].totalTokens = 2035
+            $0.data[0].costUSD = 200_080.000002788
+        }
+    }
+
+    private static func billedDay(date: String, tokens: Int, cost: Double) -> CostUsageDailyReport.Entry {
+        CostUsageDailyReport.Entry(
+            date: date,
+            inputTokens: tokens,
+            outputTokens: 0,
+            totalTokens: tokens,
+            costUSD: cost,
+            modelsUsed: nil,
+            modelBreakdowns: nil)
+    }
+
     @Test(arguments: Self.testedPredecessorParserHashes)
     func `compatible predecessor parser hash adopts without rebuilding`(predecessorHash: String) async throws {
         let fixture = try StoreFixture()
@@ -1165,6 +1343,8 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "9f227640dd9e5692",
+            "51c1ffae8e10465f",
             "f73e4ddd891a7e1f",
             "000d57e92ab78515",
             "1365854c5b67ffb9",

@@ -282,6 +282,98 @@ struct CostUsageStoreReadView: Sendable {
 }
 
 extension CostUsageCodexPreviousReport {
+    /// Only the retained report describes the original charges. Today's ledger can already contain
+    /// different requests, and an hour can already have the same rounding error as its day.
+    mutating func reconcileLegacyCosts(aggregates: [CostUsageStoreDayAggregate] = []) -> Bool {
+        guard let slices = self.quotaSlices, !slices.isEmpty,
+              let identifier = self.timeZoneIdentifier, let zone = TimeZone(identifier: identifier)
+        else { return false }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        var keys = CostUsageLocalDayKeyMemo(calendar: calendar)
+        var totals: [String: RetainedDay] = [:]
+        for slice in slices {
+            let day = keys.key(
+                for: Date(timeIntervalSince1970: Double(slice.timestampUnixMs) / 1000),
+                calendar: calendar)
+            totals[day, default: RetainedDay()].add(slice.timedValue)
+        }
+
+        let billed = aggregates.filter { OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: $0.model) }
+        let byDay = Dictionary(grouping: billed, by: \.day)
+        var changed = false
+        for index in self.data.indices {
+            let entry = self.data[index]
+            guard let total = totals[entry.date],
+                  let cost = total.correctedCost(for: entry, aggregates: byDay[entry.date] ?? []) else { continue }
+            self.data[index].costUSD = cost
+            changed = true
+        }
+        if changed, self.summary?.totalCostUSD != nil {
+            self.summary?.totalCostUSD = Self.windowSummary(for: self.data.map(\.dailyReportValue))?.totalCostUSD
+        }
+        return changed
+    }
+
+    private struct RetainedDay {
+        var tokens = CostUsageDailyReport.OptionalCountAccumulator()
+        var cost = CostUsageScanner.CodexRowCostBreakdown.CostSum()
+        var sliceCount = 0
+        var sliceRoundoff = 0.0
+        var complete = true
+
+        mutating func add(_ slice: CostUsageTimedEntry) {
+            guard slice.tokensAreComplete, slice.costIsComplete, let count = slice.totalTokens,
+                  let amount = slice.costUSD, count > 0 || amount == 0
+            else {
+                self.complete = false
+                return
+            }
+            self.tokens.add(count)
+            self.cost.add(amount)
+            if count > 0 { self.sliceCount += 1 }
+            // Requests at the same millisecond were already summed. Each billable request uses
+            // at least one token, so a slice can hide at most count - 1 additions.
+            self.sliceRoundoff += Double(max(0, count - 1)) * amount.ulp / 2
+        }
+
+        func correctedCost(for entry: Entry, aggregates: [CostUsageStoreDayAggregate]) -> Double? {
+            guard self.complete, self.sliceCount > 1, let tokens = self.tokens.value, tokens == entry.totalTokens,
+                  (entry.unpricedRequestCount ?? 0) == 0, let old = entry.costUSD, old > 0,
+                  self.cost.value > 0, self.cost.value != old else { return nil }
+            // A reparse can change the request count without changing the token mix. Use the
+            // ledger only to corroborate the original slices, never to supply a replacement price.
+            var additions = tokens
+            var confirmed = false
+            if !aggregates.isEmpty,
+               CheckedSum.integers(aggregates.map { Int($0.inputTokens) }) == entry.inputTokens,
+               CheckedSum.integers(aggregates.map { Int($0.outputTokens) }) == entry.outputTokens,
+               CheckedSum.integers(aggregates.map { Int($0.cachedTokens) }) == (entry.cacheReadTokens ?? 0),
+               let requests = CheckedSum.integers(aggregates.map { Int($0.requestCount) }),
+               requests >= self.sliceCount
+            {
+                additions = min(tokens, requests)
+                let authoritative = aggregates.allSatisfy {
+                    $0.standardInputTokens == 0 && $0.standardCachedTokens == 0 && $0.standardOutputTokens == 0 &&
+                        $0.priorityInputTokens == 0 && $0.priorityCachedTokens == 0 && $0.priorityOutputTokens == 0 &&
+                        $0.ultrafastInputTokens == 0 && $0.ultrafastCachedTokens == 0 && $0.ultrafastOutputTokens == 0
+                }
+                if authoritative, let nanos = CheckedSum.integers(aggregates.map { Int($0.authoritativeCostNanos) }),
+                   nanos > 0
+                {
+                    confirmed = Double(nanos) / CostUsageScanner.costScale == self.cost.value
+                }
+            }
+            let bound = min(old * 1e-12, Double(additions) * old.ulp / 2)
+            guard abs(old - self.cost.value) <= bound else { return nil }
+            // Replaying the original addition order cannot recover precision lost inside a slice.
+            // Only independent price evidence can resolve that ambiguity.
+            let uncertainty = self.sliceRoundoff + max(old.ulp, self.cost.value.ulp)
+            guard uncertainty < 0.5 / CostUsageScanner.costScale || confirmed else { return nil }
+            return self.cost.value
+        }
+    }
+
     func advancing(
         with report: CostUsageDailyReport,
         range: CostUsageScanner.CostUsageDayRange,

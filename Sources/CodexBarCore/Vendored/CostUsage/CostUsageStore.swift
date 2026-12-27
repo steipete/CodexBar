@@ -122,6 +122,8 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "9f227640dd9e5692", // Earlier builds could carry a report from before compensated summation.
+        "51c1ffae8e10465f",
         "f73e4ddd891a7e1f", // More stable subtotal sums and comparisons can reuse existing rows and reports.
         "000d57e92ab78515", // Loads stored requests only when a scan needs them; the ledger stays the same.
         "1365854c5b67ffb9", // Reports keep exact request times only for quota weeks; the ledger stays the same.
@@ -242,6 +244,8 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "9f227640dd9e5692",
+            "51c1ffae8e10465f",
             "f73e4ddd891a7e1f",
             "000d57e92ab78515",
             "1365854c5b67ffb9",
@@ -1006,23 +1010,12 @@ extension CostUsageStore {
             try self.migrateHomeScope(database)
         }
         try Self.execute(database, Self.requestLedgersTableSQL)
-        if storedHash != self.expectedParserHash, !Self.compatiblePredecessorParserHashes.contains(storedHash) {
-            try self.preserveArchivedRowsAfterParserChange(database)
-        }
-        if Self.incompatibleRetainedReportPredecessorParserHashes.contains(storedHash) {
-            let rows = try Self.prepare(database, "SELECT home, payload FROM scan_metadata")
-            defer { sqlite3_finalize(rows) }
-            var result = sqlite3_step(rows)
-            while result == SQLITE_ROW {
-                guard let home = Self.columnText(rows, at: 0), let payload = Self.columnData(rows, at: 1) else {
-                    throw StoreError.invalidData
-                }
-                var metadata = try JSONDecoder().decode(CostUsageStoreMetadata.self, from: payload)
-                metadata.previousReportPayload = nil
-                try Self.writeSingleton(metadata, database: database, table: "scan_metadata", home: home)
-                result = sqlite3_step(rows)
+        if storedHash != self.expectedParserHash {
+            if Self.compatiblePredecessorParserHashes.contains(storedHash) {
+                try Self.migrateRetainedReports(database, storedHash: storedHash)
+            } else {
+                try self.preserveArchivedRowsAfterParserChange(database)
             }
-            guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
         }
         let statement = try Self.prepare(database, "UPDATE meta SET value = ? WHERE key = 'parser_hash'")
         defer { sqlite3_finalize(statement) }
@@ -1030,6 +1023,35 @@ extension CostUsageStore {
         try Self.stepDone(statement, database: database)
         guard sqlite3_changes(database) == 1 else { throw StoreError.incompatibleSchema }
         try Self.execute(database, "PRAGMA user_version = \(self.expectedSchemaVersion)")
+    }
+
+    private static func migrateRetainedReports(_ database: OpaquePointer, storedHash: String) throws {
+        let discard = self.incompatibleRetainedReportPredecessorParserHashes.contains(storedHash)
+        let rows = try self.prepare(database, "SELECT home, payload FROM scan_metadata")
+        defer { sqlite3_finalize(rows) }
+        var result = sqlite3_step(rows)
+        while result == SQLITE_ROW {
+            defer { result = sqlite3_step(rows) }
+            // Failure to decode one home's optional report must not trigger a rebuild for all homes.
+            guard let home = self.columnText(rows, at: 0), let payload = self.columnData(rows, at: 1),
+                  var metadata = try? JSONDecoder().decode(CostUsageStoreMetadata.self, from: payload),
+                  let previous = metadata.previousReportPayload else { continue }
+            if discard {
+                metadata.previousReportPayload = nil
+            } else {
+                guard var report = try? JSONDecoder().decode(CostUsageCodexPreviousReport.self, from: previous),
+                      report.quotaSlices?.isEmpty == false else { continue }
+                let aggregates = try self.readDayAggregates(
+                    database,
+                    home: home,
+                    sinceDay: report.scanSinceKey,
+                    untilDay: report.scanUntilKey)
+                guard report.reconcileLegacyCosts(aggregates: aggregates) else { continue }
+                metadata.previousReportPayload = try JSONEncoder().encode(report)
+            }
+            try self.writeSingleton(metadata, database: database, table: "scan_metadata", home: home)
+        }
+        guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
     }
 
     private func preserveArchivedRowsAfterParserChange(_ database: OpaquePointer) throws {
