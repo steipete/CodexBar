@@ -1,4 +1,3 @@
-import AppKit
 import CodexBarCore
 import Foundation
 import Testing
@@ -12,40 +11,22 @@ import Testing
 @MainActor
 struct ClaudeSwapMenuBarSnapshotTests {
     @Test
-    func `menu bar dimming follows the source of the displayed Claude usage`() throws {
-        let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-dimming")
-        let controller = StatusItemController(
-            store: store,
-            settings: store.settings,
-            account: AccountInfo(email: nil, plan: nil),
-            updater: DisabledUpdaterController(),
-            preferencesSelection: PreferencesSelection())
-        func titleColor() throws -> NSColor? {
-            let snapshot = controller.menuBarUsageSource(for: .claude).snapshot
-            let title = controller.menuBarLayoutRenderer.render(
-                layout: MenuBarLayout(lines: [[.percent(window: .session), .percent(window: .weekly)]]),
-                data: controller.menuBarLayoutRenderData(
-                    provider: .claude, snapshot: snapshot, warningFlash: false, now: Self.now),
-                icon: nil,
-                options: controller.menuBarLayoutRenderOptions(
-                    forInstanceID: .claude, button: nil, now: Self.now)).attributedTitle
-            try #require(title.length > 0)
-            return title.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
-        }
+    func `menu bar staleness follows the source of the displayed Claude usage`() {
+        let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-staleness")
 
         store.claudeSwapAccountSnapshots = Self.swapAccounts(count: 2, activeNumber: 1)
         store._setErrorForTesting("Claude usage unavailable", provider: .claude)
-        #expect(try titleColor() == .controlTextColor)
+        #expect(!store.isMenuBarSnapshotStale(for: .claude))
 
         store._setErrorForTesting(nil, provider: .claude)
         store.claudeSwapLastError = "Account list unavailable"
-        #expect(try titleColor() == .secondaryLabelColor)
+        #expect(store.isMenuBarSnapshotStale(for: .claude))
 
         store.claudeSwapAccountSnapshots = []
         store._setSnapshotForTesting(Self.ambientSnapshot(usedPercent: 42), provider: .claude)
-        #expect(try titleColor() == .controlTextColor)
+        #expect(!store.isMenuBarSnapshotStale(for: .claude))
         store._setErrorForTesting("Claude usage unavailable", provider: .claude)
-        #expect(try titleColor() == .secondaryLabelColor)
+        #expect(store.isMenuBarSnapshotStale(for: .claude))
     }
 
     @Test
