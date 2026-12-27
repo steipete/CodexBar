@@ -406,7 +406,7 @@ extension CostUsageDailyReport.Entry {
         let current = self.costUSD ?? 0
         if current >= previous { return true }
         // Merging many sessions in a different order can change the last digits of a daily sum.
-        // Bound relative roundoff by half a ledger unit so a lost nanodollar still blocks publication.
+        // Cap the difference between reported subtotals at half a ledger unit.
         guard current > 0, previous.isFinite else { return false }
         let tolerance = min(previous * 1e-12, 0.5 / CostUsageScanner.costScale)
         return previous - current <= tolerance
