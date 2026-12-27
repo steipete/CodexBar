@@ -142,19 +142,34 @@ struct MuseLocalUsageReaderTests {
     }
 
     @Test
-    func `a partial Muse scan keeps the subtotal without claiming token coverage`() throws {
+    func `narrowing a partial Muse scan keeps dated spend without claiming token coverage`() async throws {
+        let dayMicros = 86_400_000_000
+        let model = #""muse-wonder-1.0""#
+        let older = Self.record(id: "older", recordedAt: Self.baseMicros - 10 * dayMicros, model: model)
+        let priced = Self.record(id: "priced", recordedAt: Self.baseMicros - dayMicros, model: model)
         let root = try Self.makeTree([
-            Self.record(id: "priced", model: #""muse-wonder-1.0""#),
-            Self.record(id: "unpriced"),
-            "not JSON",
+            ("2026-08-21", "older", [older]),
+            ("2026-08-30", "a", [priced]),
+            ("2026-08-31", "b", [Self.record(id: "unpriced"), "not JSON"]),
         ])
         defer { try? FileManager.default.removeItem(at: root) }
-        let result = try Self.read(root: root, cacheRoot: root.appendingPathComponent("cache"))
-        let entry = try #require(result.report.data.first)
-        #expect(result.coverage == .partial)
-        #expect(entry.costUSD != nil)
-        #expect(entry.unpricedRequestCount == 1)
-        #expect(entry.pricedTokens == nil)
+        let calendar = CostUsageBucketTimeZone.calendar(identifier: "UTC")
+        let now = Date(timeIntervalSince1970: Double(Self.baseMicros) / 1_000_000)
+        let source = try await CostUsageFetcher.loadMuseLocalSnapshot(
+            environment: ["HOME": root.path, "MUSE_SESSIONS_DIR": root.path],
+            now: now,
+            historyDays: 30,
+            options: .init(cacheRoot: root.appendingPathComponent("cache"), calendar: calendar))
+        let week = source.selecting(.rolling(days: 7), now: now, calendar: calendar)
+        #expect(week.historyScanIsPartial)
+        let amount = try #require(source.daily.first { $0.date == "2026-08-30" }?.costUSD)
+        #expect(week.last30DaysCostUSD == amount)
+        #expect(week.last30DaysTokens == 70244)
+        #expect(week.daily.allSatisfy { $0.pricedTokens == nil })
+        let text = CodexBarCLI.renderCostText(provider: .muse, snapshot: week, useColor: false)
+        #expect(text.contains("1 recorded request had no price"))
+        #expect(!text.contains("The estimate covers"))
+        #expect(source.selecting(.rolling(days: 1), now: now, calendar: calendar).last30DaysCostUSD == nil)
     }
 
     @Test

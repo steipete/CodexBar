@@ -604,6 +604,27 @@ public struct CostUsageDailyReport: Sendable, Codable {
             self.coverageCounts(detail: .exact)
         }
 
+        /// Compare the public fields so callers can reconstruct an equal entry without internal pricing evidence.
+        public static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.date == rhs.date
+                && lhs.inputTokens == rhs.inputTokens
+                && lhs.cacheReadTokens == rhs.cacheReadTokens
+                && lhs.cacheCreationTokens == rhs.cacheCreationTokens
+                && lhs.outputTokens == rhs.outputTokens
+                && lhs.reasoningTokens == rhs.reasoningTokens
+                && lhs.totalTokens == rhs.totalTokens
+                && lhs.requestCount == rhs.requestCount
+                && lhs.costUSD == rhs.costUSD
+                && lhs.unpricedRequestCount == rhs.unpricedRequestCount
+                && lhs.pricedRequestCount == rhs.pricedRequestCount
+                && lhs.unmeteredRequestCount == rhs.unmeteredRequestCount
+                && lhs.estimatedRequestCount == rhs.estimatedRequestCount
+                && lhs.modelsUsed == rhs.modelsUsed
+                && lhs.modelBreakdowns == rhs.modelBreakdowns
+                && lhs.cacheSavings == rhs.cacheSavings
+                && lhs.claudeAccountCosts == rhs.claudeAccountCosts
+        }
+
         fileprivate var tokenPricingCoverage: (priced: Int, total: Int)? {
             guard let pricedTokens, let totalTokens, pricedTokens >= 0, pricedTokens <= totalTokens else { return nil }
             if pricedTokens < totalTokens || self.costUSD == nil {

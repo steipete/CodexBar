@@ -1867,8 +1867,10 @@ public struct CostUsageFetcher: Sendable {
         } else if daily.data.allSatisfy({ $0.costUSD != nil }) {
             daily.data.compactMap(\.costUSD).reduce(0, +)
         } else if costProvenance == .listPriceEstimate {
-            // A narrowed period can lose its original summary. Retain only a verifiable subtotal.
-            CostUsageDailyReport.tokenPricingTotals(for: daily.data)?.costUSD
+            // Partial scans retain dated spend even when the priced token count is unknown.
+            historyScanIsPartial
+                ? CostUsageDailyReport.summary(for: daily.data).totalCostUSD
+                : CostUsageDailyReport.tokenPricingTotals(for: daily.data)?.costUSD
         } else {
             nil
         }

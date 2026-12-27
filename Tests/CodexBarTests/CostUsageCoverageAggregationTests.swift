@@ -115,14 +115,17 @@ struct CostUsageCoverageAggregationTests {
         let data = Data(#"{"date":"2026-08-30","totalTokens":100,"costUSD":0.25,"unpricedRequestCount":1}"#.utf8)
         let row = try JSONDecoder().decode(CostUsageDailyReport.Entry.self, from: data)
         #expect(row == self.entry(nil, of: 100))
-        #expect(row != self.entry(50, of: 100))
+        #expect(row == self.entry(50, of: 100))
+        #expect(row != self.entry(50, of: 100, cost: 0.50))
         let encoded = try JSONEncoder().encode(row)
         var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         #expect(Set(object.keys) == ["date", "totalTokens", "costUSD", "unpricedRequestCount"])
         #expect(CostUsageDailyReport.partialTokenCoverage(for: [row]) == nil)
         object["pricedTokens"] = "?"
         let invalid = try JSONSerialization.data(withJSONObject: object)
-        #expect(try JSONDecoder().decode(CostUsageDailyReport.Entry.self, from: invalid) == row)
+        let decoded = try JSONDecoder().decode(CostUsageDailyReport.Entry.self, from: invalid)
+        #expect(decoded == row)
+        #expect(decoded.pricedTokens == nil)
     }
 
     @Test
