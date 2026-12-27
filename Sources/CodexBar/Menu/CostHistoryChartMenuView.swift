@@ -95,7 +95,7 @@ struct CostHistoryChartMenuView: View {
         let note = UsageFormatter.unpricedUsageNote(daily)
         if historyCoverageIsEstablished {
             self.pricingNote = note
-            self.costDisclaimer = Self.defaultEstimateDisclaimer(provider: provider, daily: daily).map { note ?? $0 }
+            self.costDisclaimer = Self.estimateDisclaimer(provider: provider, pricingNote: note, daily: daily)
         } else if let note,
                   ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation == .costWhenAvailable
         {
@@ -327,7 +327,7 @@ struct CostHistoryChartMenuView: View {
                             .help(disclaimer)
                             .font(.caption2)
                             .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
-                            .lineLimit(self.historyCoverageIsEstablished ? 1 : nil)
+                            .lineLimit(self.historyCoverageIsEstablished || self.incompleteCount > 0 ? 1 : nil)
                     }
                 }
             }
@@ -419,12 +419,17 @@ struct CostHistoryChartMenuView: View {
         return UsageFormatter.incompleteUsageSuffix(self.incompleteCount) + (note.map { " · " + $0 } ?? "")
     }
 
-    static func defaultEstimateDisclaimer(provider: UsageProvider, daily: [DailyEntry] = []) -> String? {
+    static func estimateDisclaimer(
+        provider: UsageProvider,
+        pricingNote: String?,
+        daily: [DailyEntry] = []) -> String?
+    {
         guard !daily.contains(where: { $0.modelBreakdowns?.contains(where: { $0.sourceRecorded == true }) == true }),
               let hint = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.chartEstimateDisclaimer
         else {
             return nil
         }
+        if let pricingNote { return pricingNote }
         return switch hint {
         case let .localized(key): L(key)
         case .estimate: UsageFormatter.costEstimateHint(provider: provider)

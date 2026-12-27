@@ -94,6 +94,22 @@ struct CostUsageCoverageAggregationTests {
         #expect(displayed.inlineUsageDashboard?.detailLines.first == "Estimate covers 250K of 5.1M tokens")
     }
 
+    @MainActor
+    @Test
+    func `the chart refreshes when only the displayed pricing coverage changes`() {
+        func fingerprint(_ priced: Int) -> CostHistoryChartMenuView.RenderFingerprint {
+            let row = self.entry(priced, of: 5_000_000)
+            let snapshot = CostUsageFetcher.tokenSnapshot(
+                from: .init(data: [row], summary: nil),
+                now: Date(timeIntervalSince1970: 1_788_177_600),
+                costProvenance: .listPriceEstimate)
+            return CostHistoryChartMenuView.renderFingerprint(from: snapshot, provider: .grok)
+        }
+        let original = fingerprint(125_000)
+        #expect(original == fingerprint(125_001))
+        #expect(original != fingerprint(250_000))
+    }
+
     @Test
     func `legacy rows keep their wire shape and cannot supply a token split`() throws {
         let data = Data(#"{"date":"2026-08-30","totalTokens":100,"costUSD":0.25,"unpricedRequestCount":1}"#.utf8)

@@ -47,7 +47,8 @@ struct MuseTokenHistoryPresentationTests {
         #expect(section.sessionLine.contains("$1.25"))
         #expect(section.sessionLine.contains("300 tokens"))
         #expect(section.hintLine?.contains("Estimated") == true)
-        #expect(CostHistoryChartMenuView.defaultEstimateDisclaimer(provider: .muse)?.contains("Estimated") == true)
+        #expect(CostHistoryChartMenuView.estimateDisclaimer(provider: .muse, pricingNote: nil)?
+            .contains("Estimated") == true)
         let dashboard = try #require(model.inlineUsageDashboard)
         #expect(dashboard.detailLines.contains { $0.contains("Estimated") })
         #expect(dashboard.kpis.contains { $0.value.contains("$1.25") })
