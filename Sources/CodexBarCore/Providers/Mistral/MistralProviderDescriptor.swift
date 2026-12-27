@@ -4,6 +4,12 @@ public enum MistralProviderDescriptor {
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
     private static let credentials = ProviderCredentialAdapter.apiKey(
         environmentKey: MistralBudgetFetchStrategy.environmentKey,
+        requiresAPIKeyForAPISource: false,
+        additionalProjections: [
+            ProviderCredentialEnvironmentProjection(
+                key: MistralVibeCredentialResolver.configuredAPIKeyEnvironmentKey,
+                value: { $0.sanitizedAPIKey }),
+        ],
         resolve: MistralBudgetFetchStrategy.apiKey,
         tokenAccountSupport: TokenAccountSupport(
             title: "Session tokens",
@@ -18,7 +24,9 @@ public enum MistralProviderDescriptor {
         web: MistralWebFetchStrategy = .init(),
         budget: MistralBudgetFetchStrategy = .init()) -> ProviderDescriptor
     {
-        ProviderDescriptor(
+        let resolver = budget.credentialResolver
+        let webStrategy = MistralWebFetchStrategy(transport: web.transport, credentialResolver: resolver)
+        return ProviderDescriptor(
             id: .mistral,
             menuBarMetrics: ProviderMenuBarMetricCapabilities(supported: [.automatic, .primary, .monthlyPlan]),
             settingsSection: .init(MistralProviderSettingsKey.self, cookieSettings: MistralProviderSettings.self),
@@ -101,12 +109,12 @@ public enum MistralProviderDescriptor {
                 pipeline: ProviderFetchPipeline(resolveStrategies: { context in
                     switch context.sourceMode {
                     case .api: [budget]
-                    case .auto: [web, budget]
-                    case .web: [web]
+                    case .auto: [webStrategy, budget]
+                    case .web: [webStrategy]
                     default: []
                     }
                 }, resolveFallbackError: { previous, current in
-                    guard let previous, let error = current as? MistralBudgetError, error != .rejectedKey else {
+                    guard let previous, let error = current as? MistralBudgetError, !error.supersedesWebFallback else {
                         return current
                     }
                     return previous
@@ -116,7 +124,9 @@ public enum MistralProviderDescriptor {
                 aliases: ["mistral-ai"],
                 versionDetector: { _ in ProviderVersionDetector.mistralVibeVersion() },
                 browserSupportExemption: { source, environment, settings in
-                    if source == .auto, let environment, MistralBudgetFetchStrategy.apiKey(in: environment) != nil {
+                    if source == .auto, let environment,
+                       MistralBudgetFetchStrategy.hasCredential(in: environment, resolver: resolver)
+                    {
                         return true
                     }
                     // A pasted Cookie header needs no browser import, so it works on Linux too.
@@ -147,16 +157,19 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
     let id: String = "mistral.web"
     let kind: ProviderFetchKind = .web
     var transport: any ProviderHTTPTransport = ProviderHTTPClient.shared
+    var credentialResolver: MistralVibeCredentialResolver = .init()
 
     func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
-        MistralBudgetFetchStrategy.canFallback(context) &&
+        MistralBudgetFetchStrategy.canFallback(context, resolver: self.credentialResolver) &&
             !(error is CancellationError) && (error as? URLError)?.code != .cancelled
     }
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         let source = context.settings?.mistral?.cookieSource ?? .auto
         #if !os(macOS)
-        if source == .auto, MistralBudgetFetchStrategy.canFallback(context) { return false }
+        if source == .auto, MistralBudgetFetchStrategy.canFallback(context, resolver: self.credentialResolver) {
+            return false
+        }
         #endif
         return source != .off
     }
@@ -324,14 +337,24 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
     }
 
     private static func window(for budget: MistralSubscriptionBudget) -> RateWindow {
-        let used = UsageFormatter.currencyString(budget.usedAmount, currencyCode: budget.currencyCode)
-        let limit = UsageFormatter.currencyString(budget.limit, currencyCode: budget.currencyCode)
-        let remaining = UsageFormatter.currencyString(budget.remainingAmount, currencyCode: budget.currencyCode)
+        let resetDescription: String?
+        if let limit = budget.limit,
+           let usedAmount = budget.usedAmount,
+           let remainingAmount = budget.remainingAmount,
+           let currencyCode = budget.currencyCode
+        {
+            let used = UsageFormatter.currencyString(usedAmount, currencyCode: currencyCode)
+            let limitText = UsageFormatter.currencyString(limit, currencyCode: currencyCode)
+            let remaining = UsageFormatter.currencyString(remainingAmount, currencyCode: currencyCode)
+            resetDescription = "\(used) / \(limitText) · \(UsageFormatter.remainingString(from: remaining))"
+        } else {
+            resetDescription = nil
+        }
         return RateWindow(
             usedPercent: budget.usagePercentage,
             windowMinutes: nil,
             resetsAt: budget.resetsAt,
-            resetDescription: "\(used) / \(limit) · \(UsageFormatter.remainingString(from: remaining))")
+            resetDescription: resetDescription)
     }
 
     static func attachVibeWindow(

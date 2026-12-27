@@ -45,11 +45,12 @@ struct MistralProviderImplementation: ProviderImplementation {
     @MainActor
     func settingsPickers(context: ProviderSettingsContext) -> [ProviderSettingsPickerDescriptor] {
         [
+            context.apiWebSourcePicker(apiTitle: "API / Vibe CLI"),
             ProviderCookieSourceUI.picker(
                 id: "mistral-cookie-source",
                 context: context,
                 source: \.mistralCookieSource,
-                allowsOff: false,
+                allowsOff: true,
                 subtitles: {
                     .init(
                         auto: L("Automatic imports browser cookies from admin.mistral.ai."),
@@ -66,6 +67,21 @@ struct MistralProviderImplementation: ProviderImplementation {
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
         [
             ProviderSettingsFieldDescriptor(
+                id: "mistral-api-key",
+                title: "API key",
+                subtitle: "Optional when signed in with Mistral Vibe CLI. "
+                    + "Also reads MISTRAL_API_KEY and ~/.vibe/.env.",
+                kind: .secure,
+                placeholder: "Paste API key…",
+                binding: context.providerConfigBinding(.apiKey),
+                actions: [
+                    ProviderSettingsActionDescriptor.openURL(
+                        id: "mistral-open-api-keys",
+                        title: "Open API keys",
+                        url: URL(string: "https://admin.mistral.ai/organization/api-keys")),
+                ],
+                isVisible: { context.settings.providerConfig(for: .mistral)?.source != .web }),
+            ProviderSettingsFieldDescriptor(
                 id: "mistral-cookie-header",
                 title: "Cookie header",
                 subtitle: "Paste the Cookie header from a request to admin.mistral.ai. "
@@ -79,7 +95,10 @@ struct MistralProviderImplementation: ProviderImplementation {
                         title: "Open Mistral Admin",
                         url: URL(string: "https://admin.mistral.ai/organization/usage")),
                 ],
-                isVisible: { context.settings.mistralCookieSource == .manual }),
+                isVisible: {
+                    context.settings.mistralCookieSource == .manual &&
+                        context.settings.providerConfig(for: .mistral)?.source != .api
+                }),
         ]
     }
 }

@@ -5,6 +5,7 @@
 ### Added
 
 - Alibaba Token Plan and Qwen Cloud: show purchased add-on credits as a separate bar, with the balance and the next expiry (#5866). Thanks @cho-minsung for the request!
+- Mistral: read API and Vibe allowances from a local Mistral Vibe CLI login (OIDC session, `~/.vibe/.env`, or macOS Keychain), expose Usage source, API key, and Cookies Off controls in Settings, and support percentage-only `/v1/billing/budget` responses.
 
 ### Changed
 

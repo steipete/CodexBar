@@ -2669,3 +2669,5 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ صورت‌حساب · %2$d درخواست (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ صورت‌حساب · %2$d درخواست (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "از Claude Code خارج شده‌اید. دستور `claude auth login` را اجرا کنید.";
+"API / Vibe CLI" = "API / Vibe CLI";
+"Optional when signed in with Mistral Vibe CLI. Also reads MISTRAL_API_KEY and ~/.vibe/.env." = "در صورت ورود با Mistral Vibe CLI اختیاری است. همچنین MISTRAL_API_KEY و ~/.vibe/.env را می‌خواند.";

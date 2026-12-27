@@ -7,28 +7,32 @@ struct MistralSubscriptionBudgets: Hashable, Sendable {
 
 struct MistralSubscriptionBudget: Hashable, Sendable {
     let usagePercentage: Double
-    let limit: Double
-    let currencyCode: String
+    let limit: Double?
+    let currencyCode: String?
     let resetsAt: Date?
 
-    var usedAmount: Double {
-        self.limit * (self.usagePercentage / 100)
+    var usedAmount: Double? {
+        guard let limit = self.limit else { return nil }
+        return limit * (self.usagePercentage / 100)
     }
 
-    var remainingAmount: Double {
-        max(self.limit - self.usedAmount, 0)
+    var remainingAmount: Double? {
+        guard let limit = self.limit, let usedAmount = self.usedAmount else { return nil }
+        return max(limit - usedAmount, 0)
     }
 }
 
 enum MistralSubscriptionBudgetParser {
     private struct RawBudget: Decodable {
         let usagePercentage: Double
-        let initialBudget: Double
-        let currency: String
+        let included: Bool?
+        let initialBudget: Double?
+        let currency: String?
         let resetAt: String?
 
         enum CodingKeys: String, CodingKey {
             case usagePercentage = "usage_percentage"
+            case included
             case initialBudget = "initial_budget"
             case currency
             case resetAt = "reset_at"
@@ -76,8 +80,8 @@ enum MistralSubscriptionBudgetParser {
             throw ParseError.budgetNotFound
         }
         let budgets = MistralSubscriptionBudgets(
-            api: response.api.flatMap(Self.validatedBudget),
-            vibe: response.vibe.flatMap(Self.validatedBudget))
+            api: response.api.flatMap { Self.validatedBudget($0, allowPercentageOnly: true) },
+            vibe: response.vibe.flatMap { Self.validatedBudget($0, allowPercentageOnly: true) })
         guard budgets.api != nil || budgets.vibe != nil else { throw ParseError.budgetNotFound }
         return budgets
     }
@@ -213,20 +217,53 @@ enum MistralSubscriptionBudgetParser {
               let data = try? JSONSerialization.data(withJSONObject: dictionary),
               let raw = try? JSONDecoder().decode(RawBudget.self, from: data)
         else { return nil }
-        return self.validatedBudget(raw)
+        return self.validatedBudget(raw, allowPercentageOnly: false)
     }
 
-    private static func validatedBudget(_ raw: RawBudget) -> MistralSubscriptionBudget? {
-        let currency = raw.currency.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard raw.usagePercentage.isFinite, raw.usagePercentage >= 0,
-              raw.initialBudget.isFinite, raw.initialBudget > 0, !currency.isEmpty
-        else { return nil }
-        let budget = MistralSubscriptionBudget(
+    private static func validatedBudget(_ raw: RawBudget, allowPercentageOnly: Bool) -> MistralSubscriptionBudget? {
+        guard raw.usagePercentage.isFinite, raw.usagePercentage >= 0 else { return nil }
+        if raw.included == false { return nil }
+        let resetsAt = ISO8601DateParser.parse(raw.resetAt)
+        let currency = raw.currency?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let normalizedCurrency = currency?.isEmpty == false ? currency : nil
+
+        if let initialBudget = raw.initialBudget {
+            guard initialBudget.isFinite else { return nil }
+            if initialBudget > 0 {
+                let budget = MistralSubscriptionBudget(
+                    usagePercentage: raw.usagePercentage,
+                    limit: initialBudget,
+                    currencyCode: normalizedCurrency,
+                    resetsAt: resetsAt)
+                guard budget.usedAmount?.isFinite == true else { return nil }
+                if normalizedCurrency != nil {
+                    return budget
+                }
+                if raw.included == true || allowPercentageOnly {
+                    return MistralSubscriptionBudget(
+                        usagePercentage: raw.usagePercentage,
+                        limit: nil,
+                        currencyCode: nil,
+                        resetsAt: resetsAt)
+                }
+                return nil
+            }
+            if raw.included == true {
+                return MistralSubscriptionBudget(
+                    usagePercentage: raw.usagePercentage,
+                    limit: nil,
+                    currencyCode: nil,
+                    resetsAt: resetsAt)
+            }
+            return nil
+        }
+
+        guard raw.included == true || allowPercentageOnly else { return nil }
+        return MistralSubscriptionBudget(
             usagePercentage: raw.usagePercentage,
-            limit: raw.initialBudget,
-            currencyCode: currency,
-            resetsAt: ISO8601DateParser.parse(raw.resetAt))
-        return budget.usedAmount.isFinite ? budget : nil
+            limit: nil,
+            currencyCode: nil,
+            resetsAt: resetsAt)
     }
 
     private static func isHexDigit(_ byte: UInt8) -> Bool {

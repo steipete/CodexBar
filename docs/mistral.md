@@ -98,30 +98,37 @@ available, and used / total / remaining amounts. Amounts are shown as detail, ne
 existing snapshot; no additional requests are made. JSON output is unchanged: the Monthly Plan remains in
 `extraRateWindows` with the ID `mistral-monthly-plan`.
 
-### Allowances with an API key
+### Allowances with an API key or Mistral Vibe CLI
 
-With `MISTRAL_API_KEY` set (or `apiKey` configured for the Mistral provider), run:
+With `MISTRAL_API_KEY` set, `apiKey` configured for the Mistral provider, or an existing local **Mistral Vibe CLI**
+login (OIDC session in macOS Keychain `ai.mistral.vibe.oidc` / `$VIBE_HOME/oidc_tokens.json`, `$VIBE_HOME/.env`,
+or macOS Keychain `ai.mistral.vibe`), run:
 
 ```bash
 codexbar usage --provider mistral --source api
 ```
 
-This works without browser cookies, including on Linux. It reads the current API and Vibe allowances from
-Mistral's [Beta Billing API](https://docs.mistral.ai/api/endpoint/beta/billing). The key must grant
-`see_org_inference_usage`. Key-based results show allowances only. Billed spend, credit balance, and token history
-require a billing web session.
+This works without browser cookies, including on Linux, and does not spawn the `vibe` binary. It reads the current API
+and Vibe allowances from Mistral's [Beta Billing API](https://docs.mistral.ai/api/endpoint/beta/billing) (resolving
+the OIDC organization/workspace via `/v1/users/me/workspaces` when not cached in the token). API keys must grant
+`see_org_inference_usage`. API and Vibe CLI results show allowances only. Billed spend, credit balance, and token
+history require a billing web session.
 
-**Auto** tries the web session first. If it fails or cookies are off, Auto uses a configured key unless a
-saved cookie account is selected. Cancelling a refresh stops both paths. If both sources fail, CodexBar
-keeps the web recovery instructions unless Mistral rejected the key (HTTP 401 or 403). On Linux,
-Auto skips automatic browser import when a key is available and reports any billing request failure.
+**Auto** tries the web session first. If it fails or cookies are **Off**, Auto uses a configured key or local Vibe CLI
+login unless a saved cookie account is selected. Cancelling a refresh stops both paths. If both sources fail, CodexBar
+keeps the web recovery instructions unless Mistral rejected the key or the Vibe CLI OIDC session expired/was rejected.
+On Linux, Auto skips automatic browser import when a key or Vibe CLI login is available and reports any billing request
+failure.
 
-**Web** uses only the session. **API** uses only the key and cannot be combined with a saved cookie account.
+**Web** uses only the session. **API / Vibe CLI** uses only the key or Vibe CLI login and cannot be combined with a
+saved cookie account.
 
-Store the key with `codexbar config set-api-key --provider mistral --stdin`. A command-line `--source api`
-override applies only to that command. Persisting `"source": "api"` in Mistral's shared config also selects API
-allowances in the app and leaves saved cookie accounts inactive. Selecting a saved cookie account in the app
-returns to Web; editing an inactive saved account does not change the selected source.
+You can switch **Usage source** (`Auto`, `API / Vibe CLI`, `Web`), set **Cookie source** to **Off**, or enter an
+optional **API key** directly in **Settings -> Providers -> Mistral**, or store the key from the CLI with
+`codexbar config set-api-key --provider mistral --stdin`. A command-line `--source api` override applies only to that
+command. Persisting `"source": "api"` in Mistral's shared config also selects API / Vibe CLI allowances in the app and
+leaves saved cookie accounts inactive. Selecting a saved cookie account in the app returns to Web; editing an inactive
+saved account does not change the selected source.
 
 ## Troubleshooting
 
@@ -151,6 +158,8 @@ normal browser recovery. Authentication and rate-limit errors do not trigger the
 ## Related Files
 
 - `Sources/CodexBarCore/Providers/Mistral/MistralProviderDescriptor.swift`
+- `Sources/CodexBarCore/Providers/Mistral/MistralBudgetFetchStrategy.swift`
+- `Sources/CodexBarCore/Providers/Mistral/MistralVibeCredentialResolver.swift`
 - `Sources/CodexBarCore/Providers/Mistral/MistralUsageFetcher.swift`
 - `Sources/CodexBarCore/Providers/Mistral/MistralSubscriptionBudgetParser.swift`
 - `Sources/CodexBarCore/Providers/Mistral/MistralModels.swift`
