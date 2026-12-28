@@ -46,17 +46,20 @@ extension CodexBarCLI {
     #if os(macOS)
     private static func requestUsageSnapshot() async throws -> Data {
         let bundleIDs = ["com.steipete.codexbar", "com.steipete.codexbar.debug"]
-        guard bundleIDs.contains(where: { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty })
+        // Prefer the release app when release and debug are both running.
+        guard let app = bundleIDs.lazy.compactMap({
+            NSRunningApplication.runningApplications(withBundleIdentifier: $0).first
+        }).first
         else {
             throw SnapshotExportError.appNotRunning
         }
 
-        let request = UsageSnapshotExportRequest()
+        let request = try UsageSnapshotExportRequest()
         try request.prepare()
         defer { try? FileManager.default.removeItem(at: request.directory) }
 
         DistributedNotificationCenter.default().postNotificationName(
-            UsageSnapshotExportRequest.notification,
+            UsageSnapshotExportRequest.notification(for: app.processIdentifier),
             object: request.id.uuidString,
             userInfo: nil,
             deliverImmediately: true)

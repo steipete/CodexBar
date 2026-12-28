@@ -513,7 +513,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DistributedNotificationCenter.default().addObserver(
             self,
             selector: #selector(self.exportUsageSnapshot(_:)),
-            name: UsageSnapshotExportRequest.notification,
+            name: UsageSnapshotExportRequest.notification(for: ProcessInfo.processInfo.processIdentifier),
             object: nil,
             suspensionBehavior: .deliverImmediately)
         self.observeSettingsApplicationMenuLanguage()
@@ -588,8 +588,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               let id = UUID(uuidString: rawID),
               let controller = self.statusController as? StatusItemController
         else { return }
-        let request = UsageSnapshotExportRequest(id: id)
-        guard request.isPrivateDirectory() else { return }
+        guard let request = try? UsageSnapshotExportRequest(id: id), request.isPrivateDirectory() else { return }
 
         // An empty reply distinguishes missing data from an app that did not respond.
         let image = controller.overviewShareStatsPayload().flatMap { ShareStatsRenderer.pngData(for: $0) }
@@ -599,7 +598,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         DistributedNotificationCenter.default().removeObserver(
             self,
-            name: UsageSnapshotExportRequest.notification,
+            name: UsageSnapshotExportRequest.notification(for: ProcessInfo.processInfo.processIdentifier),
             object: nil)
         self.cloudSyncCoordinator?.stop()
         self.memoryPressureMonitor.stop()

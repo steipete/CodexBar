@@ -15,14 +15,19 @@ struct CLIUsageSnapshotExportTests {
     }
 
     @Test
+    func `request notifications target a single app process`() {
+        #expect(UsageSnapshotExportRequest.notification(for: 42) != UsageSnapshotExportRequest.notification(for: 43))
+    }
+
+    @Test
     func `request directory is private and scoped to the request ID`() throws {
-        let request = UsageSnapshotExportRequest()
-        let other = UsageSnapshotExportRequest()
+        let request = try UsageSnapshotExportRequest()
+        let other = try UsageSnapshotExportRequest()
         try request.prepare()
         defer { try? FileManager.default.removeItem(at: request.directory) }
 
         #expect(request.isPrivateDirectory())
-        #expect(UsageSnapshotExportRequest(id: request.id).response == request.response)
+        #expect(try UsageSnapshotExportRequest(id: request.id).response == request.response)
         #expect(request.response != other.response)
         #expect(!other.isPrivateDirectory())
 
