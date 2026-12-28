@@ -1098,8 +1098,12 @@ extension CostUsageStoreTests {
         "7b1b44d62a411215",
     ]
 
-    @Test(arguments: ["standard", "priority", "ultrafast"], ["51b6e86bcd8ce341", "edae2eb2df3dad7d"])
-    func `adoption keeps the pending report without replaying or pricing committed rows`(
+    @Test(arguments: ["standard", "priority", "ultrafast"], [
+        "51b6e86bcd8ce341", // 0.88.3 did not replay reports on open.
+        "44e91865a734cc24", "1fad2ab4b93e4045", "a6e039c17642a340", "af2d40d27487f437", "dfe84ab5a7150ece",
+        "5e4a7bdf052638ae", "95029708477b4aab", "249e94195990b546", "b29c97211aca8d49", "edae2eb2df3dad7d",
+    ])
+    func `adoption retains released reports but discards startup replay reports without repricing rows`(
         tier: String, hash: String) async throws
     {
         let fixture = try StoreFixture()
@@ -1141,11 +1145,15 @@ extension CostUsageStoreTests {
                 codexScanComplete: false)
             return cache
         }
-        let original = cache(1)
+        let shouldKeepReport = hash == "51b6e86bcd8ce341"
+        // The released store retained its one-row report. A startup-replay build may already have
+        // published both rows at Standard prices even if the second was billed at another tier.
+        let published = cache(shouldKeepReport ? 1 : 2)
         let report = CostUsageScanner.buildCodexReportFromCache(
-            cache: original, range: range, modelsDevCatalog: ModelsDevCatalog(providers: [:]), customPricing: .empty)
+            cache: published, range: range, modelsDevCatalog: ModelsDevCatalog(providers: [:]), customPricing: .empty)
+        #expect(report.summary?.totalTokens == (shouldKeepReport ? 150010 : 300020))
         let retained = try #require(CostUsageCodexPreviousReport(
-            report: report, cache: original, reportSinceKey: day, reportUntilKey: day))
+            report: report, cache: published, reportSinceKey: day, reportUntilKey: day))
         let predecessor = CostUsageStore(
             cacheRoot: fixture.root,
             schemaVersion: CostUsageStore.combinedSchemaVersion(
@@ -1178,11 +1186,16 @@ extension CostUsageStoreTests {
         let adopted = await current.fetchMetadata()
         #endif
         #expect(adopted.catchUpPending)
-        #expect(adopted.previousReportPayload == metadata.previousReportPayload)
+        var expected = before
+        if !shouldKeepReport {
+            expected.metadata.previousReportPayload = nil
+        }
+        #expect(adopted == expected.metadata)
         #expect(await current.rebuildCount == 0)
-        #expect(await current.readSnapshot() == before)
+        #expect(await current.readSnapshot() == expected)
         let reopened = CostUsageStore(cacheRoot: fixture.root)
-        #expect(await reopened.fetchMetadata().previousReportPayload == metadata.previousReportPayload)
+        #expect(await reopened.readSnapshot() == expected)
+        #expect(await reopened.rebuildCount == 0)
     }
 
     @Test(arguments: Self.testedPredecessorParserHashes)
@@ -1263,16 +1276,6 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
-            "edae2eb2df3dad7d",
-            "b29c97211aca8d49",
-            "249e94195990b546",
-            "95029708477b4aab",
-            "5e4a7bdf052638ae",
-            "dfe84ab5a7150ece",
-            "af2d40d27487f437",
-            "a6e039c17642a340",
-            "1fad2ab4b93e4045",
-            "44e91865a734cc24",
             "51c1ffae8e10465f",
             "f73e4ddd891a7e1f",
             "000d57e92ab78515",
