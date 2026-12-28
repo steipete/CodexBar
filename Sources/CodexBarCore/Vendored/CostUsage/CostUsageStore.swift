@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "b29c97211aca8d49",
         "249e94195990b546",
         "95029708477b4aab",
         "5e4a7bdf052638ae",
@@ -252,6 +253,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "b29c97211aca8d49",
             "249e94195990b546",
             "95029708477b4aab",
             "5e4a7bdf052638ae",
@@ -1057,11 +1059,12 @@ extension CostUsageStore {
             } else {
                 guard var report = try? JSONDecoder().decode(CostUsageCodexPreviousReport.self, from: previous),
                       report.quotaSlices?.isEmpty == false || report.hourly?.isEmpty == false else { continue }
-                let aggregates = try Self.readDayAggregates(
+                guard let aggregates = try? Self.readDayAggregates(
                     database,
                     home: home,
                     sinceDay: report.scanSinceKey,
-                    untilDay: report.scanUntilKey)
+                    untilDay: report.scanUntilKey,
+                    nativeOnly: true) else { continue }
                 let pending = metadata.catchUpPending && metadata.timeZoneIdentifier == report.timeZoneIdentifier &&
                     metadata.rootMtimes == report.roots
                 let changed = report.reconcileLegacyCosts(

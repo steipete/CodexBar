@@ -322,7 +322,9 @@ extension CostUsageCodexPreviousReport {
                     costUSD: entry.costUSD,
                     tokensAreComplete: entry.tokensAreComplete,
                     costIsComplete: entry.costIsComplete)
-                totals[day, default: RetainedDay(hourly: true)].add(QuotaSlice(slice))
+                var saved = QuotaSlice(slice)
+                saved.costIsComplete = hour.costIsComplete
+                totals[day, default: RetainedDay(hourly: true)].add(saved)
             }
         }
 
@@ -369,7 +371,7 @@ extension CostUsageCodexPreviousReport {
                       unmetered: unmetered,
                       sums: evidence.sums,
                       pricing: evidence.pricing),
-                  (day.unpricedRequestCount ?? 0) == 0, day.totalTokens != nil, day.costUSD != nil
+                  (day.unpricedRequestCount ?? 0) == evidence.unpriced, day.totalTokens != nil, day.costUSD != nil
             else { continue }
             // Vendor-only appends add no list-price comparisons. A matching charge
             // does not tell us whether a saved request used a custom tariff.
@@ -426,19 +428,28 @@ extension CostUsageCodexPreviousReport {
         var slices: [QuotaSlice] = []
         var sliceRoundoff = 0.0
         var maxSliceULP = 0.0
-        var complete = true
+        var valid = true
+        var hasMissingPrice = false
 
         mutating func add(_ saved: QuotaSlice) {
             let slice = saved.timedValue
-            guard slice.tokensAreComplete, slice.costIsComplete, let count = slice.totalTokens,
-                  let amount = slice.costUSD, count > 0 || amount == 0
+            guard slice.tokensAreComplete, let count = slice.totalTokens,
+                  slice.costIsComplete || (saved.costIsComplete == false && count > 0),
+                  count > 0 || slice.costUSD == 0
             else {
-                self.complete = false
+                self.valid = false
                 return
             }
             self.tokens.add(count)
-            self.cost.add(amount)
             if count > 0 { self.slices.append(saved) }
+            if !slice.costIsComplete { self.hasMissingPrice = true }
+            // An incomplete group may still carry the subtotal of its priced requests.
+            guard let amount = slice.costUSD else { return }
+            guard amount.isFinite, amount >= 0 else {
+                self.valid = false
+                return
+            }
+            self.cost.add(amount)
             // Requests at the same millisecond were already summed. Each billable request uses
             // at least one token, so a slice can hide at most count - 1 additions.
             self.sliceRoundoff += Double(max(0, count - 1)) * amount.ulp / 2
@@ -448,8 +459,10 @@ extension CostUsageCodexPreviousReport {
         enum Repair { case keep, correct, verify, verifyAppend }
 
         func repair(for entry: Entry, aggregates: [CostUsageStoreDayAggregate], pending: Bool) -> Repair {
-            guard self.complete, !self.slices.isEmpty, let tokens = self.tokens.value, tokens == entry.totalTokens,
-                  (entry.unpricedRequestCount ?? 0) == 0, let old = entry.costUSD, old > 0,
+            let unpriced = entry.unpricedRequestCount ?? 0
+            guard self.valid, !self.slices.isEmpty, let tokens = self.tokens.value, tokens == entry.totalTokens,
+                  unpriced >= 0, self.hasMissingPrice == (unpriced > 0),
+                  let old = entry.costUSD, old > 0,
                   self.cost.value > 0 else { return .keep }
             let input = CheckedSum.integers(aggregates.map { Int($0.inputTokens) })
             let output = CheckedSum.integers(aggregates.map { Int($0.outputTokens) })
@@ -468,6 +481,8 @@ extension CostUsageCodexPreviousReport {
             if pending, let input, let output, let combined = CheckedSum.integers([input, output]), combined > tokens {
                 return .verifyAppend
             }
+            // Only a request replay can prove which saved charges were unknown.
+            if self.hasMissingPrice { return covered ? .verify : .keep }
             if self.cost.value == old {
                 // A large rounded group can carry the same drift as the saved day.
                 // Bound its hidden additions using the actual request count when available.
@@ -507,10 +522,13 @@ extension CostUsageCodexPreviousReport {
             charges: CostUsageScanner.CodexRetainedCharges) -> Bool
         {
             let stamp = slice.timestampUnixMs
-            guard let replay = amounts, replay.totalTokens == slice.totalTokens,
-                  let actual = replay.costUSD, let saved = slice.costUSD,
-                  actual.isFinite, saved.isFinite else { return false }
-            guard let group = charges.originalGroups[stamp] else { return false }
+            guard let replay = amounts, replay.tokensAreComplete, replay.totalTokens == slice.totalTokens,
+                  replay.costIsComplete == slice.timedValue.costIsComplete,
+                  let group = charges.originalGroups[stamp] else { return false }
+            guard let actual = replay.costUSD, let saved = slice.costUSD else {
+                return replay.costUSD == nil && slice.costUSD == nil && slice.costIsComplete == false
+            }
+            guard actual.isFinite, saved.isFinite else { return false }
             // A single source and model retains its request order. Across sources, two
             // orders round n-1 additions each. If that uncertainty can mask a changed
             // charge, even equal subtotals cannot certify the original prices.
@@ -528,6 +546,8 @@ extension CostUsageCodexPreviousReport {
             guard let old = entry.costUSD,
                   self.plausibleRoundoff(from: old, to: charges.total.value, additions: charges.requests),
                   charges.saved.count == self.slices.count,
+                  charges.unpriced == (entry.unpricedRequestCount ?? 0),
+                  charges.unpriced == 0 || entry.pricedRequestCount == charges.requests - charges.unpriced,
                   charges.tokens.input == entry.inputTokens, charges.tokens.output == entry.outputTokens,
                   charges.tokens.cached == (entry.cacheReadTokens ?? 0),
                   charges.models.count == aggregates.count else { return false }
@@ -543,6 +563,9 @@ extension CostUsageCodexPreviousReport {
                           let count = charges.originalModelCounts[breakdown.modelName],
                           self.plausibleRoundoff(from: oldCost, to: sum.value, additions: count)
                     else { return false }
+                } else if self.hasMissingPrice, charges.originalCosts[breakdown.modelName] != nil {
+                    // A zero-dollar request is priced. It cannot stand in for another model's unknown price.
+                    return false
                 }
             }
             for row in aggregates {

@@ -977,6 +977,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "b29c97211aca8d49",
         "249e94195990b546",
         "95029708477b4aab",
         "5e4a7bdf052638ae",
@@ -1395,6 +1396,217 @@ extension CostUsageStoreTests {
         #expect(next.summary?.totalCostUSD == appendedCost)
         #expect(next.isPartial == true)
         if scenario.hourly { #expect(next.quotaSlices?.isEmpty != false) }
+    }
+
+    enum PartialVendorDay: CaseIterable {
+        case separate, sharedTimestamp, hourly, sharedStore, both, unpricedAppend, priorParser
+        case unknownRate, reclassifiedAsFree, wrongCount, missingFlag, missingHourFlag, movedGap, lowerCharge,
+             swappedFree
+
+        var hasGap: Bool {
+            self != .sharedStore
+        }
+
+        var openCode: Bool {
+            self == .sharedStore || self == .both
+        }
+
+        var invalid: Bool {
+            [.reclassifiedAsFree, .wrongCount, .missingFlag, .missingHourFlag, .movedGap, .lowerCharge, .swappedFree]
+                .contains(self)
+        }
+
+        func rows(day: String, model: String, stamp: Int64, appending: Bool) -> [CostUsageScanner.CodexUsageRow] {
+            let prices = VendorReplayCase.hourly.prices
+            var rows = prices.enumerated().map { index, price in
+                CostUsageScanner.CodexUsageRow(
+                    day: day,
+                    model: model,
+                    turnID: nil,
+                    eventIndex: index,
+                    timestampUnixMs: stamp + Int64(index),
+                    input: 1000,
+                    cached: 0,
+                    output: 0,
+                    knownCostNanos: Int64((price * 1e9).rounded()),
+                    pricingMode: "standard")
+            }
+            if self.hasGap {
+                let separateModel = self == .unknownRate || self == .swappedFree
+                let missing = CostUsageScanner.CodexUsageRow(
+                    day: day,
+                    model: separateModel ? "test-unpriced-model" : model,
+                    turnID: nil,
+                    eventIndex: rows.count,
+                    timestampUnixMs: stamp +
+                        (self == .sharedTimestamp ? 2099 : self == .missingHourFlag ? 3_600_000 : 2500),
+                    input: 1000,
+                    cached: 0,
+                    output: 0,
+                    unpricedTokens: separateModel ? nil : 1000,
+                    pricingMode: "standard")
+                rows.append(missing)
+            }
+            if self == .swappedFree {
+                // The timestamp, known cost and number of missing prices stay the same across the swap.
+                if appending { rows[prices.count].knownCostNanos = 0 }
+                rows.append(.init(
+                    day: day,
+                    model: model,
+                    turnID: nil,
+                    eventIndex: rows.count,
+                    timestampUnixMs: stamp + 2500,
+                    input: 1000,
+                    cached: 0,
+                    output: 0,
+                    knownCostNanos: appending ? nil : 0,
+                    unpricedTokens: appending ? 1000 : nil,
+                    pricingMode: "standard"))
+            }
+            if appending {
+                if self == .reclassifiedAsFree {
+                    rows[prices.count].knownCostNanos = 0
+                    rows[prices.count].unpricedTokens = nil
+                }
+                if self == .movedGap {
+                    rows[prices.count].knownCostNanos = rows[0].knownCostNanos
+                    rows[prices.count].unpricedTokens = nil
+                    rows[0].knownCostNanos = nil
+                    rows[0].unpricedTokens = 1000
+                }
+                if self == .lowerCharge { rows[0].knownCostNanos = 99_999_999_999 }
+                rows.append(.init(
+                    day: day,
+                    model: model,
+                    turnID: nil,
+                    eventIndex: rows.count,
+                    timestampUnixMs: stamp + 3000,
+                    input: 1000,
+                    cached: 0,
+                    output: 0,
+                    knownCostNanos: self == .unpricedAppend ? nil : 1,
+                    unpricedTokens: self == .unpricedAppend ? 1000 : nil,
+                    pricingMode: "standard"))
+            }
+            return rows
+        }
+    }
+
+    @Test(arguments: PartialVendorDay.allCases)
+    func `adoption preserves missing prices and excludes OpenCode from native totals`(
+        scenario: PartialVendorDay) async throws
+    {
+        let fixture = try StoreFixture()
+        defer { fixture.remove() }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let start = try #require(calendar.date(from: DateComponents(year: 2026, month: 8, day: 3, hour: 12)))
+        let hourly = scenario == .hourly || scenario == .missingHourFlag
+        let end = hourly ? start.addingTimeInterval(80 * 86400) : start
+        let range = CostUsageScanner.CostUsageDayRange(since: start, until: end, calendar: calendar)
+        let day = range.sinceKey
+        let stamp = Int64(start.timeIntervalSince1970 * 1000)
+        let model = "gpt-5.4"
+        let source = "/synthetic/opencode"
+        var metadata = Self.metadata()
+        metadata.timeZoneIdentifier = calendar.timeZone.identifier
+        metadata.scanUntilDay = range.untilKey
+        let prices = VendorReplayCase.hourly.prices
+        let old = prices.reduce(0, +)
+        let originalTokens = (prices.count + (scenario.hasGap ? 1 : 0)) * 1000
+
+        func cache(appending: Bool) -> CostUsageCache {
+            let rows = scenario.rows(day: day, model: model, stamp: stamp, appending: appending)
+            var cache = CostUsageCache(timeZoneIdentifier: metadata.timeZoneIdentifier, roots: metadata.rootMtimes)
+            cache.days = CostUsageScanner.codexFileDays(rows: rows)
+            cache.files["/synthetic/vendor.jsonl"] = CostUsageScanner.makeFileUsage(
+                mtimeUnixMs: stamp,
+                size: 100,
+                days: cache.days,
+                parsedBytes: 50,
+                sessionId: "native",
+                codexRows: rows,
+                codexScanComplete: false)
+            if appending, scenario.openCode {
+                cache.files[source] = CostUsageScanner.makeFileUsage(
+                    mtimeUnixMs: stamp,
+                    size: 50,
+                    days: [day: [model: [1000, 0, 0]]],
+                    parsedBytes: 50,
+                    sessionId: "other",
+                    codexRows: [rows[0]],
+                    codexScanComplete: true)
+                cache.days[day]?[model]?[0] += 1000
+            }
+            return cache
+        }
+
+        let original = cache(appending: false)
+        let billed = CostUsageScanner.buildCodexReportFromCache(
+            cache: original, range: range, modelsDevCatalog: ModelsDevCatalog(providers: [:]), customPricing: .empty)
+        var retained = try #require(CostUsageCodexPreviousReport(
+            report: billed, cache: original, reportSinceKey: day, reportUntilKey: range.untilKey))
+        #expect(retained.data[0].unpricedRequestCount == (scenario.hasGap ? 1 : nil))
+        retained.data[0].costUSD = old
+        let index = try #require(retained.data[0].modelBreakdowns?.firstIndex { $0.modelName == model })
+        retained.data[0].modelBreakdowns?[index].costUSD = old
+        retained.summary?.totalCostUSD = old
+        if scenario == .wrongCount { retained.data[0].unpricedRequestCount = 2 }
+        if scenario == .missingFlag { retained.quotaSlices?[prices.count].costIsComplete = true }
+        if scenario == .missingHourFlag { retained.hourly?[1].costIsComplete = true }
+        metadata.previousReportPayload = try JSONEncoder().encode(retained)
+        let hash = scenario == .priorParser ? "b29c97211aca8d49" : "51b6e86bcd8ce341"
+        let predecessor = CostUsageStore(
+            cacheRoot: fixture.root,
+            schemaVersion: CostUsageStore.combinedSchemaVersion(
+                base: CostUsageStore.baseSchemaVersion, parserHash: hash),
+            parserHash: hash)
+        _ = predecessor.syncSaveCodexCache(
+            cache(appending: scenario != .priorParser),
+            calendar: calendar,
+            requestedScanWindow: (sinceKey: day, untilKey: range.untilKey))
+        if scenario.openCode {
+            var file = try #require(await predecessor.fetchFile(path: source))
+            file.scanState.source = .opencodeLocalHistory
+            #expect(await predecessor.upsertFile(file))
+        }
+        #expect(await predecessor.setMetadata(metadata))
+        let current = CostUsageStore(cacheRoot: fixture.root)
+        let adopted = await current.fetchMetadata()
+        let prior = try JSONDecoder().decode(
+            CostUsageCodexPreviousReport.self, from: #require(adopted.previousReportPayload))
+        #expect(adopted.catchUpPending)
+        #expect(await current.rebuildCount == 0)
+        let reopened = CostUsageStore(cacheRoot: fixture.root)
+        #expect(await reopened.fetchMetadata().previousReportPayload == adopted.previousReportPayload)
+        if scenario.invalid {
+            #expect(prior.data == retained.data)
+            return
+        }
+        if scenario == .unpricedAppend || scenario == .priorParser {
+            #expect(prior.data.first?.totalTokens == originalTokens)
+            #expect(prior.data.first?.costUSD == 10080)
+            #expect(prior.data.first?.unpricedRequestCount == 1)
+            return
+        }
+        let entry = try #require(prior.data.first)
+        #expect(entry.totalTokens == originalTokens + 1000)
+        #expect(entry.costUSD == 10080.000000001)
+        #expect(prior.summary?.totalCostUSD == entry.costUSD)
+        #expect(entry.unpricedRequestCount == (scenario.hasGap ? 1 : nil))
+        #expect(entry.pricedRequestCount == (scenario.hasGap ? 2101 : nil))
+        #expect(prior.hourly?.first?.costIsComplete == !scenario.hasGap)
+        if scenario.hasGap, !hourly {
+            let missing = try #require(prior.quotaSlices?.filter { $0.costIsComplete == false })
+            #expect(missing.count == 1)
+            #expect(missing.first?.costUSD == (scenario == .sharedTimestamp ? 0.04 : nil))
+        }
+        if scenario.openCode {
+            let snapshot = await current.readSnapshot()
+            #expect(snapshot.dayAggregates.first?.inputTokens == Int64(originalTokens + 2000))
+            let hasOpenCode = snapshot.files.contains(where: \.belongsToOpenCodeLocalHistory)
+            #expect(hasOpenCode)
+        }
     }
 
     enum RetainedEstimateCase {
@@ -2240,6 +2452,7 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "b29c97211aca8d49",
             "249e94195990b546",
             "95029708477b4aab",
             "5e4a7bdf052638ae",

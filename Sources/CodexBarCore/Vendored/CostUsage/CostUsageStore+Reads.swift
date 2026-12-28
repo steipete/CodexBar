@@ -261,8 +261,7 @@ extension CostUsageStore {
         sql += self.fileScopeSQL(path: path, home: home)
         if nativeOnly {
             sql += (path == nil && home == nil ? " WHERE " : " AND ")
-                + "COALESCE(json_extract(CAST(f.scan_state AS TEXT), '$.source'), 'nativeCodexSessionLogs')"
-                + " = 'nativeCodexSessionLogs'"
+                + Self.nativeFileSQL
         }
         sql += " ORDER BY f.path, r.row_index"
         return sql
@@ -300,13 +299,46 @@ extension CostUsageStore {
         guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
     }
 
+    static let summedDayColumns = """
+    day, model, SUM(input_tokens), SUM(cached_tokens), SUM(output_tokens),
+    SUM(reasoning_tokens), SUM(request_count), SUM(authoritative_cost_nanos),
+    SUM(standard_input_tokens), SUM(standard_cached_tokens), SUM(standard_output_tokens),
+    SUM(priority_input_tokens), SUM(priority_cached_tokens), SUM(priority_output_tokens),
+    SUM(standard_tokens), SUM(priority_tokens),
+    SUM(ultrafast_input_tokens), SUM(ultrafast_cached_tokens), SUM(ultrafast_output_tokens),
+    SUM(ultrafast_tokens)
+    """
+
+    private static let nativeFileSQL = """
+    COALESCE(json_extract(CAST(f.scan_state AS TEXT), '$.source'), 'nativeCodexSessionLogs') = 'nativeCodexSessionLogs'
+    """
+
+    private static func containsExternalFiles(_ database: OpaquePointer, home: String) throws -> Bool {
+        let query = try self.prepare(database, """
+        SELECT 1 FROM files f WHERE f.home = ? AND NOT (\(Self.nativeFileSQL)) LIMIT 1
+        """)
+        defer { sqlite3_finalize(query) }
+        Self.bind(home, to: query, at: 1)
+        let result = sqlite3_step(query)
+        guard result == SQLITE_ROW || result == SQLITE_DONE else { throw StoreError.sqlite(result) }
+        return result == SQLITE_ROW
+    }
+
     static func readDayAggregates(
         _ database: OpaquePointer,
         home: String,
         sinceDay: String?,
-        untilDay: String?) throws -> [CostUsageStoreDayAggregate]
+        untilDay: String?,
+        nativeOnly: Bool = false) throws -> [CostUsageStoreDayAggregate]
     {
-        var sql = """
+        // A shared home stores both adapters in day_aggregates. Rebuild just the
+        // requested native subtotals in memory, leaving the shared rows untouched.
+        let mixed = try nativeOnly && Self.containsExternalFiles(database, home: home)
+        var sql = mixed ? """
+        SELECT \(Self.summedDayColumns)
+        FROM file_day_aggregates a JOIN files f ON f.id = a.file_id
+        WHERE f.home = ? AND \(Self.nativeFileSQL)
+        """ : """
         SELECT day, model, input_tokens, cached_tokens, output_tokens, reasoning_tokens,
                request_count, authoritative_cost_nanos,
                standard_input_tokens, standard_cached_tokens, standard_output_tokens,
@@ -318,6 +350,7 @@ extension CostUsageStore {
         if sinceDay != nil, untilDay != nil {
             sql += " AND day >= ? AND day <= ?"
         }
+        if mixed { sql += " GROUP BY day, model" }
         sql += " ORDER BY day, model"
         let statement = try self.prepare(database, sql)
         defer { sqlite3_finalize(statement) }
@@ -366,7 +399,7 @@ extension CostUsageStore {
         let query = try Self.prepare(database, """
         SELECT f.path, a.model, a.input_tokens, a.cached_tokens, a.output_tokens, a.standard_tokens, a.priority_tokens
         FROM file_day_aggregates a JOIN files f ON f.id = a.file_id
-        WHERE a.day = ? AND f.home = ?
+        WHERE a.day = ? AND f.home = ? AND \(Self.nativeFileSQL)
         """)
         defer { sqlite3_finalize(query) }
         var files: [String: CostUsageFileUsage] = [:]
@@ -528,8 +561,7 @@ extension CostUsageStore {
         sql += self.fileScopeSQL(path: path, home: home)
         if nativeOnly {
             sql += (path == nil && home == nil ? " WHERE " : " AND ")
-                + "COALESCE(json_extract(CAST(f.scan_state AS TEXT), '$.source'), 'nativeCodexSessionLogs')"
-                + " = 'nativeCodexSessionLogs'"
+                + Self.nativeFileSQL
         }
         sql += " ORDER BY f.path, a.day, a.model"
         return sql

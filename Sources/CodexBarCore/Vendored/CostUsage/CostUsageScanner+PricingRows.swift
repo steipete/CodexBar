@@ -117,6 +117,7 @@ extension CostUsageScanner {
         private(set) var hasAppend = false
         private(set) var total = CodexRowCostBreakdown.CostSum()
         private(set) var requests = 0
+        private(set) var unpriced = 0
         private(set) var tokens = CodexReportGroup.TokenSums()
         private(set) var byTimestamp: [Int64: CostUsageTemporalTotals] = [:]
         private(set) var models: [String: CodexReportGroup.TokenSums] = [:]
@@ -246,14 +247,19 @@ extension CostUsageScanner {
                 ? nil : CostUsageScanner.codexResolvedCostUSD(for: row, rates: rates)
             if let cost, !cost.isFinite || cost < 0 { return false }
             if originalGroup {
-                guard let cost, let original = self.tokens.adding(mix),
+                guard let original = self.tokens.adding(mix),
                       let model = (self.originalModels[row.model] ?? .init()).adding(mix) else { return false }
                 self.originalModelCounts[row.model, default: 0] += 1
                 self.originalModels[row.model] = model
-                self.originalCosts[row.model, default: .init()].add(cost)
                 self.requests += 1
                 self.tokens = original
-                self.total.add(cost)
+                if let cost {
+                    self.originalCosts[row.model, default: .init()].add(cost)
+                    self.total.add(cost)
+                } else {
+                    guard row.knownCostNanos == nil else { return false }
+                    self.unpriced += 1
+                }
             } else if cost == nil {
                 self.hasUnpricedAppend = true
             } else if row.knownCostNanos == nil {
