@@ -383,6 +383,7 @@ extension CostUsageCodexPreviousReport {
         var cost = CostUsageScanner.CodexRowCostBreakdown.CostSum()
         var slices: [QuotaSlice] = []
         var sliceRoundoff = 0.0
+        var maxSliceULP = 0.0
         var complete = true
 
         mutating func add(_ saved: QuotaSlice) {
@@ -399,12 +400,13 @@ extension CostUsageCodexPreviousReport {
             // Requests at the same millisecond were already summed. Each billable request uses
             // at least one token, so a slice can hide at most count - 1 additions.
             self.sliceRoundoff += Double(max(0, count - 1)) * amount.ulp / 2
+            self.maxSliceULP = max(self.maxSliceULP, amount.ulp)
         }
 
         enum Repair { case keep, correct, verify }
 
         func repair(for entry: Entry, aggregates: [CostUsageStoreDayAggregate], pending: Bool) -> Repair {
-            guard self.complete, self.slices.count > 1, let tokens = self.tokens.value, tokens == entry.totalTokens,
+            guard self.complete, !self.slices.isEmpty, let tokens = self.tokens.value, tokens == entry.totalTokens,
                   (entry.unpricedRequestCount ?? 0) == 0, let old = entry.costUSD, old > 0,
                   self.cost.value > 0 else { return .keep }
             let input = CheckedSum.integers(aggregates.map { Int($0.inputTokens) })
@@ -415,14 +417,27 @@ extension CostUsageCodexPreviousReport {
                 cached == (entry.cacheReadTokens ?? 0)
             let covered = sameMix && (requests ?? 0) >= self.slices.count
             let additions = covered ? min(tokens, requests ?? 0) : tokens
-            guard self.plausibleRoundoff(from: old, additions: additions) else { return .keep }
+            // A long run of small charges can exceed the fast path's relative cap. Only
+            // request replay can authorize a repair outside it, or recover a single group.
+            guard self.plausibleRoundoff(from: old, to: self.cost.value, additions: additions) else { return .keep }
 
             // Even a well-conditioned day needs its original timestamps checked before we can
             // distinguish new usage from a replacement ledger.
             if pending, let input, let output, let combined = CheckedSum.integers([input, output]), combined > tokens {
                 return .verify
             }
-            guard self.cost.value != old else { return .keep }
+            if self.cost.value == old {
+                // A large rounded group can carry the same drift as the saved day.
+                // Bound its hidden additions using the actual request count when available.
+                let hidden = additions - self.slices.count
+                guard covered, hidden > 0,
+                      Double(hidden) * self.maxSliceULP / 2 + old.ulp >= 0.5 / CostUsageScanner.costScale
+                else { return .keep }
+                return .verify
+            }
+            if self.slices.count == 1 || abs(self.cost.value - old) > old * 1e-12 {
+                return covered ? .verify : .keep
+            }
             let uncertainty = self.sliceRoundoff + max(old.ulp, self.cost.value.ulp)
             if uncertainty < 0.5 / CostUsageScanner.costScale { return .correct }
             guard covered else { return .keep }
@@ -437,8 +452,23 @@ extension CostUsageCodexPreviousReport {
             return .correct
         }
 
-        private func plausibleRoundoff(from old: Double, to actual: Double? = nil, additions: Int) -> Bool {
-            abs(old - (actual ?? self.cost.value)) <= min(old * 1e-12, Double(additions) * old.ulp / 2)
+        private func plausibleRoundoff(from old: Double, to actual: Double, additions: Int) -> Bool {
+            guard old.isFinite, actual.isFinite, old >= 0, actual >= 0 else { return false }
+            return abs(old - actual) <= Double(additions) * max(old.ulp, actual.ulp) / 2
+        }
+
+        private func matchesGroup(_ slice: QuotaSlice, charges: CostUsageScanner.CodexRetainedCharges) -> Bool {
+            let stamp = slice.timestampUnixMs
+            guard let replay = charges.byTimestamp[stamp], replay.totalTokens == slice.totalTokens,
+                  let actual = replay.costUSD, let saved = slice.costUSD,
+                  actual.isFinite, saved.isFinite else { return false }
+            guard let group = charges.originalGroups[stamp] else { return false }
+            // A single source and model retains its request order. Across sources, two
+            // orders round n-1 additions each. If that uncertainty can mask a changed
+            // charge, even equal subtotals cannot certify the original prices.
+            guard group.mayReorder, group.count >= 3 else { return actual == saved }
+            let bound = Double(group.count - 1) * max(actual.ulp, saved.ulp)
+            return bound < 0.5 / CostUsageScanner.costScale && abs(actual - saved) <= bound
         }
 
         func matches(
@@ -446,7 +476,7 @@ extension CostUsageCodexPreviousReport {
             entry: Entry,
             aggregates: [CostUsageStoreDayAggregate]) -> Bool
         {
-            guard let old = entry.costUSD, self.plausibleRoundoff(from: old, additions: charges.requests),
+            guard let old = entry.costUSD,
                   self.plausibleRoundoff(from: old, to: charges.total.value, additions: charges.requests),
                   charges.saved.count == self.slices.count,
                   charges.tokens.input == entry.inputTokens, charges.tokens.output == entry.outputTokens,
@@ -461,7 +491,8 @@ extension CostUsageCodexPreviousReport {
                       original.cached == (breakdown.cacheReadTokens ?? 0) else { return false }
                 if let oldCost = breakdown.costUSD {
                     guard let sum = charges.originalCosts[breakdown.modelName],
-                          self.plausibleRoundoff(from: oldCost, to: sum.value, additions: charges.requests)
+                          let count = charges.originalModelCounts[breakdown.modelName],
+                          self.plausibleRoundoff(from: oldCost, to: sum.value, additions: count)
                     else { return false }
                 }
             }
@@ -471,10 +502,7 @@ extension CostUsageCodexPreviousReport {
                       mix.output == row.outputTokens, mix.cached == row.cachedTokens,
                       charges.counts[row.model] == Int(row.requestCount) else { return false }
             }
-            return self.slices.allSatisfy { slice in
-                guard let amount = charges.byTimestamp[slice.timestampUnixMs] else { return false }
-                return amount.totalTokens == slice.totalTokens && amount.costUSD == slice.costUSD
-            }
+            return self.slices.allSatisfy { self.matchesGroup($0, charges: charges) }
         }
     }
 

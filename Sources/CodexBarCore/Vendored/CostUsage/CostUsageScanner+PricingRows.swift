@@ -111,6 +111,20 @@ extension CostUsageScanner {
         private(set) var tokens = CodexReportGroup.TokenSums()
         private(set) var byTimestamp: [Int64: CostUsageTemporalTotals] = [:]
         private(set) var models: [String: CodexReportGroup.TokenSums] = [:]
+        struct OriginalGroup {
+            let source: Int
+            let model: String
+            var count = 0
+            var mayReorder = false
+
+            mutating func record(source: Int, model: String) {
+                self.count += 1
+                if self.source != source || self.model != model { self.mayReorder = true }
+            }
+        }
+
+        private(set) var originalGroups: [Int64: OriginalGroup] = [:]
+        private(set) var originalModelCounts: [String: Int] = [:]
         private(set) var originalCosts: [String: CodexRowCostBreakdown.CostSum] = [:]
         private(set) var originalModels: [String: CodexReportGroup.TokenSums] = [:]
         private(set) var counts: [String: Int] = [:]
@@ -119,7 +133,7 @@ extension CostUsageScanner {
         private(set) var hasUnpricedAppend = false
         private(set) var sums = CodexReportSums()
 
-        mutating func add(_ row: CodexUsageRow) -> Bool {
+        mutating func add(_ row: CodexUsageRow, source: Int) -> Bool {
             guard row.eventIndex != nil, let timestamp = row.timestampUnixMs, (row.unpricedTokens ?? 0) >= 0,
                   row.input >= 0, row.output >= 0, row.cached >= 0, row.cached <= row.input,
                   row.input > 0 || row.output > 0 else { return false }
@@ -144,6 +158,9 @@ extension CostUsageScanner {
             if originalGroup {
                 guard let cost, let original = self.tokens.adding(mix),
                       let model = (self.originalModels[row.model] ?? .init()).adding(mix) else { return false }
+                self.originalGroups[timestamp, default: .init(source: source, model: row.model)]
+                    .record(source: source, model: row.model)
+                self.originalModelCounts[row.model, default: 0] += 1
                 self.originalModels[row.model] = model
                 self.originalCosts[row.model, default: .init()].add(cost)
                 self.requests += 1

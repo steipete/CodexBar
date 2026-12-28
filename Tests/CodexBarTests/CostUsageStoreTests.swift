@@ -977,6 +977,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "af2d40d27487f437",
         "a6e039c17642a340",
         "1fad2ab4b93e4045",
         "44e91865a734cc24",
@@ -1181,46 +1182,61 @@ extension CostUsageStoreTests {
         #expect(snapshot(next).advancesCodexSubtotal(from: snapshot(prior)))
     }
 
-    enum RetainedEstimateCase: CaseIterable {
+    enum RetainedEstimateCase {
         case matching, matchingGroup, groupedVendorFee, offsettingPrices, shiftedTimestamp, duplicateTimestamp
         case unpricedAppend, unpricedAppendWithChangedHistory
-    }
+        case longDay, reorderedGroup, changedGroup, singleMillisecond, changedSingleMillisecond
+        case twoGroups, ambiguousGroup, ambiguousSessions
 
-    @Test(
-        arguments: ["51b6e86bcd8ce341", "44e91865a734cc24", "a6e039c17642a340"],
-        RetainedEstimateCase.allCases)
-    func `adoption verifies native estimates before publishing additional tokens`(
-        hash: String,
-        evidence: RetainedEstimateCase) async throws
-    {
-        let fixture = try StoreFixture()
-        defer { fixture.remove() }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 8, day: 3, hour: 12)))
-        let range = CostUsageScanner.CostUsageDayRange(since: now, until: now, calendar: calendar)
-        let day = range.sinceKey
-        let model = "gpt-5.4-pro"
-        let start = Int64(now.timeIntervalSince1970 * 1000)
-        let groupedFee = evidence == .groupedVendorFee
-        let unpriced = evidence == .unpricedAppend || evidence == .unpricedAppendWithChangedHistory
-        let tokens = 1670 * 200_000 + 3000 * 1000 + (groupedFee ? 1000 : 0)
-        var metadata = Self.metadata()
-        metadata.timeZoneIdentifier = calendar.timeZone.identifier
-        func cache(appending: Bool) -> CostUsageCache {
-            var rows = (0..<4670).map { index in
-                CostUsageScanner.CodexUsageRow(
+        var reordered: Bool {
+            self == .reorderedGroup || self == .changedGroup
+        }
+
+        var single: Bool {
+            self == .singleMillisecond || self == .changedSingleMillisecond
+                || self == .ambiguousGroup || self == .ambiguousSessions
+        }
+
+        var unpriced: Bool {
+            self == .unpricedAppend || self == .unpricedAppendWithChangedHistory
+        }
+
+        var smallCount: Int {
+            self == .longDay ? 20000 : 3000
+        }
+
+        var count: Int {
+            1670 + self.smallCount
+        }
+
+        var tokens: Int {
+            1670 * 200_000 + self.smallCount * 1000 + (self == .groupedVendorFee ? 1000 : 0)
+        }
+
+        func cache(
+            day: String,
+            start: Int64,
+            metadata: CostUsageStoreMetadata,
+            appending: Bool) -> CostUsageCache
+        {
+            let model = "gpt-5.4-pro"
+            var rows = (0..<self.count).map { index in
+                let separate = self.reordered && (1670...1671).contains(index)
+                let shared = self.single || separate || (self == .matchingGroup && index == 1)
+                    || (self == .twoGroups && index < self.count - 1)
+                return CostUsageScanner.CodexUsageRow(
                     day: day,
                     model: model,
                     turnID: nil,
-                    eventIndex: index,
-                    timestampUnixMs: start + Int64(evidence == .matchingGroup && index == 1 ? 0 : index),
+                    eventIndex: separate ? 0 : index,
+                    timestampUnixMs: start + Int64(shared ? 0 : index),
                     input: index < 1670 ? 200_000 : 1000,
                     cached: 0,
                     output: 0,
+                    knownCostNanos: self == .ambiguousSessions && index == 0 ? 5_999_999_999 : nil,
                     pricingMode: "standard")
             }
-            if groupedFee {
+            if self == .groupedVendorFee {
                 rows.append(.init(
                     day: day,
                     model: model,
@@ -1233,48 +1249,135 @@ extension CostUsageStoreTests {
                     knownCostNanos: 4_600_000_000_002,
                     pricingMode: "standard"))
             }
-            var models = [model: [tokens, 0, 0]]
+            var models = [model: [self.tokens, 0, 0]]
             if appending {
-                let extra = unpriced ? "test-unpriced-model" : model
+                let extra = self.unpriced ? "test-unpriced-model" : model
                 rows.append(.init(
                     day: day,
                     model: extra,
                     turnID: nil,
                     eventIndex: rows.count,
-                    timestampUnixMs: start + 4670,
+                    timestampUnixMs: start + Int64(self.count),
                     input: 1000,
                     cached: 0,
                     output: 0,
-                    knownCostNanos: unpriced ? nil : 1,
+                    knownCostNanos: self.unpriced ? nil : 1,
                     pricingMode: "standard"))
                 models[extra, default: [0, 0, 0]][0] += 1000
             }
             let days = [day: models]
-            var cache = CostUsageCache(timeZoneIdentifier: calendar.timeZone.identifier, roots: metadata.rootMtimes)
+            var cache = CostUsageCache(timeZoneIdentifier: metadata.timeZoneIdentifier, roots: metadata.rootMtimes)
             cache.days = days
+            if self.reordered {
+                // Sorted file paths replay the $6 request before the two $0.03 requests.
+                for session in ["small-a", "small-b"] {
+                    let row = rows.remove(at: 1670)
+                    cache.files["/synthetic/\(session).jsonl"] = CostUsageScanner.makeFileUsage(
+                        mtimeUnixMs: start,
+                        size: 100,
+                        days: [day: [model: [1000, 0, 0]]],
+                        parsedBytes: 100,
+                        sessionId: session,
+                        codexRows: [row],
+                        codexScanComplete: true)
+                }
+                models[model]?[0] -= 2000
+            }
+            if self == .ambiguousSessions {
+                let tail = (self.count - 1530)..<self.count
+                cache.files["/synthetic/small.jsonl"] = CostUsageScanner.makeFileUsage(
+                    mtimeUnixMs: start,
+                    size: 100,
+                    days: [day: [model: [1_530_000, 0, 0]]],
+                    parsedBytes: 100,
+                    sessionId: "small",
+                    codexRows: Array(rows[tail]),
+                    codexScanComplete: true)
+                rows.removeSubrange(tail)
+                models[model]?[0] -= 1_530_000
+            }
             cache.files["/synthetic/estimates.jsonl"] = CostUsageScanner.makeFileUsage(
                 mtimeUnixMs: start,
                 size: 100,
-                days: days,
+                days: [day: models],
                 parsedBytes: 50,
                 sessionId: "estimates",
                 codexRows: rows,
                 codexScanComplete: false)
             return cache
         }
+    }
+
+    @Test(
+        arguments: ["51b6e86bcd8ce341", "44e91865a734cc24", "a6e039c17642a340"],
+        [
+            RetainedEstimateCase.matching, .matchingGroup, .groupedVendorFee, .offsettingPrices,
+            .shiftedTimestamp, .duplicateTimestamp, .unpricedAppend, .unpricedAppendWithChangedHistory,
+        ])
+    func `adoption verifies native estimates before publishing additional tokens`(
+        hash: String,
+        evidence: RetainedEstimateCase) async throws
+    {
+        try await self.verifyRetainedEstimate(hash: hash, evidence: evidence)
+    }
+
+    @Test(arguments: [
+        RetainedEstimateCase.longDay, .reorderedGroup, .changedGroup, .singleMillisecond, .changedSingleMillisecond,
+        .twoGroups, .ambiguousGroup, .ambiguousSessions,
+    ])
+    func `adoption distinguishes accumulated rounding from a changed millisecond charge`(
+        evidence: RetainedEstimateCase) async throws
+    {
+        try await self.verifyRetainedEstimate(hash: "af2d40d27487f437", evidence: evidence)
+    }
+
+    private func verifyRetainedEstimate(hash: String, evidence: RetainedEstimateCase) async throws {
+        let fixture = try StoreFixture()
+        defer { fixture.remove() }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 8, day: 3, hour: 12)))
+        let range = CostUsageScanner.CostUsageDayRange(since: now, until: now, calendar: calendar)
+        let day = range.sinceKey
+        let start = Int64(now.timeIntervalSince1970 * 1000)
+        let groupedFee = evidence == .groupedVendorFee
+        let count = evidence.count
+        let tokens = evidence.tokens
+        var metadata = Self.metadata()
+        metadata.timeZoneIdentifier = calendar.timeZone.identifier
         func report(_ cache: CostUsageCache) -> CostUsageDailyReport {
             CostUsageScanner.buildCodexReportFromCache(
                 cache: cache, range: range, modelsDevCatalog: ModelsDevCatalog(providers: [:]), customPricing: .empty)
         }
-        let original = cache(appending: false)
+        let original = evidence.cache(day: day, start: start, metadata: metadata, appending: false)
         let billed = report(original)
-        #expect(billed.quotaSlices.count == (evidence == .matchingGroup ? 4669 : 4670))
+        let groups = switch evidence {
+        case .twoGroups: 2
+        case .matchingGroup: count - 1
+        case .reorderedGroup, .changedGroup: count - 2
+        default: evidence.single ? 1 : count
+        }
+        #expect(billed.quotaSlices.count == groups)
         // v0.88.3 added individual requests before merging timestamps.
-        let prices = Array(repeating: 6.0, count: 1670) + Array(repeating: 1000 * 3e-5, count: 3000)
-        let old = prices.reduce(0, +) + (groupedFee ? 4600.000000002 : 0)
+        let prices = Array(repeating: 6.0, count: 1670) + Array(repeating: 1000 * 3e-5, count: evidence.smallCount)
+        let old: Double
+        if evidence == .ambiguousSessions {
+            // The small session came first in the report. Replaying it last hides a one-nanodollar decrease.
+            old = prices.dropLast(1530).reduce(prices.suffix(1530).reduce(0, +), +)
+            let replayed = prices.dropFirst().reduce(5.999999999, +)
+            #expect(old == 10110.000000000964)
+            #expect(replayed == old)
+        } else {
+            old = prices.reduce(0, +) + (groupedFee ? 4600.000000002 : 0)
+        }
         let corrected = try #require(billed.data.first?.costUSD)
-        let appended = cache(appending: true)
+        let appended = evidence.cache(day: day, start: start, metadata: metadata, appending: true)
         let updated = report(appended)
+        if evidence == .longDay {
+            #expect(old == 10620.000000013097)
+            #expect(corrected == 10620)
+            #expect(updated.data.first?.costUSD == 10620.000000001)
+        }
         if groupedFee {
             var grouped = CostUsageScanner.CodexRowCostBreakdown.CostSum()
             for price in billed.quotaSlices.compactMap(\.costUSD) {
@@ -1284,7 +1387,7 @@ extension CostUsageStoreTests {
             #expect(corrected == 14710.000000002)
             #expect(updated.data.first?.costUSD == 14710.000000003)
         }
-        if unpriced {
+        if evidence.unpriced {
             #expect(updated.data.first?.unpricedRequestCount == 1)
             #expect(updated.data.first?.costUSD == 10110)
         }
@@ -1295,7 +1398,27 @@ extension CostUsageStoreTests {
         retained.data[0].modelBreakdowns?[0].costUSD = old
         retained.summary?.totalCostUSD = old
         switch evidence {
-        case .matching, .matchingGroup, .groupedVendorFee, .unpricedAppend: break
+        case .matching, .matchingGroup, .groupedVendorFee, .unpricedAppend, .longDay: break
+        case .reorderedGroup, .changedGroup:
+            // The original report merged the small sessions first. Its sum differs by one ULP.
+            let saved = [0.03, 0.03, 6.0].reduce(0, +)
+            let replayed = [6.0, 0.03, 0.03].reduce(0, +)
+            #expect(saved == 6.06)
+            #expect(replayed - saved == saved.ulp)
+            retained.quotaSlices?[0].costUSD = saved + (evidence == .changedGroup ? 1e-9 : 0)
+        case .singleMillisecond, .changedSingleMillisecond, .ambiguousSessions:
+            retained.quotaSlices?[0].costUSD = old + (evidence == .changedSingleMillisecond ? 1e-9 : 0)
+        case .twoGroups:
+            // Adding the two saved groups reproduces the old daily error exactly.
+            let first = prices.dropLast().reduce(0, +)
+            retained.quotaSlices?[0].costUSD = first
+            let last = try #require(retained.quotaSlices?.last?.costUSD)
+            #expect(first + last == old)
+        case .ambiguousGroup:
+            // Reordering thousands of requests can conceal a genuine nanodollar change.
+            let saved = old.nextUp
+            #expect(saved - old == old.ulp)
+            retained.quotaSlices?[0].costUSD = saved
         case .offsettingPrices:
             // The daily cost still matches even though the individual prices do not.
             retained.quotaSlices?[0].costUSD = 6 - 1e-9
@@ -1312,7 +1435,9 @@ extension CostUsageStoreTests {
                 base: CostUsageStore.baseSchemaVersion, parserHash: hash),
             parserHash: hash)
         _ = predecessor.syncSaveCodexCache(
-            unpriced ? appended : original, calendar: calendar, requestedScanWindow: (sinceKey: day, untilKey: day))
+            evidence.unpriced || evidence.single ? appended : original,
+            calendar: calendar,
+            requestedScanWindow: (sinceKey: day, untilKey: day))
         metadata.previousReportPayload = try JSONEncoder().encode(retained)
         #expect(await predecessor.setMetadata(metadata))
         let current = CostUsageStore(cacheRoot: fixture.root)
@@ -1320,9 +1445,20 @@ extension CostUsageStoreTests {
         let prior = try JSONDecoder().decode(
             CostUsageCodexPreviousReport.self, from: #require(adopted.previousReportPayload))
         #expect(adopted.catchUpPending)
+        if evidence == .singleMillisecond {
+            #expect(prior.data.first?.totalTokens == tokens + 1000)
+            #expect(prior.data.first?.costUSD == 10110.000000001)
+            #expect(prior.quotaSlices?.count == 2)
+            return
+        }
         #expect(prior.data.first?.totalTokens == tokens)
-        if ![RetainedEstimateCase.matching, .matchingGroup, .groupedVendorFee, .unpricedAppend].contains(evidence) {
+        let rejected: [RetainedEstimateCase] = [
+            .offsettingPrices, .shiftedTimestamp, .duplicateTimestamp, .unpricedAppendWithChangedHistory,
+            .changedGroup, .changedSingleMillisecond, .ambiguousGroup, .ambiguousSessions,
+        ]
+        if rejected.contains(evidence) {
             #expect(prior.data.first?.costUSD == old)
+            #expect(prior.quotaSlices == retained.quotaSlices)
             return
         }
         #expect(prior.data.first?.costUSD == corrected)
@@ -1358,9 +1494,9 @@ extension CostUsageStoreTests {
                 knownCostNanos: cost)
         }
         let cutoff: Int64 = 1_791_270_000_000
-        let beforeCutoff = charges.add(review(at: cutoff - 1))
-        let explicitCharge = charges.add(review(at: cutoff, cost: 1))
-        let ambiguous = charges.add(review(at: cutoff + 1))
+        let beforeCutoff = charges.add(review(at: cutoff - 1), source: 0)
+        let explicitCharge = charges.add(review(at: cutoff, cost: 1), source: 0)
+        let ambiguous = charges.add(review(at: cutoff + 1), source: 0)
         #expect(beforeCutoff)
         #expect(explicitCharge)
         #expect(ambiguous)
@@ -1667,6 +1803,7 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "af2d40d27487f437",
             "a6e039c17642a340",
             "1fad2ab4b93e4045",
             "44e91865a734cc24",

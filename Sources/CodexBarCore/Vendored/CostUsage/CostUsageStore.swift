@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "af2d40d27487f437", // Verify long runs and reordered charges in retained reports.
         "a6e039c17642a340", // Recheck grouped charges and days with newly unpriced requests.
         "1fad2ab4b93e4045", // Earlier adoption could miss tokens already in the ledger.
         "44e91865a734cc24",
@@ -247,6 +248,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "af2d40d27487f437",
             "a6e039c17642a340",
             "1fad2ab4b93e4045",
             "44e91865a734cc24",
@@ -1109,7 +1111,7 @@ extension CostUsageStore {
         }
         var charges = targets.mapValues { CostUsageScanner.CodexRetainedCharges(saved: $0, pricing: pricing) }
         var keys = CostUsageLocalDayKeyMemo(calendar: calendar)
-        for path in daysByPath.keys.sorted() {
+        for (source, path) in daysByPath.keys.sorted().enumerated() {
             guard let days = daysByPath[path] else { continue }
             try Self.forEachCodexSession(
                 database,
@@ -1129,7 +1131,7 @@ extension CostUsageStore {
                 {
                     guard let date = CostUsageScanner.date(fromUnixMs: row.timestampUnixMs),
                           keys.key(for: date, calendar: calendar) == row.day,
-                          charges[row.day]?.add(row) == true
+                          charges[row.day]?.add(row, source: source) == true
                     else {
                         charges[row.day] = nil
                         continue
