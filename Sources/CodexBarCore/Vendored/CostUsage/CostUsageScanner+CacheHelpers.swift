@@ -20,7 +20,7 @@ extension CostUsageScanner {
     struct CodexRowCostBreakdown {
         /// A report can merge thousands of sessions in dictionary order. Keep the low bits of both
         /// request and session sums so that reordering them does not swamp the publication tolerance.
-        struct CostSum {
+        private struct CostSum {
             private var sum = 0.0
             private var correction = 0.0
             private(set) var hasValue = false

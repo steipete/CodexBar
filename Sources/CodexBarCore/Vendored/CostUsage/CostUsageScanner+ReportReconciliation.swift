@@ -267,18 +267,6 @@ extension CostUsageScanner.CodexReportPricing {
     }
 }
 
-extension CostUsageScanner.CodexReportPricing {
-    /// Only report copies can be free. A saved vendor price or an explicit gap takes precedence.
-    func includesAutoReview(_ row: CostUsageScanner.CodexUsageRow) -> Bool {
-        row.knownCostNanos == nil && row.eventIndex != nil && (row.unpricedTokens ?? 0) <= 0
-            && CostUsageScanner.codexAutoReviewIsIncludedInPlan(
-                model: row.model, timestampUnixMs: row.timestampUnixMs, hasCreatorAccount: true)
-            && self.customPricing.rates(
-                providerID: CostUsagePricing.codexModelsDevProviderID,
-                model: CostUsageScanner.codexPricedModel(for: row, priorityTurns: self.priorityTurns)) == nil
-    }
-}
-
 /// The requests of one session to one model on one day while they are read.
 private struct CodexReportGroupBuilder {
     let key: CostUsageScanner.CodexDayModelKey
@@ -316,7 +304,14 @@ private struct CodexReportGroupBuilder {
     {
         var row = row
         let isMarkedUnpriced = (row.unpricedTokens ?? 0) > 0
-        if self.hasCreatorAccount, pricing.includesAutoReview(row) {
+        // Apply the free Auto-review policy to report copies; never overwrite saved request prices.
+        if self.hasCreatorAccount, row.knownCostNanos == nil, row.eventIndex != nil, !isMarkedUnpriced,
+           CostUsageScanner.codexAutoReviewIsIncludedInPlan(
+               model: row.model, timestampUnixMs: row.timestampUnixMs, hasCreatorAccount: true),
+           pricing.customPricing.rates(
+               providerID: CostUsagePricing.codexModelsDevProviderID,
+               model: CostUsageScanner.codexPricedModel(for: row, priorityTurns: pricing.priorityTurns)) == nil
+        {
             row.isIncludedInPlan = true
         }
         let isIncluded = row.isIncludedInPlan == true

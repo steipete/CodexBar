@@ -261,7 +261,8 @@ extension CostUsageStore {
         sql += self.fileScopeSQL(path: path, home: home)
         if nativeOnly {
             sql += (path == nil && home == nil ? " WHERE " : " AND ")
-                + Self.nativeFileSQL
+                + "COALESCE(json_extract(CAST(f.scan_state AS TEXT), '$.source'), 'nativeCodexSessionLogs')"
+                + " = 'nativeCodexSessionLogs'"
         }
         sql += " ORDER BY f.path, r.row_index"
         return sql
@@ -299,46 +300,13 @@ extension CostUsageStore {
         guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
     }
 
-    static let summedDayColumns = """
-    day, model, SUM(input_tokens), SUM(cached_tokens), SUM(output_tokens),
-    SUM(reasoning_tokens), SUM(request_count), SUM(authoritative_cost_nanos),
-    SUM(standard_input_tokens), SUM(standard_cached_tokens), SUM(standard_output_tokens),
-    SUM(priority_input_tokens), SUM(priority_cached_tokens), SUM(priority_output_tokens),
-    SUM(standard_tokens), SUM(priority_tokens),
-    SUM(ultrafast_input_tokens), SUM(ultrafast_cached_tokens), SUM(ultrafast_output_tokens),
-    SUM(ultrafast_tokens)
-    """
-
-    private static let nativeFileSQL = """
-    COALESCE(json_extract(CAST(f.scan_state AS TEXT), '$.source'), 'nativeCodexSessionLogs') = 'nativeCodexSessionLogs'
-    """
-
-    private static func containsExternalFiles(_ database: OpaquePointer, home: String) throws -> Bool {
-        let query = try self.prepare(database, """
-        SELECT 1 FROM files f WHERE f.home = ? AND NOT (\(Self.nativeFileSQL)) LIMIT 1
-        """)
-        defer { sqlite3_finalize(query) }
-        Self.bind(home, to: query, at: 1)
-        let result = sqlite3_step(query)
-        guard result == SQLITE_ROW || result == SQLITE_DONE else { throw StoreError.sqlite(result) }
-        return result == SQLITE_ROW
-    }
-
     static func readDayAggregates(
         _ database: OpaquePointer,
         home: String,
         sinceDay: String?,
-        untilDay: String?,
-        nativeOnly: Bool = false) throws -> [CostUsageStoreDayAggregate]
+        untilDay: String?) throws -> [CostUsageStoreDayAggregate]
     {
-        // A shared home stores both adapters in day_aggregates. Rebuild just the
-        // requested native subtotals in memory, leaving the shared rows untouched.
-        let mixed = try nativeOnly && Self.containsExternalFiles(database, home: home)
-        var sql = mixed ? """
-        SELECT \(Self.summedDayColumns)
-        FROM file_day_aggregates a JOIN files f ON f.id = a.file_id
-        WHERE f.home = ? AND \(Self.nativeFileSQL)
-        """ : """
+        var sql = """
         SELECT day, model, input_tokens, cached_tokens, output_tokens, reasoning_tokens,
                request_count, authoritative_cost_nanos,
                standard_input_tokens, standard_cached_tokens, standard_output_tokens,
@@ -350,7 +318,6 @@ extension CostUsageStore {
         if sinceDay != nil, untilDay != nil {
             sql += " AND day >= ? AND day <= ?"
         }
-        if mixed { sql += " GROUP BY day, model" }
         sql += " ORDER BY day, model"
         let statement = try self.prepare(database, sql)
         defer { sqlite3_finalize(statement) }
@@ -390,42 +357,6 @@ extension CostUsageStore {
         }
         guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
         return values
-    }
-
-    /// Restrict the ownership evidence to the same home and days as the retained report.
-    static func retainedFileTotals(
-        _ database: OpaquePointer, home: String, days: Set<String>) throws -> [String: CostUsageFileUsage]
-    {
-        let query = try Self.prepare(database, """
-        SELECT f.path, a.model, a.input_tokens, a.cached_tokens, a.output_tokens, a.standard_tokens, a.priority_tokens
-        FROM file_day_aggregates a JOIN files f ON f.id = a.file_id
-        WHERE a.day = ? AND f.home = ? AND \(Self.nativeFileSQL)
-        """)
-        defer { sqlite3_finalize(query) }
-        var files: [String: CostUsageFileUsage] = [:]
-        for day in days {
-            sqlite3_reset(query)
-            Self.bind(day, to: query, at: 1)
-            Self.bind(home, to: query, at: 2)
-            var result = sqlite3_step(query)
-            while result == SQLITE_ROW {
-                guard let path = Self.columnText(query, at: 0), let model = Self.columnText(query, at: 1)
-                else { throw StoreError.invalidData }
-                let packed = (2...4).map { Int(sqlite3_column_int64(query, Int32($0))) }
-                if files[path] == nil {
-                    files[path] = CostUsageFileUsage(
-                        mtimeUnixMs: 0, size: 0, days: [:], codexStandardTokens: [:], codexPriorityTokens: [:])
-                }
-                files[path]?.days[day, default: [:]][model] = packed
-                let standard = Int(sqlite3_column_int64(query, 5))
-                let priority = Int(sqlite3_column_int64(query, 6))
-                if standard > 0 { files[path]?.codexStandardTokens?[day, default: [:]][model] = standard }
-                if priority > 0 { files[path]?.codexPriorityTokens?[day, default: [:]][model] = priority }
-                result = sqlite3_step(query)
-            }
-            guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
-        }
-        return files
     }
 
     /// Windowed file day aggregates for one registered source file. The adapter's
@@ -561,7 +492,8 @@ extension CostUsageStore {
         sql += self.fileScopeSQL(path: path, home: home)
         if nativeOnly {
             sql += (path == nil && home == nil ? " WHERE " : " AND ")
-                + Self.nativeFileSQL
+                + "COALESCE(json_extract(CAST(f.scan_state AS TEXT), '$.source'), 'nativeCodexSessionLogs')"
+                + " = 'nativeCodexSessionLogs'"
         }
         sql += " ORDER BY f.path, a.day, a.model"
         return sql

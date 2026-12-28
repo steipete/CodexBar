@@ -2236,12 +2236,6 @@ enum CostUsageScanner {
     /// this fingerprint only invalidates downstream presentation caches such as Workspaces snapshots.
     private static let codexCostFormulaVersion = 4
 
-    /// Reproduce a saved built-in estimate without loading the user's current pricing files.
-    static let bundledCodexPricingKey = CostUsagePricingKey.codex(
-        modelsDevArtifact: nil,
-        formulaVersion: CostUsageScanner.codexCostFormulaVersion,
-        customPricingFingerprint: CostUsageCustomPricing.empty.fingerprint)
-
     static func codexPricingKey(modelsDevArtifact: ModelsDevCacheArtifact?) -> String {
         CostUsagePricingKey.codex(
             modelsDevArtifact: modelsDevArtifact,
@@ -5735,13 +5729,7 @@ enum CostUsageScanner {
         }
         guard !changes.days.isEmpty else { return previous }
         changes.files = cache.files.filter { _, usage in
-            if usage.days.keys.contains(where: { changes.days[$0] != nil }) { return true }
-            // A missing-parent fork can affect coverage without contributing any day aggregates.
-            guard Self.isUnresolvedMissingParentFork(usage),
-                  let day = Self.codexForkDay(
-                      session: usage.codexSession, mtimeUnixMs: usage.mtimeUnixMs, calendar: range.calendar)
-            else { return false }
-            return changes.days[day] != nil
+            usage.days.keys.contains { changes.days[$0] != nil }
         }
         try history.loadRows(Set(changes.files.keys), cache: &changes)
         let report = Self.buildCodexReportFromCache(
