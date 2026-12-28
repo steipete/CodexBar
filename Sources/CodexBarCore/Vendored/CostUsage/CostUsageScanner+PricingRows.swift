@@ -101,11 +101,18 @@ extension CostUsageScanner {
             customPricing: customPricing ?? .empty))
     }
 
+    struct RetainedBuckets {
+        let timestamps: Set<Int64>
+        let hourTokens: [Int64: Int]?
+    }
+
     /// Keep the original requests separate from later rows already committed to the same day.
     /// A request at a saved timestamp belongs to that entire group and cannot be peeled off it.
     struct CodexRetainedCharges {
         let saved: Set<Int64>
         let pricing: CodexReportPricing
+        var hourTokens: [Int64: Int]?
+        private(set) var hasAppend = false
         private(set) var total = CodexRowCostBreakdown.CostSum()
         private(set) var requests = 0
         private(set) var tokens = CodexReportGroup.TokenSums()
@@ -133,7 +140,66 @@ extension CostUsageScanner {
         private(set) var hasUnpricedAppend = false
         private(set) var sums = CodexReportSums()
 
-        mutating func add(_ row: CodexUsageRow, source: Int) -> Bool {
+        /// Old days retain only hours. Stop the original group at its exact token count
+        /// and require any same-hour extension to occur strictly after that prefix.
+        struct SavedHour {
+            var prefix = CostUsageTemporalTotals()
+            var lastTimestamp = Int64.min
+
+            mutating func add(_ row: CodexUsageRow, timestamp: Int64) {
+                self.prefix.addTokens(row.input)
+                self.prefix.addTokens(row.output)
+                self.lastTimestamp = max(timestamp, self.lastTimestamp)
+            }
+        }
+
+        private(set) var hours: [Int64: SavedHour] = [:]
+        private(set) var originalHours: [String: CodexReportGroup] = [:]
+        private(set) var hourInterval: DateInterval?
+
+        /// Use the report builder's grouping for both old and extended hours. It
+        /// accumulates vendor and estimated prices separately within each run.
+        func timeline(original: Bool) -> [Int64: CostUsageTemporalTotals] {
+            guard self.hourTokens != nil else { return self.byTimestamp }
+            var totals: [Date: CostUsageTemporalTotals] = [:]
+            if original {
+                for group in self.originalHours.values {
+                    group.addHours(ownerIsClear: true, includesPlan: false, to: &totals)
+                }
+            } else {
+                for group in self.sums.groups.values {
+                    group.addHours(ownerIsClear: true, includesPlan: false, to: &totals)
+                }
+            }
+            var result: [Int64: CostUsageTemporalTotals] = [:]
+            for (date, amounts) in totals {
+                result[Int64((date.timeIntervalSince1970 * 1000).rounded())] = amounts
+            }
+            return result
+        }
+
+        private mutating func recordTime(
+            _ row: CodexUsageRow, stamp: Int64, cost: Double?, key: CodexDayModelKey, original: Bool)
+        {
+            guard self.hourTokens != nil else {
+                self.byTimestamp[stamp, default: .init()].addTokens(row.input)
+                self.byTimestamp[stamp, default: .init()].addTokens(row.output)
+                self.byTimestamp[stamp, default: .init()].addCost(cost)
+                return
+            }
+            let hour = Date(timeIntervalSince1970: Double(stamp) / 1000)
+            let request = CodexReportRequest(
+                timestampUnixMs: row.timestampUnixMs,
+                input: row.input,
+                output: row.output,
+                cost: cost,
+                basis: row.knownCostNanos == nil ? .estimated : .settled,
+                isComplete: cost != nil)
+            if original { self.originalHours[row.model, default: .init()].add(request, hour: hour) }
+            self.sums.groups[key, default: .init()].add(request, hour: hour)
+        }
+
+        mutating func add(_ row: CodexUsageRow, source: Int, calendar: Calendar = .current) -> Bool {
             guard row.eventIndex != nil, let timestamp = row.timestampUnixMs, (row.unpricedTokens ?? 0) >= 0,
                   row.input >= 0, row.output >= 0, row.cached >= 0, row.cached <= row.input,
                   row.input > 0 || row.output > 0 else { return false }
@@ -146,7 +212,23 @@ extension CostUsageScanner {
                 pricingResolver: self.pricing.pricingResolver)
             let mix = CodexReportGroup.TokenSums(input: row.input, cached: row.cached, output: row.output)
             guard let sum = (self.models[row.model] ?? .init()).adding(mix) else { return false }
-            let originalGroup = self.saved.contains(timestamp)
+            let stamp: Int64
+            let originalGroup: Bool
+            if let hourTokens = self.hourTokens {
+                let date = Date(timeIntervalSince1970: Double(timestamp) / 1000)
+                if self.hourInterval.map({ date < $0.start || date >= $0.end }) ?? true {
+                    self.hourInterval = calendar.dateInterval(of: .hour, for: date)
+                }
+                guard let hour = self.hourInterval?.start else { return false }
+                stamp = Int64((hour.timeIntervalSince1970 * 1000).rounded())
+                let savedHour = self.hours[stamp] ?? SavedHour()
+                originalGroup = (savedHour.prefix.totalTokens ?? 0) < (hourTokens[stamp] ?? 0)
+                if !originalGroup, timestamp <= savedHour.lastTimestamp { return false }
+            } else {
+                stamp = timestamp
+                originalGroup = self.saved.contains(stamp)
+            }
+            if !originalGroup { self.hasAppend = true }
             // Only the original groups need complete prices to verify a saved subtotal. A later
             // estimate may also depend on a creator account that the request row does not carry.
             let needsAccount = !originalGroup && row.knownCostNanos == nil &&
@@ -158,7 +240,10 @@ extension CostUsageScanner {
             if originalGroup {
                 guard let cost, let original = self.tokens.adding(mix),
                       let model = (self.originalModels[row.model] ?? .init()).adding(mix) else { return false }
-                self.originalGroups[timestamp, default: .init(source: source, model: row.model)]
+                if self.hourTokens != nil {
+                    self.hours[stamp, default: .init()].add(row, timestamp: timestamp)
+                }
+                self.originalGroups[stamp, default: .init(source: source, model: row.model)]
                     .record(source: source, model: row.model)
                 self.originalModelCounts[row.model, default: 0] += 1
                 self.originalModels[row.model] = model
@@ -177,10 +262,8 @@ extension CostUsageScanner {
             self.vendorNanos[row.model] = nanos
             self.models[row.model] = sum
             self.counts[row.model, default: 0] += 1
-            self.byTimestamp[timestamp, default: .init()].addTokens(row.input)
-            self.byTimestamp[timestamp, default: .init()].addTokens(row.output)
-            self.byTimestamp[timestamp, default: .init()].addCost(cost)
             let key = CodexDayModelKey(day: row.day, model: row.model)
+            self.recordTime(row, stamp: stamp, cost: cost, key: key, original: originalGroup)
             self.sums.groups[key, default: .init()].add(
                 row,
                 cost: cost,

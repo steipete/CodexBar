@@ -977,6 +977,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "dfe84ab5a7150ece",
         "af2d40d27487f437",
         "a6e039c17642a340",
         "1fad2ab4b93e4045",
@@ -1180,6 +1181,162 @@ extension CostUsageStoreTests {
                 historyScanIsPartial: true)
         }
         #expect(snapshot(next).advancesCodexSubtotal(from: snapshot(prior)))
+    }
+
+    enum VendorReplayCase: CaseIterable {
+        case grouped, hourly, sameHourAppend, nextHourAppend, changedHour, incompleteHour, missingRecentSlices
+
+        case mixed, changedMixed
+
+        var mixedPricing: Bool {
+            self == .mixed || self == .changedMixed
+        }
+
+        var prices: [Double] {
+            if self.mixedPricing {
+                return Array(repeating: 6.0, count: 1670)
+                    + Array(repeating: 1000 * 3e-5, count: self == .changedMixed ? 1528 : 3000)
+            }
+            return Array(repeating: 100.0, count: 100) + Array(repeating: 0.04, count: 2000)
+                + (self == .grouped ? [4600.000000002] : [])
+        }
+
+        func knownCost(at index: Int, amount: Double) -> Int64? {
+            if self == .changedMixed, index == 0 { return 5_999_999_999 }
+            if self.mixedPricing, index >= 1670, amount > 1e-9 { return nil }
+            return Int64((amount * CostUsageScanner.costScale).rounded())
+        }
+
+        var hourly: Bool {
+            self != .grouped && self != .missingRecentSlices
+        }
+
+        var committed: Bool {
+            self == .sameHourAppend || self == .nextHourAppend
+        }
+    }
+
+    @Test(arguments: VendorReplayCase.allCases)
+    func `vendor adoption verifies grouped and hourly charges before advancing the saved report`(
+        scenario: VendorReplayCase) async throws
+    {
+        let fixture = try StoreFixture()
+        defer { fixture.remove() }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Kathmandu"))
+        let start = try #require(calendar.date(from: DateComponents(year: 2026, month: 8, day: 3, hour: 12)))
+        let end = start.addingTimeInterval(scenario.hourly ? 80 * 86400 : 0)
+        let range = CostUsageScanner.CostUsageDayRange(since: start, until: end, calendar: calendar)
+        let day = range.sinceKey
+        let model = scenario.mixedPricing ? "gpt-5.4-pro" : "test-model"
+        var metadata = Self.metadata()
+        metadata.timeZoneIdentifier = calendar.timeZone.identifier
+        metadata.scanUntilDay = range.untilKey
+        let prices = scenario.prices
+        let old = prices.reduce(0, +)
+        let corrected: Double = switch scenario {
+        case .mixed: 10110
+        case .changedMixed: 10065.839999999
+        case .grouped: 14680.000000002
+        default: 10080
+        }
+        let tokens = prices.count * 1000
+        if !scenario.mixedPricing {
+            #expect(old == (scenario == .grouped ? 14680.000000003747 : 10080.000000001746))
+        }
+        func cache(appending: Bool) -> CostUsageCache {
+            let amounts = prices + (appending ? [1e-9] : [])
+            let rows = amounts.enumerated().map { index, amount in
+                let offset = index == prices.count ? (scenario == .nextHourAppend ? 3_600_000 : 3000) : min(index, 2099)
+                return CostUsageScanner.CodexUsageRow(
+                    day: day,
+                    model: model,
+                    turnID: nil,
+                    eventIndex: index,
+                    timestampUnixMs: Int64(start.timeIntervalSince1970 * 1000) + Int64(offset),
+                    input: 1000,
+                    cached: 0,
+                    output: 0,
+                    knownCostNanos: scenario.knownCost(at: index, amount: amount),
+                    pricingMode: "standard")
+            }
+            var cache = CostUsageCache(timeZoneIdentifier: metadata.timeZoneIdentifier, roots: metadata.rootMtimes)
+            cache.days = [day: [model: [rows.count * 1000, 0, 0]]]
+            cache.files["/synthetic/vendor.jsonl"] = CostUsageScanner.makeFileUsage(
+                mtimeUnixMs: 100,
+                size: 100,
+                days: cache.days,
+                parsedBytes: 50,
+                sessionId: "vendor",
+                codexRows: rows,
+                codexScanComplete: false)
+            return cache
+        }
+        func report(_ cache: CostUsageCache) -> CostUsageDailyReport {
+            CostUsageScanner.buildCodexReportFromCache(
+                cache: cache, range: range, modelsDevCatalog: ModelsDevCatalog(providers: [:]), customPricing: .empty)
+        }
+        let original = cache(appending: false)
+        let appended = cache(appending: true)
+        let billed = report(original)
+        #expect(billed.data.first?.costUSD == corrected)
+        #expect(billed.hourly.count == 1)
+        #expect(billed.quotaSlices.count == (scenario.hourly ? 0 : 2100))
+        if scenario == .grouped {
+            var sum = CostUsageScanner.CodexRowCostBreakdown.CostSum()
+            for price in billed.quotaSlices.compactMap(\.costUSD) {
+                sum.add(price)
+            }
+            #expect(sum.value == 14680.000000001999)
+        }
+        var retained = try #require(CostUsageCodexPreviousReport(
+            report: billed, cache: original, reportSinceKey: day, reportUntilKey: range.untilKey))
+        retained.data[0].costUSD = old
+        retained.data[0].modelBreakdowns?[0].costUSD = old
+        retained.summary?.totalCostUSD = old
+        if scenario == .changedHour { retained.hourly?[0].costUSD = old - 1e-9 }
+        if scenario == .changedMixed {
+            let replayed = prices.dropFirst().reduce(5.999999999, +)
+            #expect(replayed == 10065.84)
+            // Mixing vendor and estimated rows during replay would hide the changed first charge.
+            retained.hourly?[0].costUSD = 10065.84
+        }
+        if scenario == .incompleteHour { retained.hourly?[0].costIsComplete = false }
+        if scenario == .missingRecentSlices { retained.quotaSlices = nil }
+        let hash = scenario == .grouped ? "51b6e86bcd8ce341" : "f73e4ddd891a7e1f"
+        let predecessor = CostUsageStore(
+            cacheRoot: fixture.root,
+            schemaVersion: CostUsageStore.combinedSchemaVersion(
+                base: CostUsageStore.baseSchemaVersion, parserHash: hash),
+            parserHash: hash)
+        _ = predecessor.syncSaveCodexCache(
+            scenario.committed ? appended : original,
+            calendar: calendar,
+            requestedScanWindow: (sinceKey: day, untilKey: range.untilKey))
+        metadata.previousReportPayload = try JSONEncoder().encode(retained)
+        #expect(await predecessor.setMetadata(metadata))
+        let current = CostUsageStore(cacheRoot: fixture.root)
+        let adopted = await current.fetchMetadata()
+        let prior = try JSONDecoder().decode(
+            CostUsageCodexPreviousReport.self, from: #require(adopted.previousReportPayload))
+        #expect(adopted.catchUpPending)
+        #expect(await current.rebuildCount == 0)
+        if [.changedHour, .incompleteHour, .missingRecentSlices, .changedMixed].contains(scenario) {
+            #expect(prior == retained)
+            return
+        }
+        // Round once from the exact nanodollar ledger, as the report does.
+        let appendedCost = scenario == .grouped ? 14680.000000003 : corrected + 1e-9
+        #expect(prior.data.first?.costUSD == (scenario.committed ? appendedCost : corrected))
+        if scenario.committed {
+            #expect(prior.data.first?.totalTokens == tokens + 1000)
+            #expect(prior.hourly?.count == (scenario == .nextHourAppend ? 2 : 1))
+        }
+        let next = prior.advancing(with: report(appended), range: range, updatedAt: 200)
+        #expect(next.data.first?.totalTokens == tokens + 1000)
+        #expect(next.summary?.totalCostUSD == appendedCost)
+        #expect(next.isPartial == true)
+        if scenario.hourly { #expect(next.quotaSlices?.isEmpty != false) }
     }
 
     enum RetainedEstimateCase {
@@ -1803,6 +1960,7 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "dfe84ab5a7150ece",
             "af2d40d27487f437",
             "a6e039c17642a340",
             "1fad2ab4b93e4045",

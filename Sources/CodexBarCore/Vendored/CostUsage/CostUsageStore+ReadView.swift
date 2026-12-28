@@ -288,28 +288,47 @@ extension CostUsageCodexPreviousReport {
         aggregates: [CostUsageStoreDayAggregate] = [],
         pendingScanAt: Int64? = nil,
         pricingKey: String? = nil,
-        readCharges: ([String: Set<Int64>], Calendar) -> [String: CostUsageScanner.CodexRetainedCharges] = { _, _ in
-            [:]
-        })
+        readCharges: ([String: CostUsageScanner.RetainedBuckets], Calendar)
+            -> [String: CostUsageScanner.CodexRetainedCharges] = { _, _ in
+                [:]
+            })
         -> Bool
     {
-        guard let slices = self.quotaSlices, !slices.isEmpty,
-              let identifier = self.timeZoneIdentifier, let zone = TimeZone(identifier: identifier)
+        guard let identifier = self.timeZoneIdentifier, let zone = TimeZone(identifier: identifier)
         else { return false }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         var keys = CostUsageLocalDayKeyMemo(calendar: calendar)
         var totals: [String: RetainedDay] = [:]
-        for slice in slices {
+        for slice in self.quotaSlices ?? [] {
             let day = keys.key(
                 for: Date(timeIntervalSince1970: Double(slice.timestampUnixMs) / 1000),
                 calendar: calendar)
             totals[day, default: RetainedDay()].add(slice)
         }
 
+        // Only fall back outside the saved quota window. Missing or incomplete
+        // recent slices are not evidence that a day used hourly retention.
+        if let end = self.scanUntilKey.flatMap({ CostUsageScanner.parseDayKey($0, calendar: calendar) }) {
+            let cutoff = CostUsageScanner.CostUsageDayRange(since: end, until: end, calendar: calendar)
+                .quotaSlicesSinceKey
+            for hour in self.hourly ?? [] {
+                let entry = hour.hourlyValue
+                let day = keys.key(for: entry.hour, calendar: calendar)
+                guard day < cutoff, totals[day]?.hourly != false else { continue }
+                let slice = CostUsageTimedEntry(
+                    timestamp: entry.hour,
+                    totalTokens: entry.totalTokens,
+                    costUSD: entry.costUSD,
+                    tokensAreComplete: entry.tokensAreComplete,
+                    costIsComplete: entry.costIsComplete)
+                totals[day, default: RetainedDay(hourly: true)].add(QuotaSlice(slice))
+            }
+        }
+
         let billed = aggregates.filter { OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: $0.model) }
         let byDay = Dictionary(grouping: billed, by: \.day)
-        var targets: [String: Set<Int64>] = [:]
+        var targets: [String: CostUsageScanner.RetainedBuckets] = [:]
         var changed = false
         for index in self.data.indices {
             let entry = self.data[index]
@@ -321,7 +340,7 @@ extension CostUsageCodexPreviousReport {
                 self.data[index].costUSD = total.cost.value
                 changed = true
             case .verify:
-                targets[entry.date] = Set(total.slices.map(\.timestampUnixMs))
+                targets[entry.date] = total.buckets
             }
         }
 
@@ -338,7 +357,7 @@ extension CostUsageCodexPreviousReport {
             self.data[index].costUSD = evidence.total.value
             changed = true
             // Extra estimates have no retained price. Only extend them under the exact saved rates.
-            guard pendingScanAt != nil, !evidence.hasUnpricedAppend, evidence.byTimestamp.count > total.slices.count,
+            guard pendingScanAt != nil, !evidence.hasUnpricedAppend, evidence.hasAppend,
                   !evidence.hasNewEstimate || pricingKey == CostUsageScanner.bundledCodexPricingKey,
                   let models = CostUsageStore.days(from: rows)[entry.date],
                   let day = CostUsageScanner.makeCodexBilledDayEntry(
@@ -350,12 +369,13 @@ extension CostUsageCodexPreviousReport {
                   (day.unpricedRequestCount ?? 0) == 0, day.totalTokens != nil, day.costUSD != nil
             else { continue }
             updates.append(day)
-            for timestamp in evidence.byTimestamp.keys.sorted() {
-                guard let amounts = evidence.byTimestamp[timestamp] else { continue }
+            let timeline = evidence.timeline(original: false)
+            for timestamp in timeline.keys.sorted() {
+                guard let amounts = timeline[timestamp] else { continue }
                 let date = Date(timeIntervalSince1970: Double(timestamp) / 1000)
                 let hour = CostUsageScanner.hourStart(for: date, calendar: calendar)
                 buckets.hourly[hour, default: .init()].merge(amounts)
-                buckets.quotaSlices.append((date, amounts))
+                if !total.hourly { buckets.quotaSlices.append((date, amounts)) }
             }
         }
         if changed, self.summary?.totalCostUSD != nil {
@@ -379,6 +399,19 @@ extension CostUsageCodexPreviousReport {
     }
 
     private struct RetainedDay {
+        var hourly = false
+
+        var buckets: CostUsageScanner.RetainedBuckets {
+            let timestamps = Set(self.slices.map(\.timestampUnixMs))
+            var tokens: [Int64: Int]?
+            if self.hourly {
+                tokens = Dictionary(
+                    self.slices.map { ($0.timestampUnixMs, $0.totalTokens ?? 0) },
+                    uniquingKeysWith: { first, _ in first })
+            }
+            return .init(timestamps: timestamps, hourTokens: tokens)
+        }
+
         var tokens = CostUsageDailyReport.OptionalCountAccumulator()
         var cost = CostUsageScanner.CodexRowCostBreakdown.CostSum()
         var slices: [QuotaSlice] = []
@@ -435,7 +468,7 @@ extension CostUsageCodexPreviousReport {
                 else { return .keep }
                 return .verify
             }
-            if self.slices.count == 1 || abs(self.cost.value - old) > old * 1e-12 {
+            if self.hourly || self.slices.count == 1 || abs(self.cost.value - old) > old * 1e-12 {
                 return covered ? .verify : .keep
             }
             let uncertainty = self.sliceRoundoff + max(old.ulp, self.cost.value.ulp)
@@ -447,9 +480,11 @@ extension CostUsageCodexPreviousReport {
                     $0.ultrafastInputTokens == 0 && $0.ultrafastCachedTokens == 0 && $0.ultrafastOutputTokens == 0
             }
             guard authoritative else { return .verify }
-            guard let nanos = CheckedSum.integers(aggregates.map { Int($0.authoritativeCostNanos) }), nanos > 0,
-                  Double(nanos) / CostUsageScanner.costScale == self.cost.value else { return .keep }
-            return .correct
+            guard let nanos = CheckedSum.integers(aggregates.map { Int($0.authoritativeCostNanos) }),
+                  nanos > 0 else { return .keep }
+            // A rounded millisecond subtotal can differ from the integer ledger by
+            // one ULP. Let the underlying requests prove or reject that difference.
+            return Double(nanos) / CostUsageScanner.costScale == self.cost.value ? .correct : .verify
         }
 
         private func plausibleRoundoff(from old: Double, to actual: Double, additions: Int) -> Bool {
@@ -457,9 +492,13 @@ extension CostUsageCodexPreviousReport {
             return abs(old - actual) <= Double(additions) * max(old.ulp, actual.ulp) / 2
         }
 
-        private func matchesGroup(_ slice: QuotaSlice, charges: CostUsageScanner.CodexRetainedCharges) -> Bool {
+        private func matchesGroup(
+            _ slice: QuotaSlice,
+            amounts: CostUsageTemporalTotals?,
+            charges: CostUsageScanner.CodexRetainedCharges) -> Bool
+        {
             let stamp = slice.timestampUnixMs
-            guard let replay = charges.byTimestamp[stamp], replay.totalTokens == slice.totalTokens,
+            guard let replay = amounts, replay.totalTokens == slice.totalTokens,
                   let actual = replay.costUSD, let saved = slice.costUSD,
                   actual.isFinite, saved.isFinite else { return false }
             guard let group = charges.originalGroups[stamp] else { return false }
@@ -502,7 +541,10 @@ extension CostUsageCodexPreviousReport {
                       mix.output == row.outputTokens, mix.cached == row.cachedTokens,
                       charges.counts[row.model] == Int(row.requestCount) else { return false }
             }
-            return self.slices.allSatisfy { self.matchesGroup($0, charges: charges) }
+            let original = charges.timeline(original: true)
+            return self.slices.allSatisfy {
+                self.matchesGroup($0, amounts: original[$0.timestampUnixMs], charges: charges)
+            }
         }
     }
 

@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "dfe84ab5a7150ece", // Replay rounded vendor charges and older hourly history.
         "af2d40d27487f437", // Verify long runs and reordered charges in retained reports.
         "a6e039c17642a340", // Recheck grouped charges and days with newly unpriced requests.
         "1fad2ab4b93e4045", // Earlier adoption could miss tokens already in the ledger.
@@ -248,6 +249,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "dfe84ab5a7150ece",
             "af2d40d27487f437",
             "a6e039c17642a340",
             "1fad2ab4b93e4045",
@@ -1048,7 +1050,7 @@ extension CostUsageStore {
                 metadata.previousReportPayload = nil
             } else {
                 guard var report = try? JSONDecoder().decode(CostUsageCodexPreviousReport.self, from: previous),
-                      report.quotaSlices?.isEmpty == false else { continue }
+                      report.quotaSlices?.isEmpty == false || report.hourly?.isEmpty == false else { continue }
                 let aggregates = try Self.readDayAggregates(
                     database,
                     home: home,
@@ -1088,7 +1090,7 @@ extension CostUsageStore {
         _ database: OpaquePointer,
         home: String,
         calendar: Calendar,
-        targets: [String: Set<Int64>],
+        targets: [String: CostUsageScanner.RetainedBuckets],
         pricing: CostUsageScanner.CodexReportPricing) throws -> [String: CostUsageScanner.CodexRetainedCharges]
     {
         let query = try Self.prepare(database, """
@@ -1109,7 +1111,9 @@ extension CostUsageStore {
             }
             guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
         }
-        var charges = targets.mapValues { CostUsageScanner.CodexRetainedCharges(saved: $0, pricing: pricing) }
+        var charges = targets.mapValues {
+            CostUsageScanner.CodexRetainedCharges(saved: $0.timestamps, pricing: pricing, hourTokens: $0.hourTokens)
+        }
         var keys = CostUsageLocalDayKeyMemo(calendar: calendar)
         for (source, path) in daysByPath.keys.sorted().enumerated() {
             guard let days = daysByPath[path] else { continue }
@@ -1131,7 +1135,7 @@ extension CostUsageStore {
                 {
                     guard let date = CostUsageScanner.date(fromUnixMs: row.timestampUnixMs),
                           keys.key(for: date, calendar: calendar) == row.day,
-                          charges[row.day]?.add(row, source: source) == true
+                          charges[row.day]?.add(row, source: source, calendar: calendar) == true
                     else {
                         charges[row.day] = nil
                         continue
