@@ -190,6 +190,10 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     /// neither carries measured usage. Retained reports keep this coverage while staleness gates a
     /// pending scan. Copies made through `init` start `false`.
     package var hasSettledMissingParentGap = false
+    /// `true` when an enrichment merge retained supplemental daily entries outside the snapshot's
+    /// narrower established scan span (`historyDays`). Those rows contribute measured totals without
+    /// expanding the covered day interval or treating unscanned intervening days as zero.
+    package var hasSupplementalActivityOutsideCoverage = false
     public var historyLabel: String?
     public var reportingPeriod: CostReportingPeriod?
     /// Provider-metered spend over the same window as `last30DaysCostUSD` — what the plan

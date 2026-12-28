@@ -831,7 +831,8 @@ enum SpendDashboardSource {
            let derived = store.tokenSnapshot(
                fromProviderSnapshot: usage,
                provider: provider,
-               historyDays: scanDays)
+               historyDays: scanDays,
+               includeEmptyCompletedScan: true)
         {
             return derived
         }

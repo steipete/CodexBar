@@ -1001,7 +1001,7 @@ extension OpenCodeGoLocalUsageReaderTests {
         }
     }
 
-    private static func makeEnvironment() throws -> (root: URL, authURL: URL, databaseURL: URL) {
+    static func makeEnvironment() throws -> (root: URL, authURL: URL, databaseURL: URL) {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("OpenCodeGoLocalUsageReaderTests-\(UUID().uuidString)", isDirectory: true)
         let directory = root
@@ -1015,12 +1015,12 @@ extension OpenCodeGoLocalUsageReaderTests {
             directory.appendingPathComponent("opencode.db", isDirectory: false))
     }
 
-    private static func writeAuth(to url: URL) throws {
+    static func writeAuth(to url: URL) throws {
         let data = Data(#"{"opencode-go":{"type":"api-key","key":"go-key"}}"#.utf8)
         try data.write(to: url)
     }
 
-    private static func createDatabase(
+    static func createDatabase(
         at url: URL,
         includeParts: Bool = true,
         includeSessionMessages: Bool = false) throws
@@ -1087,7 +1087,7 @@ extension OpenCodeGoLocalUsageReaderTests {
     }
 
     @discardableResult
-    private static func insertMessage(
+    static func insertMessage(
         databaseURL: URL,
         createdMs: Int64,
         cost: Double?,
@@ -1235,7 +1235,7 @@ extension OpenCodeGoLocalUsageReaderTests {
         return Int64((formatter.date(from: iso)?.timeIntervalSince1970 ?? 0) * 1000)
     }
 
-    private static func ms(_ date: Date) -> Int64 {
+    static func ms(_ date: Date) -> Int64 {
         Int64(date.timeIntervalSince1970 * 1000)
     }
 

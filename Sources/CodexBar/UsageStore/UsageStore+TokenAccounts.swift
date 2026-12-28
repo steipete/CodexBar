@@ -900,6 +900,7 @@ extension UsageStore {
             costUsageHistoryDays: self.settings.costUsageHistoryDays,
             claudeOwnerCLIRecoveryOnly: claudeOwnerCLIRecoveryOnly,
             resolvedCLIVersion: self.version(for: provider))
+            .withCostUsageBucketCalendar(self.settings.costUsageBucketCalendar)
     }
 
     func providerConfigMutationIsCurrent(

@@ -14,7 +14,15 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
     public let monthlyResetInSec: Int?
     public private(set) var zenBalanceUSD: Double?
     public private(set) var renewsAt: Date?
+    public struct LocalDailyScan: Equatable, Sendable {
+        public let historyDays: Int
+        public let bucketCalendar: Calendar
+        public let scanEnd: Date
+    }
+
     public private(set) var daily: [CostUsageDailyReport.Entry]
+    /// Metadata recorded when `daily` was produced by `OpenCodeGoLocalUsageReader`.
+    public internal(set) var localDailyScan: LocalDailyScan?
     public private(set) var updatedAt: Date
 
     public init(
@@ -116,7 +124,7 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
         guard !web.isBalanceOnly else {
             return self.withZenBalanceUSD(web.zenBalanceUSD ?? self.zenBalanceUSD)
         }
-        var copy = web.withDaily(self.daily)
+        var copy = web.applyingLocalDailyHistory(from: self)
         copy.zenBalanceUSD = web.zenBalanceUSD ?? self.zenBalanceUSD
         copy.renewsAt = web.renewsAt ?? self.renewsAt
         copy.updatedAt = self.updatedAt
@@ -126,6 +134,20 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
     public func withDaily(_ daily: [CostUsageDailyReport.Entry]) -> OpenCodeGoUsageSnapshot {
         var copy = self
         copy.daily = daily
+        copy.localDailyScan = nil
+        return copy
+    }
+
+    mutating func recordLocalDailyScan(historyDays: Int, calendar: Calendar, scanEnd: Date) {
+        self.localDailyScan = LocalDailyScan(
+            historyDays: max(1, historyDays),
+            bucketCalendar: CostUsageLocalDay.gregorianCalendar(matching: calendar),
+            scanEnd: scanEnd)
+    }
+
+    func applyingLocalDailyHistory(from source: Self) -> Self {
+        var copy = self.withDaily(source.daily)
+        copy.localDailyScan = source.localDailyScan
         return copy
     }
 
@@ -135,11 +157,20 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
         historyDays: Int = 30,
         calendar: Calendar = .current) -> CostUsageTokenSnapshot
     {
-        CostUsageFetcher.tokenSnapshot(
+        let requestedDays = max(1, historyDays)
+        let coveredDays = self.localDailyScan.map { min(requestedDays, max(1, $0.historyDays)) } ?? requestedDays
+        let readerCalendar = self.localDailyScan?.bucketCalendar
+            ?? CostUsageLocalDay.gregorianCalendar(matching: calendar)
+        let scanEnd = self.localDailyScan?.scanEnd ?? self.updatedAt
+        var snapshot = CostUsageFetcher.tokenSnapshot(
             from: CostUsageDailyReport(data: self.daily, summary: nil),
-            now: self.updatedAt,
-            historyDays: historyDays,
-            calendar: calendar,
+            now: scanEnd,
+            historyDays: coveredDays,
+            calendar: readerCalendar,
             costProvenance: .listPriceEstimate)
+        if self.localDailyScan != nil {
+            snapshot.bucketCalendar = readerCalendar
+        }
+        return snapshot
     }
 }

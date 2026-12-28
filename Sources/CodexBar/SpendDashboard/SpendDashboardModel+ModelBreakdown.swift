@@ -28,7 +28,8 @@ extension SpendDashboardModel {
 
         func tokenCompleteness(retained: Int, scoped: [InputSummary]) -> ModelHistoryCompleteness {
             retained == scoped.count && self.tokenAttributionCompleteness == .complete &&
-                !scoped.contains(where: \.historyScanIsPartial) ? .complete : .incomplete
+                !scoped.contains { $0.historyScanIsPartial || $0.hasScopedSupplementalEntriesOutsideCoverage }
+                ? .complete : .incomplete
         }
     }
 

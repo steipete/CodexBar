@@ -22,7 +22,9 @@ enum SpendActivityViewMode: String, CaseIterable, Identifiable {
 
 enum SpendActivityDaySelection {
     static func day(from series: SpendActivitySeries, at index: Int, selectedDay: Date?) -> Date? {
-        guard series.isCovered.indices.contains(index), series.isCovered[index] else { return nil }
+        guard series.isCovered.indices.contains(index),
+              series.isCovered[index] || series.isLowerBoundDay(index)
+        else { return nil }
         let day = series.date(at: index).map { series.calendar.startOfDay(for: $0) }
         return day == selectedDay ? nil : day
     }
@@ -45,6 +47,19 @@ struct SpendActivitySeries {
     let dates: [Date?]
     let visibleIndices: [Int]
     let coveredDayCount: Int
+    /// Whether the day has measured supplemental activity outside the full scan window.
+    var isLowerBound: [Bool] = []
+    /// Whether an unscanned day had an unresolved supplemental gap (affects cumulative coverage
+    /// without turning the daily cell into a measured `~0` lower bound).
+    var hasUnscannedGap: [Bool] = []
+
+    func isLowerBoundDay(_ index: Int) -> Bool {
+        self.isLowerBound.indices.contains(index) && self.isLowerBound[index]
+    }
+
+    func hasUnscannedGapDay(_ index: Int) -> Bool {
+        self.hasUnscannedGap.indices.contains(index) && self.hasUnscannedGap[index]
+    }
 
     static func make(
         from points: [SpendDashboardModel.TokenActivityPoint],
@@ -54,10 +69,14 @@ struct SpendActivitySeries {
         var totals: [Date: Int] = [:]
         var unknownDays: Set<Date> = []
         var unscannedDays: Set<Date> = []
+        var lowerBoundDays: Set<Date> = []
         for point in points {
             let day = calendar.startOfDay(for: point.day)
             if !point.isScanned {
                 unscannedDays.insert(day)
+            }
+            if point.isLowerBound {
+                lowerBoundDays.insert(day)
             }
             guard let totalTokens = point.totalTokens else {
                 totals.removeValue(forKey: day)
@@ -81,6 +100,8 @@ struct SpendActivitySeries {
         let cellCount = Self.weekCount * Self.dayCount
         var daily = [Int](repeating: 0, count: cellCount)
         var isCovered = [Bool](repeating: false, count: cellCount)
+        var isLowerBound = [Bool](repeating: false, count: cellCount)
+        var hasUnscannedGap = [Bool](repeating: false, count: cellCount)
         var isScanned = [Bool](repeating: false, count: cellCount)
         let dates = (0..<cellCount).map { index in
             calendar.date(byAdding: .day, value: index, to: start).map { calendar.startOfDay(for: $0) }
@@ -95,10 +116,20 @@ struct SpendActivitySeries {
             }
             visible.append(index)
             isScanned[index] = !unscannedDays.contains(date)
-            guard !unknownDays.contains(date), let total = totals[date] else { continue }
+            if unknownDays.contains(date) {
+                if lowerBoundDays.contains(date) {
+                    hasUnscannedGap[index] = true
+                }
+                continue
+            }
+            guard let total = totals[date] else { continue }
             daily[index] = total
-            isCovered[index] = true
-            coveredDayCount += 1
+            if lowerBoundDays.contains(date) {
+                isLowerBound[index] = true
+            } else {
+                isCovered[index] = true
+                coveredDayCount += 1
+            }
         }
         return Self(
             daily: daily,
@@ -110,7 +141,9 @@ struct SpendActivitySeries {
             calendar: calendar,
             dates: dates,
             visibleIndices: visible,
-            coveredDayCount: coveredDayCount)
+            coveredDayCount: coveredDayCount,
+            isLowerBound: isLowerBound,
+            hasUnscannedGap: hasUnscannedGap)
     }
 
     func date(at index: Int) -> Date? {
@@ -140,6 +173,8 @@ struct SpendActivitySeries {
         var values: [Int] = []
         var coverage: [Bool] = []
         var scanned: [Bool] = []
+        var lowerBounds: [Bool] = []
+        var unscannedGaps: [Bool] = []
         for start in stride(from: 0, to: self.daily.count, by: Self.dayCount) {
             let indices = start..<min(start + Self.dayCount, self.daily.count)
             let visible = indices.filter(self.isVisible)
@@ -149,11 +184,22 @@ struct SpendActivitySeries {
             // counts, so a trailing unscanned day (a stale snapshot) keeps its week — and every
             // later running total — unavailable.
             let counted = visible.drop { $0 < firstScannedIndex }
+            let hasMeasuredLowerBound = visible.contains { self.isLowerBoundDay($0) }
+            let hasUnscannedGap = visible.contains { self.hasUnscannedGapDay($0) }
             values.append(visible.reduce(0) { Self.saturatingAdd($0, self.daily[$1]) })
-            coverage.append(!counted.isEmpty && counted.allSatisfy { self.isCovered[$0] })
+            coverage.append(
+                !counted.isEmpty && !hasMeasuredLowerBound && !hasUnscannedGap
+                    && counted.allSatisfy { self.isCovered[$0] })
             scanned.append(!counted.isEmpty)
+            lowerBounds.append(hasMeasuredLowerBound)
+            unscannedGaps.append(hasUnscannedGap)
         }
-        return SpendActivityAggregateSeries(values: values, isCovered: coverage, isScanned: scanned)
+        return SpendActivityAggregateSeries(
+            values: values,
+            isCovered: coverage,
+            isScanned: scanned,
+            hasLowerBound: lowerBounds,
+            hasUnscannedGap: unscannedGaps)
     }
 
     func isVisible(_ index: Int) -> Bool {
@@ -173,11 +219,33 @@ struct SpendActivityAggregateSeries: Equatable {
     /// Whether the week holds any day at or after the first scanned day. Weeks entirely before the
     /// scan window are skipped by the running coverage; weeks at or after it participate.
     let isScanned: [Bool]
+    /// Whether the week includes measured lower-bound supplemental activity outside the native scan.
+    let hasLowerBound: [Bool]
+    /// Whether the week includes an unresolved supplemental gap before the native scan.
+    let hasUnscannedGap: [Bool]
 
-    init(values: [Int], isCovered: [Bool], isScanned: [Bool]? = nil) {
+    init(
+        values: [Int],
+        isCovered: [Bool],
+        isScanned: [Bool]? = nil,
+        hasLowerBound: [Bool]? = nil,
+        hasUnscannedGap: [Bool]? = nil)
+    {
         self.values = values
         self.isCovered = isCovered
         self.isScanned = isScanned ?? [Bool](repeating: true, count: values.count)
+        self.hasLowerBound = hasLowerBound ?? [Bool](repeating: false, count: values.count)
+        self.hasUnscannedGap = hasUnscannedGap ?? [Bool](repeating: false, count: values.count)
+    }
+
+    func displayTokenValue(at index: Int) -> String {
+        if self.isCovered[index] {
+            return UsageFormatter.tokenCountString(self.values[index])
+        }
+        if self.hasLowerBound[index] {
+            return "~\(UsageFormatter.tokenCountString(self.values[index]))"
+        }
+        return L("Unavailable")
     }
 
     /// Running total per week. The grid always spans a full year, so a scan window shorter than
@@ -185,24 +253,40 @@ struct SpendActivityAggregateSeries: Equatable {
     /// unavailable, so the running coverage starts at the first scanned week.
     ///
     /// An unscanned week and an unknown week are not the same thing. A week the scan never reached
-    /// carries no information either way. A week the scan reached but could not resolve is a real
-    /// gap, and every later total is then only a lower bound, so it stays unavailable.
+    /// carries no information either way. A week the scan reached but could not resolve — or an
+    /// earlier week that contributed lower-bound supplemental activity or an unreported gap — is
+    /// a real gap, and every later total is qualified or unavailable.
     func cumulative() -> Self {
         var total = 0
         var hasStarted = false
         var coverageIsComplete = true
+        var sawLowerBound = false
+        var sawUnscannedGap = false
         var cumulativeValues: [Int] = []
         var cumulativeCoverage: [Bool] = []
+        var cumulativeLowerBound: [Bool] = []
+        var cumulativeUnscannedGap: [Bool] = []
         for index in self.values.indices {
             total = SpendActivitySeries.saturatingAdd(total, self.values[index])
+            let lowerBound = self.hasLowerBound[index]
+            let unscannedGap = self.hasUnscannedGap[index]
+            sawLowerBound = sawLowerBound || lowerBound
+            sawUnscannedGap = sawUnscannedGap || unscannedGap
             hasStarted = hasStarted || self.isScanned[index]
-            if hasStarted {
-                coverageIsComplete = coverageIsComplete && self.isCovered[index]
+            if hasStarted || lowerBound || unscannedGap {
+                coverageIsComplete = coverageIsComplete && self.isCovered[index] && !lowerBound && !unscannedGap
             }
             cumulativeValues.append(total)
             cumulativeCoverage.append(hasStarted && coverageIsComplete)
+            cumulativeLowerBound.append(sawLowerBound)
+            cumulativeUnscannedGap.append(sawUnscannedGap)
         }
-        return Self(values: cumulativeValues, isCovered: cumulativeCoverage, isScanned: self.isScanned)
+        return Self(
+            values: cumulativeValues,
+            isCovered: cumulativeCoverage,
+            isScanned: self.isScanned,
+            hasLowerBound: cumulativeLowerBound,
+            hasUnscannedGap: cumulativeUnscannedGap)
     }
 }
 
@@ -520,7 +604,8 @@ private struct SpendActivityDailyGrid: View {
                                     in: &context,
                                     rect: rect,
                                     corner: corner,
-                                    level: self.series.isCovered[index] ? levels[index] : nil)
+                                    level: (self.series.isCovered[index] || self.series.isLowerBoundDay(index))
+                                        ? levels[index] : nil)
                             }
                         }
                         self.hoverHighlight(cell: cell, pitch: pitch)
@@ -633,7 +718,7 @@ private struct SpendActivityDailyGrid: View {
 
     private func handleTap(at location: CGPoint, pitch: CGFloat) {
         guard let onSelectDay, let index = self.cellIndex(at: location, pitch: pitch),
-              self.series.isCovered[index] else { return }
+              self.series.isCovered[index] || self.series.isLowerBoundDay(index) else { return }
         onSelectDay(SpendActivityDaySelection.day(from: self.series, at: index, selectedDay: self.selectedDay))
     }
 
@@ -702,9 +787,13 @@ private struct SpendActivityDailyGrid: View {
     }
 
     private func accessibilityTokenValue(at index: Int) -> String {
-        self.series.isCovered[index]
-            ? UsageFormatter.tokenCountString(self.series.daily[index])
-            : L("Unavailable")
+        if self.series.isCovered[index] {
+            return UsageFormatter.tokenCountString(self.series.daily[index])
+        }
+        if self.series.isLowerBoundDay(index) {
+            return "~\(UsageFormatter.tokenCountString(self.series.daily[index]))"
+        }
+        return L("Unavailable")
     }
 }
 
@@ -724,7 +813,7 @@ private struct SpendActivityWeekGrid: View {
         let palette = SpendActivityPalette(colorScheme: self.colorScheme, contrast: self.contrast)
         let visible = self.activity.values.indices.filter(self.isVisible)
         let maxValue = self.activity.values.enumerated().lazy
-            .filter { self.activity.isCovered[$0.offset] }
+            .filter { self.activity.isCovered[$0.offset] || self.activity.hasLowerBound[$0.offset] }
             .map(\.element)
             .max() ?? 0
         SpendActivityScrollableGrid { size, visibleRect in
@@ -735,13 +824,13 @@ private struct SpendActivityWeekGrid: View {
                     let corner = min(cell * 0.22, 2.5)
                     for col in visible {
                         let value = self.activity.values[col]
-                        let isCovered = self.activity.isCovered[col]
+                        let hasMeasuredValue = self.activity.isCovered[col] || self.activity.hasLowerBound[col]
                         let rawFill = maxValue > 0
                             ? Int((Double(value) / Double(maxValue) * Double(self.rows)).rounded())
                             : 0
                         let filled = value > 0 ? max(rawFill, 1) : 0
                         for row in 0..<self.rows {
-                            let level: Int? = if !isCovered {
+                            let level: Int? = if !hasMeasuredValue {
                                 nil
                             } else if row >= self.rows - filled {
                                 2
@@ -831,7 +920,7 @@ private struct SpendActivityWeekGrid: View {
     }
 
     private func tokenValue(at index: Int) -> String {
-        self.activity.isCovered[index] ? UsageFormatter.tokenCountString(self.activity.values[index]) : L("Unavailable")
+        self.activity.displayTokenValue(at: index)
     }
 
     private func accessibilityDescription(at index: Int, weekStart: Date) -> String {

@@ -226,16 +226,28 @@ extension UsageStore {
         {
             return self.tokenSnapshotForCurrentProviderConfig(for: provider)?.snapshot
         }
-        return self.accountScopedTokenSnapshot(for: provider)
+        return self.visibleTokenSnapshot(self.accountScopedTokenSnapshot(for: provider), for: provider)
     }
 
     func tokenSnapshotForCurrentProviderConfig(
         for provider: UsageProvider) -> CostUsageTokenResult?
     {
         guard let publication = self.tokenSnapshotPublicationForCurrentProviderConfig(for: provider),
-              let snapshot = publication.snapshot
+              let snapshot = self.visibleTokenSnapshot(publication.snapshot, for: provider)
         else { return nil }
         return CostUsageTokenResult(snapshot: snapshot, accounting: publication.accounting)
+    }
+
+    private func visibleTokenSnapshot(
+        _ snapshot: CostUsageTokenSnapshot?,
+        for provider: UsageProvider) -> CostUsageTokenSnapshot?
+    {
+        guard let snapshot else { return nil }
+        // Provider-specific by design: OpenCode Go retains completed idle scans in the shared
+        // publication for Usage & Spend across pending refreshes, while provider cards, Settings
+        // previews, and widgets suppress empty local history (PR #2296).
+        if provider == .opencodego, snapshot.daily.isEmpty { return nil }
+        return snapshot
     }
 
     func tokenSnapshotPublicationForCurrentProviderConfig(
@@ -333,9 +345,13 @@ extension UsageStore {
         publish: Bool)
     {
         guard Self.tokenCostRequiresProviderSnapshot(provider) else { return }
+        if self.handleLocalDailyScanTransition(from: snapshot, for: provider, publish: publish) { return }
         // A timed-out local scan is not evidence of empty history.
         guard provider != .opencodego || snapshot.opencodegoUsage?.localHistoryPending != true else { return }
-        let tokenSnapshot = self.tokenSnapshot(fromProviderSnapshot: snapshot, provider: provider)
+        let tokenSnapshot = self.tokenSnapshot(
+            fromProviderSnapshot: snapshot,
+            provider: provider,
+            includeEmptyCompletedScan: true)
         let unavailable = tokenSnapshot == nil && ProviderDescriptorRegistry.descriptor(for: provider)
             .tokenCost.isUsageUnavailable(snapshot)
         if publish {
@@ -347,6 +363,42 @@ extension UsageStore {
         }
         self.tokenErrors[provider.instanceID] = nil
         self.tokenFailureGates[provider.instanceID]?.recordSuccess()
+    }
+
+    private func handleLocalDailyScanTransition(
+        from snapshot: UsageSnapshot,
+        for provider: UsageProvider,
+        publish: Bool) -> Bool
+    {
+        guard let usage = snapshot.opencodegoUsage else { return false }
+        if let scan = usage.localDailyScan,
+           scan.bucketCalendar.timeZone != self.settings.costUsageBucketCalendar.timeZone
+        {
+            self.clearTokenSnapshot(for: provider)
+            return true
+        }
+        guard usage.localHistoryPending else { return false }
+        // Retain an existing completed same-scope publication across pending Auto refreshes and
+        // advance the revision on live publishes so forced Spend Dashboard capture stays healthy.
+        if publish,
+           let existing = self.tokenSnapshotPublicationForCurrentProviderConfig(for: provider),
+           !existing.isUnavailable,
+           existing.snapshot != nil
+        {
+            self.tokenSnapshotPublicationRevisions[provider.instanceID, default: 0] &+= 1
+            self.tokenSnapshotPublications[provider.instanceID] = TokenSnapshotPublication(
+                snapshot: existing.snapshot,
+                publicationRevision: self.tokenSnapshotPublicationRevision(for: provider),
+                providerConfigRevision: existing.providerConfigRevision,
+                scopeSignature: existing.scopeSignature,
+                accounting: existing.accounting,
+                isUnavailable: false,
+                dashboardRevision: existing.dashboardRevision)
+            self.tokenErrors[provider.instanceID] = nil
+            self.tokenFailureGates[provider.instanceID]?.recordSuccess()
+            self.synchronizeSharedSpendDashboardAfterTokenPublication(for: provider)
+        }
+        return true
     }
 
     func resetProviderDerivedTokenSnapshot(for provider: UsageProvider) {
@@ -702,6 +754,7 @@ extension UsageStore {
         fromProviderSnapshot snapshot: UsageSnapshot?,
         provider: UsageProvider,
         historyDays: Int? = nil,
+        includeEmptyCompletedScan: Bool = false,
         now: Date = Date())
         -> CostUsageTokenSnapshot?
     {
@@ -718,10 +771,10 @@ extension UsageStore {
             // Web-only source mode and machines with no readable local database leave
             // `opencodegoUsage.daily` empty; a non-nil-but-dataless projection would still
             // surface a Cost row whose history submenu has nothing to render.
-            snapshot?.opencodegoUsage.flatMap { usage in
-                usage.daily.isEmpty ? nil : usage
-                    .toCostUsageTokenSnapshot(historyDays: windowDays)
-            }
+            self.localDailyTokenSnapshot(
+                from: snapshot?.opencodegoUsage,
+                historyDays: windowDays,
+                includeEmptyCompletedScan: includeEmptyCompletedScan)
         case .openrouter, .deepseek:
             snapshot?.costUsage
         case .xai:
@@ -735,6 +788,20 @@ extension UsageStore {
         let calendar = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.chartCalendar
             ?? self.settings.costUsageBucketCalendar
         return result?.selecting(self.settings.costReportingPeriod, now: now, calendar: calendar)
+    }
+
+    private func localDailyTokenSnapshot(
+        from usage: OpenCodeGoUsageSnapshot?,
+        historyDays: Int,
+        includeEmptyCompletedScan: Bool) -> CostUsageTokenSnapshot?
+    {
+        guard let usage else { return nil }
+        let bucketCalendar = self.settings.costUsageBucketCalendar
+        if let scan = usage.localDailyScan, scan.bucketCalendar.timeZone != bucketCalendar.timeZone {
+            return nil
+        }
+        guard !usage.daily.isEmpty || (includeEmptyCompletedScan && usage.localDailyScan != nil) else { return nil }
+        return usage.toCostUsageTokenSnapshot(historyDays: historyDays, calendar: bucketCalendar)
     }
 
     nonisolated static func tokenCostRequiresProviderSnapshot(_ provider: UsageProvider) -> Bool {

@@ -159,6 +159,9 @@ struct SpendDashboardModel: Equatable, Sendable {
         /// rather than missing data. A `nil` total with `true` means every source scanned the day
         /// and still cannot report it, which is a real gap the heatmap must keep visible.
         private(set) var isScanned = true
+        /// `true` when measured supplemental activity fell outside a source's scanned coverage
+        /// window, so the day shows a measured lower bound without counting as fully covered.
+        private(set) var isLowerBound = false
 
         var id: Date {
             self.day
@@ -391,6 +394,11 @@ struct SpendDashboardModel: Equatable, Sendable {
             self.input.snapshot.historyScanIsPartial
         }
 
+        var hasScopedSupplementalEntriesOutsideCoverage: Bool {
+            guard self.input.snapshot.hasSupplementalActivityOutsideCoverage else { return false }
+            return self.entries.contains { self.coveredInterval?.contains($0.day) != true }
+        }
+
         let input: ProviderInput
         let costMultiplier: Double
         var entries: [WindowEntry]
@@ -398,7 +406,10 @@ struct SpendDashboardModel: Equatable, Sendable {
         let totalCost: Double?
         let coveredInterval: ClosedRange<Date>?
         let coveredDayCount: Int
+        let hasSupplementalEntriesOutsideCoverage: Bool
         let hasCompleteTokenHistory: Bool
+        let hasCompleteCoveredTokenHistory: Bool
+        let hasConsistentMeasuredTokens: Bool
         let hasCompleteRequestHistory: Bool
         let hasInvalidCostHistory: Bool
     }
@@ -439,9 +450,11 @@ struct SpendDashboardModel: Equatable, Sendable {
 
     private struct TokenActivityInputSummary {
         let coveredInterval: ClosedRange<Date>
+        let supplementalDays: Set<Date>
         let totalsByDay: [Date: Int]
         let invalidDays: Set<Date>
         let hasCompleteHistory: Bool
+        let hasCompleteCoveredHistory: Bool
         let isGloballyInvalid: Bool
 
         func tokens(on day: Date) -> Int? {
@@ -450,6 +463,9 @@ struct SpendDashboardModel: Equatable, Sendable {
             else { return nil }
             if let tokens = self.totalsByDay[day] {
                 return tokens
+            }
+            if self.coveredInterval.contains(day) {
+                return self.hasCompleteCoveredHistory ? 0 : nil
             }
             return self.hasCompleteHistory ? 0 : nil
         }
@@ -473,7 +489,8 @@ struct SpendDashboardModel: Equatable, Sendable {
                 bounds: bounds,
                 calendar: calendar)
         }
-        let providers = Self.providerRows(summaries)
+        let requestedDayCount = Self.dayCount(in: bounds, calendar: calendar)
+        let providers = Self.providerRows(summaries, requestedDayCount: requestedDayCount)
         let coverageInterval = Self.commonCoverageInterval(summaries: summaries)
         let scopedSummaries = Self.summaries(summaries, matching: selectedDay)
         var modelSummaries: [InputSummary] = []
@@ -493,18 +510,27 @@ struct SpendDashboardModel: Equatable, Sendable {
                 modelSummaries.append(summary)
             }
             if summaryModelHistory.completeness == .incomplete || !retainsModelHistory ||
-                hasIncompleteRequests || summary.historyScanIsPartial
+                hasIncompleteRequests || summary.historyScanIsPartial ||
+                summary.hasScopedSupplementalEntriesOutsideCoverage ||
+                Self.hasUncoveredNarrowScan(summary, requestedDayCount: requestedDayCount, selectedDay: selectedDay)
             {
                 incompleteModelProviders.insert(summary.input.provider)
             }
         }
         // Aggregate retained named models; source completeness still controls the warnings.
         let modelSummary = Self.modelSummary(summaries: modelSummaries)
-        let modelHistoryIsPartial = scopedSummaries.contains { $0.hasUnpricedRequests || $0.historyScanIsPartial }
+        let hasUncoveredNarrowScan = scopedSummaries.contains {
+            Self.hasUncoveredNarrowScan($0, requestedDayCount: requestedDayCount, selectedDay: selectedDay)
+        }
+        let modelHistoryIsPartial = hasUncoveredNarrowScan || scopedSummaries.contains {
+            $0.hasUnpricedRequests || $0.historyScanIsPartial || $0.hasScopedSupplementalEntriesOutsideCoverage
+        }
         let modelHistoryCompleteness: ModelHistoryCompleteness = !modelHistoryIsPartial &&
             modelSummaries.count == scopedSummaries.count && modelSummary.completeness == .complete
             ? .complete : .incomplete
-        let tokenCompleteness = modelSummary.tokenCompleteness(retained: modelSummaries.count, scoped: scopedSummaries)
+        let tokenCompleteness: ModelHistoryCompleteness = hasUncoveredNarrowScan
+            ? .incomplete
+            : modelSummary.tokenCompleteness(retained: modelSummaries.count, scoped: scopedSummaries)
         let points = Self.chartPoints(summaries, bounds: bounds, selectedDay: selectedDay, calendar: calendar)
         var cacheSavings = CostUsageCacheSavings()
         var sawCacheSavings = false
@@ -553,7 +579,9 @@ struct SpendDashboardModel: Equatable, Sendable {
             return (input: input, costMultiplier: classified.costMultiplier)
         }
         cacheSavings.isPartial = cacheSavings.isPartial || scopedSummaries.contains {
-            $0.historyScanIsPartial || !$0.input.snapshot.historyCoverageIsEstablished
+            $0.historyScanIsPartial
+                || !$0.input.snapshot.historyCoverageIsEstablished
+                || $0.hasSupplementalEntriesOutsideCoverage
         }
         return CurrencyGroup(
             currencyCode: currencyCode,
@@ -608,46 +636,76 @@ struct SpendDashboardModel: Equatable, Sendable {
         let snapshot = input.snapshot
         let source = Self.sourceCoverageInterval(input: input, displayCalendar: calendar)
         let coveredInterval = Self.coverageInterval(input: input, bounds: bounds, displayCalendar: calendar)
+        let allowsSupplementalOutsideCoverage = snapshot.hasSupplementalActivityOutsideCoverage
         var entries: [WindowEntry] = []
+        var hasSupplementalEntriesOutsideCoverage = false
         var hasInvalidCostHistory = false
         var hasInvalidTokenHistory = false
         // Reconcile all three source totals while parsing each day for the selected window.
         // Missing values and overflow invalidate only the affected metric.
         var tokens: Int? = snapshot.last30DaysTokens == nil ? nil : 0
+        var knownTokens: Int? = 0
         var requests: Int? = snapshot.historyCoverageIsEstablished ? 0 : nil
         var cost: Double? = snapshot.last30DaysCostUSD == nil ? nil : 0
         for entry in snapshot.daily {
             let parsedDay = Self.day(entry.date, provider: input.provider, displayCalendar: calendar)
-            if let day = parsedDay, source.contains(day) {
+            if let day = parsedDay, source.contains(day) || allowsSupplementalOutsideCoverage {
                 tokens = Self.addHistoryTokens(entry, input: input, to: tokens)
+                if entry.totalTokens != nil {
+                    knownTokens = Self.addCount(entry.totalTokens, to: knownTokens)
+                }
                 requests = Self.addCount(entry.requestCount, to: requests)
                 if cost != nil, Self.validCost(entry.costUSD) != nil || !Self.isKnownUnpriced(entry, input: input) {
                     cost = Self.addCost(entry.costUSD, multiplier: 1, to: cost)
                 }
             }
             if let day = parsedDay, !bounds.contains(day) { continue }
-            guard let day = parsedDay, coveredInterval?.contains(day) == true else {
+            let inCovered = parsedDay.map { coveredInterval?.contains($0) == true } ?? false
+            let inSupplemental = parsedDay != nil && allowsSupplementalOutsideCoverage && !inCovered
+            guard let day = parsedDay, inCovered || inSupplemental else {
                 let invalidCost = !Self.hasProvenZeroCost(entry)
                 let invalidTokens = !Self.hasProvenZeroTokens(entry)
                 hasInvalidCostHistory = hasInvalidCostHistory || invalidCost
                 hasInvalidTokenHistory = hasInvalidTokenHistory || invalidTokens
                 if parsedDay == nil {
-                    if invalidTokens { tokens = nil }
+                    if invalidTokens {
+                        tokens = nil
+                        knownTokens = nil
+                    }
                     if entry.requestCount != 0 { requests = nil }
                     if invalidCost { cost = nil }
                 }
                 continue
+            }
+            if inSupplemental {
+                hasSupplementalEntriesOutsideCoverage = true
             }
             entries.append(WindowEntry(day: day, entry: entry))
         }
         let coveredDayCount = Self.dayCount(in: coveredInterval, calendar: calendar)
         let settledForkGap = Self.hasSettledCodexForkGap(input)
         let hasCompleteTokenHistory = tokens != nil && tokens == snapshot.last30DaysTokens
+        let coveredEntriesAreTokenComplete = entries.allSatisfy { windowEntry in
+            guard coveredInterval?.contains(windowEntry.day) == true else { return true }
+            return windowEntry.entry.incompleteRequestCount == 0 &&
+                Self.nonnegative(windowEntry.entry.totalTokens) != nil
+        }
+        let hasCompleteCoveredTokenHistory = hasCompleteTokenHistory || (
+            allowsSupplementalOutsideCoverage
+                && snapshot.historyCoverageIsEstablished
+                && !snapshot.historyScanIsPartial
+                && !hasInvalidTokenHistory
+                && coveredEntriesAreTokenComplete)
+        let hasConsistentMeasuredTokens = !hasInvalidTokenHistory
+            && tokens == nil
+            && knownTokens != nil
+            && (snapshot.last30DaysTokens == nil
+                || (allowsSupplementalOutsideCoverage && knownTokens == snapshot.last30DaysTokens))
         let tokenAggregateIsConsistent = snapshot.last30DaysTokens == nil || hasCompleteTokenHistory
         let totalTokens = hasInvalidTokenHistory || !tokenAggregateIsConsistent
             ? nil
             : entries.isEmpty
-            ? (coveredDayCount > 0 && (hasCompleteTokenHistory || settledForkGap) ? 0 : nil)
+            ? (coveredDayCount > 0 && (hasCompleteCoveredTokenHistory || settledForkGap) ? 0 : nil)
             : Self.completeIntSum(entries.filter {
                 !$0.entry.hasOnlyIncompleteRequests && !Self.isUnmeteredCodexForkDay($0.entry, input: input)
             }.map {
@@ -679,17 +737,41 @@ struct SpendDashboardModel: Equatable, Sendable {
             totalCost: totalCost,
             coveredInterval: coveredInterval,
             coveredDayCount: coveredDayCount,
+            hasSupplementalEntriesOutsideCoverage: hasSupplementalEntriesOutsideCoverage,
             hasCompleteTokenHistory: hasCompleteTokenHistory,
+            hasCompleteCoveredTokenHistory: hasCompleteCoveredTokenHistory,
+            hasConsistentMeasuredTokens: hasConsistentMeasuredTokens,
             hasCompleteRequestHistory: requests != nil &&
                 (snapshot.last30DaysRequests == nil || snapshot.last30DaysRequests == requests),
             hasInvalidCostHistory: invalidCostHistory)
     }
 
-    private static func providerRows(_ summaries: [InputSummary]) -> [ProviderRow] {
+    /// Provider-specific by design: OpenCode Go quota refreshes can scan a shorter window of the
+    /// local SQLite database than the dashboard's requested span, so wider period totals and model
+    /// shares stay qualified while covered single-day views remain exact.
+    private static func hasUncoveredNarrowScan(
+        _ summary: InputSummary,
+        requestedDayCount: Int,
+        selectedDay: Date? = nil) -> Bool
+    {
+        guard summary.input.provider == .opencodego else { return false }
+        if let selectedDay {
+            return summary.coveredInterval?.contains(selectedDay) != true
+        }
+        return summary.coveredDayCount > 0 && summary.coveredDayCount < requestedDayCount
+    }
+
+    private static func providerRows(
+        _ summaries: [InputSummary],
+        requestedDayCount: Int) -> [ProviderRow]
+    {
         summaries.sorted { ($0.totalCost ?? -.infinity) > ($1.totalCost ?? -.infinity) }
             .enumerated()
             .map { rank, summary in
-                ProviderRow(
+                let hasUncoveredDays = Self.hasUncoveredNarrowScan(
+                    summary,
+                    requestedDayCount: requestedDayCount)
+                return ProviderRow(
                     id: summary.input.id,
                     rank: rank + 1,
                     provider: summary.input.provider,
@@ -699,8 +781,13 @@ struct SpendDashboardModel: Equatable, Sendable {
                     coveredDayCount: summary.coveredDayCount,
                     sourceKind: summary.input.sourceKind,
                     incompleteRequestCount: summary.incompleteRequestCount,
-                    costIsLowerBound: summary.hasUnpricedRequests || summary.historyScanIsPartial,
-                    tokensAreLowerBound: summary.historyScanIsPartial)
+                    costIsLowerBound: summary.hasUnpricedRequests
+                        || summary.historyScanIsPartial
+                        || summary.hasSupplementalEntriesOutsideCoverage
+                        || (hasUncoveredDays && summary.totalCost != nil),
+                    tokensAreLowerBound: summary.historyScanIsPartial
+                        || summary.hasSupplementalEntriesOutsideCoverage
+                        || (hasUncoveredDays && summary.totalTokens != nil))
             }
     }
 
@@ -726,7 +813,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             let path: String?
             var isProjectless: Bool
             var totals = BreakdownTotals()
-            let isLowerBound: Bool
+            var isLowerBound: Bool
         }
 
         var aggregates: [Key: Accumulator] = [:]
@@ -750,9 +837,14 @@ struct SpendDashboardModel: Equatable, Sendable {
                 aggregate.isProjectless = aggregate.isProjectless && project.isProjectless
                 for entry in project.daily where !Self.isUnmeteredCodexForkDay(entry, input: input) {
                     guard let day = Self.day(entry.date, provider: input.provider, displayCalendar: calendar),
-                          selectedDay == nil || selectedDay == day,
-                          coverage?.contains(day) == true
+                          selectedDay == nil || selectedDay == day
                     else { continue }
+                    let inCovered = coverage?.contains(day) == true
+                    let inSupplemental = !inCovered
+                        && input.snapshot.hasSupplementalActivityOutsideCoverage
+                        && bounds.contains(day)
+                    guard inCovered || inSupplemental else { continue }
+                    if inSupplemental { aggregate.isLowerBound = true }
                     aggregate.totals.add(tokens: entry.totalTokens, cost: entry.costUSD, multiplier: multiplier)
                 }
                 aggregates[key] = aggregate
@@ -837,14 +929,42 @@ struct SpendDashboardModel: Equatable, Sendable {
         coverage: ClosedRange<Date>?,
         calendar: Calendar) -> [DailySummary]
     {
-        guard let coverage, summaries.contains(where: { $0.totalCost != nil || !$0.entries.isEmpty }) else { return [] }
+        guard summaries.contains(where: { $0.totalCost != nil || !$0.entries.isEmpty }) else { return [] }
+        var days = Set<Date>()
+        if let coverage {
+            var day = coverage.lowerBound
+            while day <= coverage.upperBound {
+                days.insert(day)
+                guard let nextDay = calendar.date(byAdding: .day, value: 1, to: day) else { return [] }
+                day = calendar.startOfDay(for: nextDay)
+            }
+        }
+        // Provider-specific by design: an OpenCode Go narrow scan can shrink or eliminate
+        // commonCoverageInterval while OpenCode Go and peers still have covered or measured days.
+        let includeAllMeasuredDays = summaries.contains { $0.input.provider == .opencodego }
+        if includeAllMeasuredDays {
+            for summary in summaries where summary.input.provider == .opencodego {
+                if let interval = summary.coveredInterval {
+                    var day = interval.lowerBound
+                    while day <= interval.upperBound {
+                        days.insert(day)
+                        guard let nextDay = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+                        day = calendar.startOfDay(for: nextDay)
+                    }
+                }
+            }
+        }
+        for summary in summaries where includeAllMeasuredDays || summary.hasSupplementalEntriesOutsideCoverage {
+            for entry in summary.entries {
+                days.insert(entry.day)
+            }
+        }
+        guard !days.isEmpty else { return [] }
 
         let indexed = summaries.map { (summary: $0, entries: Dictionary(grouping: $0.entries, by: \.day)) }
-        var result: [DailySummary] = []
-        var day = coverage.lowerBound
-        while day <= coverage.upperBound {
+        return days.sorted().map { day in
             let providerRows = indexed.map {
-                Self.dailyProviderRow(summary: $0.summary, entries: $0.entries[day] ?? [])
+                Self.dailyProviderRow(summary: $0.summary, day: day, entries: $0.entries[day] ?? [])
             }
             let totalCost = Self.safeCostSum(providerRows.compactMap(\.totalCost))
             let totalTokens = providerRows.contains(where: \.countsAreLowerBound)
@@ -854,46 +974,51 @@ struct SpendDashboardModel: Equatable, Sendable {
             let sortedRows = providerRows.sorted { ($0.totalCost ?? -.infinity) > ($1.totalCost ?? -.infinity) }
             // Request totals keep every known count. A source that cannot count requests marks the
             // day as a lower bound instead of erasing the counts from the other sources.
-            result.append(DailySummary(
+            return DailySummary(
                 day: day,
                 providers: sortedRows,
                 totalTokens: totalTokens,
                 requestCount: Self.safeIntSum(providerRows.compactMap(\.requestCount)),
-                totalCost: totalCost))
-            guard let nextDay = calendar.date(byAdding: .day, value: 1, to: day) else { return [] }
-            day = calendar.startOfDay(for: nextDay)
+                totalCost: totalCost)
         }
-        return result
     }
 
-    private static func dailyProviderRow(summary: InputSummary, entries: [WindowEntry]) -> DailyProviderRow {
-        let settledEmptyDay = entries.isEmpty && Self.hasSettledCodexForkGap(summary.input)
+    private static func dailyProviderRow(
+        summary: InputSummary,
+        day: Date,
+        entries: [WindowEntry]) -> DailyProviderRow
+    {
+        let dayOutsideCoverage = summary.coveredInterval?.contains(day) != true
+        let effectivePartial = summary.historyScanIsPartial || dayOutsideCoverage
+        let settledEmptyDay = !dayOutsideCoverage && entries.isEmpty && Self.hasSettledCodexForkGap(summary.input)
         let costs = entries.map {
             Self.validCost($0.entry.costUSD).map { $0 * summary.costMultiplier }
         }
         // A day with no row is a proven zero only when the scan covered it; a truncated scan
-        // leaves it unknown.
-        let emptyCost: Double? = settledEmptyDay ? 0 : summary.historyScanIsPartial
+        // or a day outside this source's covered span leaves it unknown.
+        let emptyCost: Double? = settledEmptyDay ? 0 : effectivePartial
             || (summary.entries.isEmpty && summary.totalCost == nil && summary.totalTokens != 0) ? nil : 0
         let totalCost = summary.hasInvalidCostHistory ? nil : entries.isEmpty ? emptyCost : Self.completeCostSum(costs)
 
         return DailyProviderRow(
             incompleteRequestCount: CostUsageIncompleteRequests.sum(entries.map(\.entry.incompleteRequestCount)),
             costIsLowerBound: entries.contains { ($0.entry.unpricedRequestCount ?? 0) > 0 }
-                || summary.historyScanIsPartial,
-            countsAreLowerBound: summary.historyScanIsPartial,
+                || effectivePartial,
+            countsAreLowerBound: effectivePartial,
             sourceID: summary.input.id,
             provider: summary.input.provider,
             displayName: summary.input.displayName,
             totalTokens: settledEmptyDay ? 0 : Self.dailyIntegerTotal(
                 entries: entries,
-                isComplete: summary.hasCompleteTokenHistory,
-                scanIsPartial: summary.historyScanIsPartial,
+                isComplete: summary.hasCompleteTokenHistory
+                    || (!dayOutsideCoverage && summary.hasCompleteCoveredTokenHistory)
+                    || (!entries.isEmpty && summary.hasConsistentMeasuredTokens),
+                scanIsPartial: effectivePartial,
                 value: \.totalTokens),
             requestCount: Self.dailyIntegerTotal(
                 entries: entries,
                 isComplete: summary.hasCompleteRequestHistory || Self.hasSettledCodexForkGap(summary.input),
-                scanIsPartial: summary.historyScanIsPartial,
+                scanIsPartial: effectivePartial,
                 value: \.requestCount),
             totalCost: totalCost)
     }
@@ -981,15 +1106,37 @@ struct SpendDashboardModel: Equatable, Sendable {
             let day = calendar.startOfDay(for: date)
             var total = 0
             var scanned = false
-            for summary in summaries where summary.coveredInterval.contains(day) {
-                scanned = true
-                guard let tokens = summary.tokens(on: day) else {
-                    return TokenActivityPoint(day: day, totalTokens: nil)
+            var hasMeasuredSupplemental = false
+            var hasUnknown = false
+            for summary in summaries
+                where summary.coveredInterval.contains(day) || summary.supplementalDays.contains(day)
+            {
+                let inCovered = summary.coveredInterval.contains(day)
+                if inCovered {
+                    scanned = true
+                } else {
+                    hasMeasuredSupplemental = true
+                }
+                guard !hasUnknown, let tokens = summary.tokens(on: day) else {
+                    hasUnknown = true
+                    continue
                 }
                 let sum = total.addingReportingOverflow(tokens)
                 total = sum.overflow ? Int.max : sum.partialValue
             }
-            return TokenActivityPoint(day: day, totalTokens: scanned ? total : nil, isScanned: scanned)
+            if hasUnknown {
+                return TokenActivityPoint(
+                    day: day,
+                    totalTokens: nil,
+                    isScanned: scanned,
+                    isLowerBound: hasMeasuredSupplemental)
+            }
+            let hasValue = scanned || hasMeasuredSupplemental
+            return TokenActivityPoint(
+                day: day,
+                totalTokens: hasValue ? total : nil,
+                isScanned: scanned,
+                isLowerBound: hasMeasuredSupplemental)
         }
     }
 
@@ -1004,16 +1151,28 @@ struct SpendDashboardModel: Equatable, Sendable {
         var invalidDays: Set<Date> = []
         let source = Self.sourceCoverageInterval(input: input, displayCalendar: calendar)
         var historyTokens: Int? = input.snapshot.last30DaysTokens == nil ? nil : 0
+        var knownHistoryTokens: Int? = input.snapshot.last30DaysTokens == nil ? nil : 0
         var hasUnplacedTokens = false
+        let allowsSupplemental = input.tokenActivityCache == nil && input.snapshot
+            .hasSupplementalActivityOutsideCoverage
+        var supplementalDays: Set<Date> = []
         for entry in input.tokenActivityCache?.daily ?? input.snapshot.daily {
             guard let day = Self.day(entry.date, provider: input.provider, displayCalendar: calendar) else {
                 hasUnplacedTokens = hasUnplacedTokens || !Self.hasProvenZeroTokens(entry)
                 continue
             }
-            if input.tokenActivityCache == nil, source.contains(day) {
+            if input.tokenActivityCache == nil, source.contains(day) || allowsSupplemental {
                 historyTokens = Self.addHistoryTokens(entry, input: input, to: historyTokens)
+                if entry.totalTokens != nil {
+                    knownHistoryTokens = Self.addCount(entry.totalTokens, to: knownHistoryTokens)
+                }
             }
-            guard coveredInterval.contains(day), !invalidDays.contains(day) else { continue }
+            let inCovered = coveredInterval.contains(day)
+            let inSupplemental = allowsSupplemental && bounds.contains(day) && !inCovered
+            guard inCovered || inSupplemental, !invalidDays.contains(day) else { continue }
+            if inSupplemental {
+                supplementalDays.insert(day)
+            }
             // A heatmap day must be complete even when the ledger can retain known subtotals.
             guard entry.incompleteRequestCount == 0,
                   let total = Self.addCount(entry.totalTokens, to: totalsByDay[day] ?? 0)
@@ -1025,12 +1184,27 @@ struct SpendDashboardModel: Equatable, Sendable {
         }
         let hasCompleteHistory = input.tokenActivityCache != nil ||
             (historyTokens != nil && historyTokens == input.snapshot.last30DaysTokens)
-        let aggregateIsInconsistent = input.snapshot.last30DaysTokens != nil && !hasCompleteHistory
+        let hasCompleteCoveredHistory = hasCompleteHistory || (
+            allowsSupplemental
+                && input.snapshot.historyCoverageIsEstablished
+                && !input.snapshot.historyScanIsPartial
+                && !hasUnplacedTokens
+                && !invalidDays.contains { coveredInterval.contains($0) })
+        let hasConsistentSupplementalTokens = allowsSupplemental
+            && !hasUnplacedTokens
+            && historyTokens == nil
+            && knownHistoryTokens != nil
+            && knownHistoryTokens == input.snapshot.last30DaysTokens
+        let aggregateIsInconsistent = input.snapshot.last30DaysTokens != nil
+            && !hasCompleteHistory
+            && !hasConsistentSupplementalTokens
         return TokenActivityInputSummary(
             coveredInterval: coveredInterval,
+            supplementalDays: supplementalDays,
             totalsByDay: totalsByDay,
             invalidDays: invalidDays,
             hasCompleteHistory: hasCompleteHistory,
+            hasCompleteCoveredHistory: hasCompleteCoveredHistory,
             isGloballyInvalid: hasUnplacedTokens || aggregateIsInconsistent)
     }
 

@@ -266,7 +266,9 @@ struct SpendTrendChart: View {
         if let peak = model.peak {
             HStack(spacing: 8) {
                 Text(L("Highest recorded spend")).foregroundStyle(.secondary)
-                Text("\(self.bucketText(peak.date, model: model)) · \(self.costText(peak.total))").monospacedDigit()
+                Text(
+                    "\(self.bucketText(peak.date, model: model)) · \(self.costText(peak.total, bucketDate: peak.date))")
+                    .monospacedDigit()
             }
         }
     }
@@ -291,7 +293,7 @@ struct SpendTrendChart: View {
                         topLeadingRadius: topIDs.contains(point.id) ? 3 : 0,
                         topTrailingRadius: topIDs.contains(point.id) ? 3 : 0))
                     .accessibilityLabel("\(self.sourceText(point)), \(self.bucketText(point.date, model: model))")
-                    .accessibilityValue(self.costText(point.cost, sourceID: point.sourceID))
+                    .accessibilityValue(self.costText(point.cost, sourceID: point.sourceID, bucketDate: point.date))
             }
             if let date = (self.inspectedDate ?? self.pinnedDate).flatMap({ model.inspectionDate(at: $0) }) {
                 RuleMark(x: .value(self.groupingText(model), self.center(of: date, unit: model.unit)))
@@ -418,7 +420,7 @@ struct SpendTrendChart: View {
                     .accessibilityIdentifier("spend-trend-inspection-details")
                 }
                 Spacer()
-                Text(bucket.map { self.costText($0.total) } ?? L("No data available"))
+                Text(bucket.map { self.costText($0.total, bucketDate: $0.date) } ?? L("No data available"))
                     .fontWeight(.semibold).monospacedDigit()
             }
             MenuBarLayoutChipFlowLayout(spacing: 12) { self.inspectionRows(bucket) }
@@ -442,7 +444,8 @@ struct SpendTrendChart: View {
                     sourceKind: self.group.providers.first { $0.id == segment.sourceID }?.sourceKind ?? .native,
                     style: .brand)
                 Text(self.sourceText(segment))
-                Text(self.costText(segment.cost, sourceID: segment.sourceID)).monospacedDigit()
+                Text(self.costText(segment.cost, sourceID: segment.sourceID, bucketDate: bucket?.date))
+                    .monospacedDigit()
             }
         }
     }
@@ -507,13 +510,37 @@ struct SpendTrendChart: View {
             .map { SpendChartPalette.label($0, providers: self.group.providers) } ?? segment.name
     }
 
-    func costText(_ cost: Double?, sourceID: String? = nil) -> String {
-        let source = (sourceID ?? self.sourceID).flatMap { id in self.group.providers.first { $0.id == id } }
+    func costText(_ cost: Double?, sourceID: String? = nil, bucketDate: Date? = nil) -> String {
+        let resolvedSourceID = sourceID ?? self.sourceID
+        let resolvedDay: Date? = if self.model.section == .hourly {
+            bucketDate ?? self.model.scope.lowerBound
+        } else if self.model.section == .daily, self.model.unit == .day {
+            bucketDate
+        } else {
+            nil
+        }
+        let costIsLowerBound: Bool
+        if let resolvedDay,
+           let dailySummary = self.group.dailySummaries.first(where: {
+               self.group.calendar.isDate($0.day, inSameDayAs: resolvedDay)
+           })
+        {
+            if let resolvedSourceID,
+               let providerRow = dailySummary.providers.first(where: { $0.sourceID == resolvedSourceID })
+            {
+                costIsLowerBound = providerRow.costIsLowerBound || providerRow.incompleteRequestCount > 0
+            } else {
+                costIsLowerBound = dailySummary.hasPartialCost
+            }
+        } else {
+            let source = resolvedSourceID.flatMap { id in self.group.providers.first { $0.id == id } }
+            costIsLowerBound = source.map { $0.costIsLowerBound || $0.incompleteRequestCount > 0 }
+                ?? self.group.hasPartialCost
+        }
         return spendDashboardMetricText(
             cost: cost,
             tokens: nil,
             currencyCode: self.group.currencyCode,
-            costIsLowerBound: source.map { $0.costIsLowerBound || $0.incompleteRequestCount > 0 }
-                ?? self.group.hasPartialCost)
+            costIsLowerBound: costIsLowerBound)
     }
 }
