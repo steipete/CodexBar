@@ -334,13 +334,15 @@ extension CostUsageCodexPreviousReport {
             let entry = self.data[index]
             guard let total = totals[entry.date] else { continue }
             let rows = byDay[entry.date] ?? []
-            switch total.repair(for: entry, aggregates: rows, pending: pendingScanAt != nil) {
+            let decision = total.repair(for: entry, aggregates: rows, pending: pendingScanAt != nil)
+            switch decision {
             case .keep: continue
             case .correct:
                 self.data[index].costUSD = total.cost.value
                 changed = true
-            case .verify:
+            case .verify, .verifyAppend:
                 targets[entry.date] = total.buckets
+                targets[entry.date]?.needsHourlyPrefix = total.hourly && decision == .verifyAppend
             }
         }
 
@@ -436,7 +438,7 @@ extension CostUsageCodexPreviousReport {
             self.maxSliceULP = max(self.maxSliceULP, amount.ulp)
         }
 
-        enum Repair { case keep, correct, verify }
+        enum Repair { case keep, correct, verify, verifyAppend }
 
         func repair(for entry: Entry, aggregates: [CostUsageStoreDayAggregate], pending: Bool) -> Repair {
             guard self.complete, !self.slices.isEmpty, let tokens = self.tokens.value, tokens == entry.totalTokens,
@@ -457,7 +459,7 @@ extension CostUsageCodexPreviousReport {
             // Even a well-conditioned day needs its original timestamps checked before we can
             // distinguish new usage from a replacement ledger.
             if pending, let input, let output, let combined = CheckedSum.integers([input, output]), combined > tokens {
-                return .verify
+                return .verifyAppend
             }
             if self.cost.value == old {
                 // A large rounded group can carry the same drift as the saved day.
@@ -505,8 +507,9 @@ extension CostUsageCodexPreviousReport {
             // A single source and model retains its request order. Across sources, two
             // orders round n-1 additions each. If that uncertainty can mask a changed
             // charge, even equal subtotals cannot certify the original prices.
-            guard group.mayReorder, group.count >= 3 else { return actual == saved }
-            let bound = Double(group.count - 1) * max(actual.ulp, saved.ulp)
+            let terms = self.hourly ? 2 * group.count : group.count
+            guard group.mayReorder, terms >= 3 else { return actual == saved }
+            let bound = Double(terms - 1) * max(actual.ulp, saved.ulp)
             return bound < 0.5 / CostUsageScanner.costScale && abs(actual - saved) <= bound
         }
 

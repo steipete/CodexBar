@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "5e4a7bdf052638ae",
         "dfe84ab5a7150ece", // Replay rounded vendor charges and older hourly history.
         "af2d40d27487f437", // Verify long runs and reordered charges in retained reports.
         "a6e039c17642a340", // Recheck grouped charges and days with newly unpriced requests.
@@ -249,6 +250,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "5e4a7bdf052638ae",
             "dfe84ab5a7150ece",
             "af2d40d27487f437",
             "a6e039c17642a340",
@@ -1112,7 +1114,19 @@ extension CostUsageStore {
             guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
         }
         var charges = targets.mapValues {
-            CostUsageScanner.CodexRetainedCharges(saved: $0.timestamps, pricing: pricing, hourTokens: $0.hourTokens)
+            CostUsageScanner.CodexRetainedCharges(saved: $0.timestamps, pricing: pricing, hourly: $0.hourTokens != nil)
+        }
+        let growing = targets.filter(\.value.needsHourlyPrefix)
+        if !growing.isEmpty {
+            let cutoffs = try self.retainedHourCutoffs(
+                database, home: home, calendar: calendar, targets: growing, daysByPath: daysByPath)
+            for day in growing.keys {
+                if let times = cutoffs[day] {
+                    charges[day]?.cutoffs = times
+                } else {
+                    charges[day] = nil
+                }
+            }
         }
         var keys = CostUsageLocalDayKeyMemo(calendar: calendar)
         for (source, path) in daysByPath.keys.sorted().enumerated() {
@@ -1130,12 +1144,15 @@ extension CostUsageStore {
                     }
                     return
                 }
+                let creator = rows.contains(where: { days.contains($0.day) && pricing.includesAutoReview($0) })
+                    ? self.retainedCreatorAccount(database, path: path) : nil
                 for row in rows where days.contains(row.day) &&
                     OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: row.model)
                 {
                     guard let date = CostUsageScanner.date(fromUnixMs: row.timestampUnixMs),
                           keys.key(for: date, calendar: calendar) == row.day,
-                          charges[row.day]?.add(row, source: source, calendar: calendar) == true
+                          charges[row.day]?
+                              .add(row, source: source, calendar: calendar, hasCreatorAccount: creator) == true
                     else {
                         charges[row.day] = nil
                         continue
@@ -1144,6 +1161,64 @@ extension CostUsageStore {
             }
         }
         return charges
+    }
+
+    private func retainedCreatorAccount(_ database: OpaquePointer, path: String) -> Bool? {
+        guard let payload = try? Self.readFile(database, path: path)?.scanState.detailsPayload else { return nil }
+        self.scopedReadWorkRecorderForTesting?.recordFileDetailsDecode()
+        return (try? JSONDecoder().decode(StoredFileDetails.self, from: payload))?.session?.hasCreatorAccount
+    }
+
+    /// Only an older day with a committed append needs an ordering pass. Keep just
+    /// token counts per millisecond, then price each session in its original order.
+    private func retainedHourCutoffs(
+        _ database: OpaquePointer,
+        home: String,
+        calendar: Calendar,
+        targets: [String: CostUsageScanner.RetainedBuckets],
+        daysByPath: [String: Set<String>]) throws
+        -> [String: [Int64: Int64]]
+    {
+        var counts: [String: [Int64: Int]] = [:]
+        let growing = Set(targets.keys)
+        for (path, days) in daysByPath where !days.isDisjoint(with: growing) {
+            try Self.forEachCodexSession(
+                database,
+                home: home,
+                recorder: self.scopedReadWorkRecorderForTesting,
+                path: path,
+                strings: .init(includesMirrorKeys: false))
+            { _, rows in
+                for row in rows where growing.contains(row.day) && days.contains(row.day)
+                    && OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: row.model)
+                {
+                    guard let time = row.timestampUnixMs, row.input >= 0, row.output >= 0 else { continue }
+                    let prior = counts[row.day]?[time] ?? 0
+                    counts[row.day, default: [:]][time] = CheckedSum.integers([prior, row.input, row.output]) ?? .max
+                }
+            }
+        }
+
+        var cutoffs: [String: [Int64: Int64]] = [:]
+        for (day, counts) in counts {
+            guard var remaining = targets[day]?.hourTokens else { continue }
+            var ends: [Int64: Int64] = [:]
+            var interval: DateInterval?
+            for time in counts.keys.sorted() {
+                let date = Date(timeIntervalSince1970: Double(time) / 1000)
+                if interval.map({ date < $0.start || date >= $0.end }) ?? true {
+                    interval = calendar.dateInterval(of: .hour, for: date)
+                }
+                guard let hour = interval?.start else { continue }
+                let stamp = Int64((hour.timeIntervalSince1970 * 1000).rounded())
+                guard let needed = remaining[stamp], needed > 0, let tokens = counts[time] else { continue }
+                // An overshoot would split requests sharing a timestamp. Reject the day.
+                remaining[stamp] = needed - tokens
+                ends[stamp] = time
+            }
+            if remaining.values.allSatisfy({ $0 == 0 }) { cutoffs[day] = ends }
+        }
+        return cutoffs
     }
 
     private func preserveArchivedRowsAfterParserChange(_ database: OpaquePointer) throws {

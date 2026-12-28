@@ -977,6 +977,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "5e4a7bdf052638ae",
         "dfe84ab5a7150ece",
         "af2d40d27487f437",
         "a6e039c17642a340",
@@ -1186,7 +1187,40 @@ extension CostUsageStoreTests {
     enum VendorReplayCase: CaseIterable {
         case grouped, hourly, sameHourAppend, nextHourAppend, changedHour, incompleteHour, missingRecentSlices
 
-        case mixed, changedMixed
+        case mixed, changedMixed, earlierPath, splitTimestamp, includedReview, hourlyReview, lostAccount
+
+        var review: Bool {
+            self == .includedReview || self == .hourlyReview || self == .lostAccount
+        }
+
+        var separateAppend: Bool {
+            self == .earlierPath || self == .splitTimestamp
+        }
+
+        func addReview(to cache: inout CostUsageCache, day: String, start: Date, appending: Bool) {
+            guard self.review else { return }
+            let reviewer = "codex-auto-review"
+            cache.days[day]?[reviewer] = [1000, 0, 0]
+            cache.files["/synthetic/review.jsonl"] = CostUsageScanner.makeFileUsage(
+                mtimeUnixMs: 100,
+                size: 10,
+                days: [day: [reviewer: [1000, 0, 0]]],
+                parsedBytes: 10,
+                sessionId: "review",
+                codexSession: .init(hasCreatorAccount: self != .lostAccount || !appending),
+                codexRows: [.init(
+                    day: day,
+                    model: reviewer,
+                    turnID: "review",
+                    eventIndex: 0,
+                    timestampUnixMs: Int64(start.timeIntervalSince1970 * 1000) + 2500,
+                    input: 1000,
+                    cached: 0,
+                    output: 0,
+                    pricingModel: "gpt-5.4",
+                    pricingMode: "priority")],
+                codexScanComplete: true)
+        }
 
         var mixedPricing: Bool {
             self == .mixed || self == .changedMixed
@@ -1208,11 +1242,11 @@ extension CostUsageStoreTests {
         }
 
         var hourly: Bool {
-            self != .grouped && self != .missingRecentSlices
+            self != .grouped && self != .missingRecentSlices && self != .includedReview && self != .lostAccount
         }
 
         var committed: Bool {
-            self == .sameHourAppend || self == .nextHourAppend
+            self == .sameHourAppend || self == .nextHourAppend || self.separateAppend || self.review
         }
     }
 
@@ -1224,7 +1258,7 @@ extension CostUsageStoreTests {
         defer { fixture.remove() }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "Asia/Kathmandu"))
-        let start = try #require(calendar.date(from: DateComponents(year: 2026, month: 8, day: 3, hour: 12)))
+        let start = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 3, hour: 12)))
         let end = start.addingTimeInterval(scenario.hourly ? 80 * 86400 : 0)
         let range = CostUsageScanner.CostUsageDayRange(since: start, until: end, calendar: calendar)
         let day = range.sinceKey
@@ -1240,14 +1274,17 @@ extension CostUsageStoreTests {
         case .grouped: 14680.000000002
         default: 10080
         }
-        let tokens = prices.count * 1000
+        let tokens = (prices.count + (scenario.review ? 1 : 0)) * 1000
         if !scenario.mixedPricing {
             #expect(old == (scenario == .grouped ? 14680.000000003747 : 10080.000000001746))
         }
         func cache(appending: Bool) -> CostUsageCache {
             let amounts = prices + (appending ? [1e-9] : [])
-            let rows = amounts.enumerated().map { index, amount in
-                let offset = index == prices.count ? (scenario == .nextHourAppend ? 3_600_000 : 3000) : min(index, 2099)
+            var rows = amounts.enumerated().map { index, amount in
+                let appendTime = scenario == .splitTimestamp ? 2099 : 3000
+                let offset = index == prices.count ? (scenario == .nextHourAppend ? 3_600_000 : appendTime) : min(
+                    index,
+                    2099)
                 return CostUsageScanner.CodexUsageRow(
                     day: day,
                     model: model,
@@ -1262,10 +1299,22 @@ extension CostUsageStoreTests {
             }
             var cache = CostUsageCache(timeZoneIdentifier: metadata.timeZoneIdentifier, roots: metadata.rootMtimes)
             cache.days = [day: [model: [rows.count * 1000, 0, 0]]]
+            if scenario.separateAppend, appending {
+                let added = rows.removeLast()
+                cache.files["/synthetic/append.jsonl"] = CostUsageScanner.makeFileUsage(
+                    mtimeUnixMs: 110,
+                    size: 10,
+                    days: [day: [model: [1000, 0, 0]]],
+                    parsedBytes: 10,
+                    sessionId: "append",
+                    codexRows: [added],
+                    codexScanComplete: true)
+            }
+            scenario.addReview(to: &cache, day: day, start: start, appending: appending)
             cache.files["/synthetic/vendor.jsonl"] = CostUsageScanner.makeFileUsage(
                 mtimeUnixMs: 100,
                 size: 100,
-                days: cache.days,
+                days: [day: [model: [rows.count * 1000, 0, 0]]],
                 parsedBytes: 50,
                 sessionId: "vendor",
                 codexRows: rows,
@@ -1281,7 +1330,7 @@ extension CostUsageStoreTests {
         let billed = report(original)
         #expect(billed.data.first?.costUSD == corrected)
         #expect(billed.hourly.count == 1)
-        #expect(billed.quotaSlices.count == (scenario.hourly ? 0 : 2100))
+        #expect(billed.quotaSlices.count == (scenario.hourly ? 0 : (scenario.review ? 2101 : 2100)))
         if scenario == .grouped {
             var sum = CostUsageScanner.CodexRowCostBreakdown.CostSum()
             for price in billed.quotaSlices.compactMap(\.costUSD) {
@@ -1292,7 +1341,8 @@ extension CostUsageStoreTests {
         var retained = try #require(CostUsageCodexPreviousReport(
             report: billed, cache: original, reportSinceKey: day, reportUntilKey: range.untilKey))
         retained.data[0].costUSD = old
-        retained.data[0].modelBreakdowns?[0].costUSD = old
+        let vendor = try #require(retained.data[0].modelBreakdowns?.firstIndex { $0.modelName == model })
+        retained.data[0].modelBreakdowns?[vendor].costUSD = old
         retained.summary?.totalCostUSD = old
         if scenario == .changedHour { retained.hourly?[0].costUSD = old - 1e-9 }
         if scenario == .changedMixed {
@@ -1321,7 +1371,9 @@ extension CostUsageStoreTests {
             CostUsageCodexPreviousReport.self, from: #require(adopted.previousReportPayload))
         #expect(adopted.catchUpPending)
         #expect(await current.rebuildCount == 0)
-        if [.changedHour, .incompleteHour, .missingRecentSlices, .changedMixed].contains(scenario) {
+        if [.changedHour, .incompleteHour, .missingRecentSlices, .changedMixed, .splitTimestamp, .lostAccount]
+            .contains(scenario)
+        {
             #expect(prior == retained)
             return
         }
@@ -1330,6 +1382,10 @@ extension CostUsageStoreTests {
         #expect(prior.data.first?.costUSD == (scenario.committed ? appendedCost : corrected))
         if scenario.committed {
             #expect(prior.data.first?.totalTokens == tokens + 1000)
+            if scenario.review {
+                let models = try #require(prior.data.first?.modelBreakdowns)
+                #expect(models.first { $0.modelName == "codex-auto-review" }?.costUSD == 0)
+            }
             #expect(prior.hourly?.count == (scenario == .nextHourAppend ? 2 : 1))
         }
         let next = prior.advancing(with: report(appended), range: range, updatedAt: 200)
@@ -1960,6 +2016,7 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "5e4a7bdf052638ae",
             "dfe84ab5a7150ece",
             "af2d40d27487f437",
             "a6e039c17642a340",
