@@ -5,7 +5,7 @@ import Testing
 struct AsideProviderTests {
     @Test
     func `Aside is opt in and uses only the CLI`() throws {
-        let provider = try #require(UsageProvider(rawValue: "asidecli"))
+        let provider = try #require(UsageProvider(rawValue: "aside_cli"))
         let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
         let pluginID = try #require(ProviderInstanceID(rawValue: "aside"))
         #expect(pluginID.firstPartyProvider == nil)
@@ -43,7 +43,7 @@ struct AsideProviderTests {
         #expect(snapshot.primary?.windowMinutes == 10080)
         #expect(snapshot.primary?.resetsAt == Date(timeIntervalSince1970: 1_798_761_600))
         #expect(snapshot.secondary == nil)
-        #expect(snapshot.loginMethod(for: .asidecli) == "Pro")
+        #expect(snapshot.loginMethod(for: .aside_cli) == "Pro")
         #expect(snapshot.identity?.accountEmail == nil)
         #expect(snapshot.details.flatMap(\.rows).map(\.value) == ["Pro", "12"])
     }
@@ -81,7 +81,10 @@ struct AsideProviderTests {
         }
     }
 
-    @Test(arguments: ["Error: Sign in first: run 'aside login' (or start Aside Browser).", "private-fixture"])
+    @Test(arguments: [
+        "Error: Sign in first: run 'aside login' (or start Aside Browser).",
+        "Session expired", "Token expired", "private-fixture",
+    ])
     func `CLI failures keep account output private`(message: String) async throws {
         let binary = try Self.fixture("""
         if [ "$*" = --help ]; then echo '  usage [options]'; exit 0; fi

@@ -39,7 +39,11 @@ enum AsideCLIUsage {
                 return output
             } catch let SubprocessRunnerError.nonZeroExit(_, stderr) {
                 // The CLI can include account details in its diagnostics.
-                if stderr.contains("Sign in first: run 'aside login'") || CLIUsageCommand.requiresSignIn(stderr) {
+                if stderr.contains("Sign in first: run 'aside login'") ||
+                    stderr.localizedCaseInsensitiveContains("session expired") ||
+                    stderr.localizedCaseInsensitiveContains("token expired") ||
+                    CLIUsageCommand.requiresSignIn(stderr)
+                {
                     throw AsideCLIError.signedOut
                 }
                 throw AsideCLIError.failed
@@ -101,7 +105,7 @@ enum AsideCLIUsage {
             details: details,
             updatedAt: Date(),
             identity: ProviderIdentitySnapshot(
-                providerID: .asidecli, accountEmail: nil, accountOrganization: nil, loginMethod: plan),
+                providerID: .aside_cli, accountEmail: nil, accountOrganization: nil, loginMethod: plan),
             dataConfidence: .exact)
     }
 }

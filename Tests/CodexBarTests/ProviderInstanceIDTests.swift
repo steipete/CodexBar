@@ -38,6 +38,7 @@ struct ProviderInstanceIDTests {
     @Test
     func `first party mapping preserves raw values and rejects dynamic IDs`() throws {
         for provider in UsageProvider.allCases {
+            #expect(ProviderInstanceID(rawValue: provider.rawValue) == provider.instanceID)
             #expect(provider.instanceID.rawValue == provider.rawValue)
             #expect(provider.instanceID.firstPartyProvider == provider)
         }

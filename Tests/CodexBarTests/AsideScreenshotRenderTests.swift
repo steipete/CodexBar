@@ -13,8 +13,8 @@ struct AsideScreenshotRenderTests {
         let snapshot = try AsideCLIUsage.parse(AsideProviderTests.quota.replacingOccurrences(
             of: "2027-01-01T00:00:00.000Z", with: reset))
         let model = try UsageMenuCardView.Model.make(.init(
-            provider: .asidecli,
-            metadata: #require(ProviderDefaults.metadata[.asidecli]),
+            provider: .aside_cli,
+            metadata: #require(ProviderDefaults.metadata[.aside_cli]),
             snapshot: snapshot,
             credits: nil,
             creditsError: nil,

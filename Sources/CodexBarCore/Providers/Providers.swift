@@ -139,7 +139,7 @@ public enum UsageProvider: String, CaseIterable, Sendable, Codable {
     case higgsfield
     case googleaiultra
     case lumo
-    case asidecli
+    case aside_cli
 }
 
 // swiftformat:enable sortDeclarations

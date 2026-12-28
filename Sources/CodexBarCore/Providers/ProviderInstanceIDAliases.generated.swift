@@ -123,7 +123,7 @@ extension ProviderInstanceID {
     public static let higgsfield = UsageProvider.higgsfield.instanceID
     public static let googleaiultra = UsageProvider.googleaiultra.instanceID
     public static let lumo = UsageProvider.lumo.instanceID
-    public static let asidecli = UsageProvider.asidecli.instanceID
+    public static let aside_cli = UsageProvider.aside_cli.instanceID
 }
 
 // swiftformat:enable sortDeclarations
