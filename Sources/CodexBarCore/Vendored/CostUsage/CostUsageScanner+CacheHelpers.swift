@@ -869,11 +869,6 @@ extension CostUsageScanner {
         if context.dropDeferredCodexRows { sourcePricing = nil }
         let sourceAnchor = Self.codexSourcePricingAnchor(
             cached: input.cached, recoveringSourceRows: recoveringSourceRows)
-        let migratedCached = replaceCachedRows ? nil : input.cached.map {
-            sourcePricing == nil ? Self.codexFileUsageWithPricingMetadata($0, context: context) : $0
-        }
-        var usageDays = Self.fileDaysOutsideScanWindow(migratedCached?.days ?? [:], range: context.range)
-
         let parsed = try archiveResult ?? Self.parseCodexRescan(
             input: input,
             context: context,
@@ -887,16 +882,29 @@ extension CostUsageScanner {
             state.deferredCachePaths.insert(input.metadata.path)
             return
         }
-        if sourcePricing != nil,
-           (parsed.sessionId != nil && parsed.sessionId != input.cached?.sessionId)
-           || (parsed.sessionId == nil && !parsed.rows.isEmpty)
-        {
-            sourcePricing = [:]
-        }
         if let cached = input.cached {
             self.applyFileDays(cache: &cache, fileDays: cached.days, sign: -1)
         }
-        var fileUsage = Self.codexParsedFile(parsed, input: input, context: context)
+        // A path can be reused by an unrelated session. Never merge its former
+        // fork metadata, pricing, or out-of-window rows into the replacement.
+        var current = input
+        if let previousID = input.cached?.sessionId, let parsedID = parsed.sessionId, previousID != parsedID {
+            current = CodexFileScanInput(fileURL: input.fileURL, metadata: input.metadata, cached: nil)
+            // An empty recovery map marks unknown historical prices. New requests
+            // belong to a different session and should use normal pricing.
+            sourcePricing = nil
+        } else if sourcePricing != nil,
+                  (parsed.sessionId != nil && parsed.sessionId != input.cached?.sessionId)
+                  || (parsed.sessionId == nil && !parsed.rows.isEmpty)
+        {
+            sourcePricing = [:]
+        }
+        let migratedCached = replaceCachedRows ? nil : current.cached.map {
+            sourcePricing == nil ? Self.codexFileUsageWithPricingMetadata($0, context: context) : $0
+        }
+        var usageDays = Self.fileDaysOutsideScanWindow(migratedCached?.days ?? [:], range: context.range)
+
+        var fileUsage = Self.codexParsedFile(parsed, input: current, context: context)
         let sessionId = fileUsage.sessionId
         var pendingPricing = Self.codexRescanPendingPricing(
             migratedCached: migratedCached,

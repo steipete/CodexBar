@@ -5303,6 +5303,22 @@ enum CostUsageScanner {
         return context.resources.scanHistoryHydrator.isHydrated(for: [fileURL], cache: cache)
     }
 
+    /// Only a reusable child can wait for a parent. A different rollout may now
+    /// occupy the path and must be parsed before assigning it any dependency.
+    private static func canReuseForkCheckpoint(
+        _ child: CostUsageFileUsage, input: CodexFileScanInput, context: CodexFileScanContext) -> Bool
+    {
+        guard child.codexForkAccountingState != nil, child.hasCurrentCodexParser,
+              !context.forceFullScan, let id = input.metadata.fileId, child.codexScanFileId == id,
+              !context.sourceRowRecoveryPathKeys.contains(Self.codexPathKey(input.fileURL)),
+              !Self.cachedCodexFileNeedsPriorityRescan(child, context: context) else { return false }
+        if child.codexScanComplete == false {
+            return Self.codexResumableScanTargetSize(metadata: input.metadata, cached: child) != nil
+        }
+        return child.size == input.metadata.size && child.mtimeUnixMs == input.metadata.mtimeUnixMs
+            && (child.parsedBytes ?? child.size) == child.size && child.codexJSONLResumeState == nil
+    }
+
     private static func prepareCodexScan(
         input: CodexFileScanInput,
         context: CodexFileScanContext,
@@ -5322,8 +5338,8 @@ enum CostUsageScanner {
             state.deferredCachePaths.insert(input.metadata.path)
             return .deferred
         }
-        if !lostCopy, let child = cache.files[input.metadata.path], child.hasCurrentCodexParser,
-           !context.forceFullScan
+        if !lostCopy, let child = cache.files[input.metadata.path],
+           Self.canReuseForkCheckpoint(child, input: input, context: context)
         {
             switch try context.resources.inheritedResolver.refreshForkDependency(child) {
             case .useExistingChecks: break
@@ -5629,6 +5645,16 @@ enum CostUsageScanner {
             shouldRefresh: shouldRefresh)
     }
 
+    /// A final slice of padding can leave nil or empty rows if a previous
+    /// pass already assigned the entire prefix to a sibling. Preserve genuine
+    /// empty fragments, archives and any progress that can still be resumed.
+    static func isCompletedRowlessForkCopy(_ usage: CostUsageFileUsage) -> Bool {
+        usage.codexArchived != true && usage.codexScanComplete == true
+            && usage.codexForkAccountingState != nil && !usage.hasBufferedCodexForkRetryLines
+            && (usage.codexNextUsageRowIndex ?? 0) > 0 && usage.days.isEmpty
+            && usage.codexRequests?.requiredRows.isEmpty != false
+    }
+
     final class CodexScanHistoryHydrator {
         private let store: CostUsageStore
         let cacheRoot: URL?
@@ -5729,6 +5755,9 @@ enum CostUsageScanner {
                 let copies = siblings.subtracting(deleted)
                 guard copies.count > 1 else { continue }
                 try self.loadRows(copies, cache: &cache)
+                // Ordinals also advance outside the scan window. Without a contributing
+                // sibling, rowless files have no duplicate owner and keep their checkpoints.
+                guard copies.contains(where: { cache.files[$0]?.days.isEmpty == false }) else { continue }
                 var seen = CodexScanState()
                 // Use the longest available prefix first so a partial copy cannot mask
                 // the corresponding rows in an already complete file.
@@ -5739,11 +5768,13 @@ enum CostUsageScanner {
                     let right = cache.files[rhs]?.parsedBytes ?? 0
                     return left == right ? lhs < rhs : left > right
                 }) {
-                    guard let usage = cache.files[copy], usage.hasCurrentCodexParser,
-                          let rows = usage.codexRequests?.requiredRows else { continue }
+                    guard let usage = cache.files[copy], usage.hasCurrentCodexParser else { continue }
+                    let rows = usage.codexRequests?.requiredRows ?? []
                     let unique = CostUsageScanner.uniqueCodexRows(
                         rows: rows, sessionId: session, fileIdentity: copy, state: &seen)
-                    guard usage.codexArchived != true, unique.count < rows.count else { continue }
+                    guard usage.codexArchived != true else { continue }
+                    guard unique.count < rows.count || CostUsageScanner.isCompletedRowlessForkCopy(usage)
+                    else { continue }
                     let filtered = CostUsageScanner.codexFileUsageByFilteringRows(usage, rows: unique, context: context)
                     if unique.isEmpty, filtered.days.isEmpty, usage.codexScanComplete == true {
                         // An empty, complete cache would hide this copy if its sibling disappeared.

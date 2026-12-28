@@ -134,7 +134,7 @@ struct CostUsageForkBaselineReuseTests {
         defer { env.cleanup() }
         let earlyToken = phase >= 3
         let limit = phase == 0 || earlyToken ? 260 : 270
-        let fixture = try Fixture(env: env, earlyToken: earlyToken)
+        let fixture = try Fixture(env: env, outsideCount: earlyToken ? 1 : 0)
         _ = try fixture.scan(pass: 0, slice: 0)
         let folder = fixture.parent.deletingLastPathComponent()
         let child = folder.appendingPathComponent("child.jsonl")
@@ -158,13 +158,156 @@ struct CostUsageForkBaselineReuseTests {
         #expect(!remaining.pending)
     }
 
+    enum PreviousFork: CaseIterable, Sendable {
+        case complete, partial, interruptedRecovery
+    }
+
+    @Test(arguments: PreviousFork.allCases)
+    func `a replacement session does not wait for the previous fork parent`(previous: PreviousFork) throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env)
+        let initial = try fixture.scan(pass: 0, slice: previous == .complete ? 0 : 1024)
+        try fixture.appendPadding()
+        try fixture.appendParent(input: 110, second: 30)
+        let child = fixture.parent.deletingLastPathComponent().appendingPathComponent("child.jsonl")
+        var padding = ""
+        if previous == .interruptedRecovery {
+            var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            let anchor = try #require(initial.child.codexTokenIndexAnchor)
+            cache.files[child.path]?.codexPendingSourcePricing = [:]
+            cache.files[child.path]?.codexPendingSourcePricingAnchor = anchor
+            _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
+            let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            #expect(saved.files[child.path]?.codexPendingSourcePricing?.isEmpty == true)
+            #expect(saved.files[child.path]?.codexPendingSourcePricingAnchor == anchor)
+            padding = String(repeating: "x", count: 2048)
+        }
+        let replacement = try env.jsonl([
+            ["type": "session_meta", "timestamp": env.isoString(for: fixture.day), "payload": ["id": "standalone"]],
+            Fixture.token(env, day: fixture.day, input: 390, second: 41),
+            ["type": "padding", "text": padding],
+        ])
+        try Data(replacement.utf8).write(to: child, options: .atomic)
+        try FileManager.default.setAttributes(
+            [.modificationDate: fixture.day.addingTimeInterval(50)], ofItemAtPath: child.path)
+        let first = try fixture.scan(pass: 1, slice: 1024)
+        #expect(first.pending)
+        #expect(first.child.sessionId == "standalone")
+        #expect(first.child.forkedFromId == nil)
+        if previous == .interruptedRecovery { #expect(first.child.codexScanComplete == false) }
+        #expect(first.child.codexPendingSourcePricing == nil)
+        #expect(first.child.codexPendingSourcePricingAnchor == nil)
+        let row = try #require(first.child.codexRequests?.requiredRows.first)
+        #expect(row.unpricedTokens == nil)
+        #expect(row.pricingMode == "standard")
+        #expect(first.report.summary?.totalTokens == 490)
+        let final = try fixture.scan(pass: 2, slice: 0)
+        #expect(final.report.summary?.totalTokens == 500)
+        #expect(!final.pending)
+    }
+
+    @Test
+    func `a fork copy finishing on a padding tail can replace a deleted owner during catch up`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env)
+        let folder = fixture.parent.deletingLastPathComponent()
+        let child = folder.appendingPathComponent("child.jsonl")
+        let copy = folder.appendingPathComponent("copy.jsonl")
+        let payload = try Data(contentsOf: child)
+        let slice = Int64(payload.count)
+        try (payload + Data(env.jsonl([["type": "padding", "text": "tail"]]).utf8)).write(to: child)
+        try FileManager.default.setAttributes([.modificationDate: fixture.day], ofItemAtPath: child.path)
+        // Persist the actual prefix checkpoint with all its requests assigned to
+        // the complete owner. The duplicate only has a padding line left to read.
+        var prefix = try fixture.scan(pass: 0, slice: slice).child
+        #expect(prefix.parsedBytes == slice)
+        #expect(prefix.codexScanComplete == false)
+        _ = try fixture.scan(pass: 1, slice: 0)
+        try FileManager.default.copyItem(at: child, to: copy)
+        try FileManager.default.setAttributes(
+            [.modificationDate: fixture.day.addingTimeInterval(60)], ofItemAtPath: copy.path)
+        let metadata = CostUsageScanner.codexFileMetadata(fileURL: copy)
+        prefix.codexScanFileId = metadata.fileId
+        prefix.mtimeUnixMs = metadata.mtimeUnixMs
+        prefix.days = [:]
+        prefix.codexStandardTokens = nil
+        prefix.codexRequests = .loaded([])
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        cache.files[copy.path] = prefix
+        _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
+        func copyUsage() -> CostUsageFileUsage? {
+            CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome).files[copy.path]
+        }
+        let extra = String(repeating: "x", count: Int(slice * 3))
+        _ = try env.writeCodexSessionFile(
+            day: fixture.day,
+            filename: "work.jsonl",
+            contents: env.jsonl([
+                ["type": "session_meta", "payload": ["id": "work"]],
+                ["type": "padding", "text": extra],
+            ]))
+        #expect(copyUsage()?.codexScanComplete == false)
+        #expect(copyUsage()?.days.isEmpty == true)
+        let tail = try fixture.scan(pass: 3, slice: slice)
+        #expect(tail.pending)
+        #expect(tail.report.summary?.totalTokens == 260)
+        #expect(copyUsage() == nil)
+        try FileManager.default.removeItem(at: child)
+        var remaining = try fixture.scan(pass: 4, slice: slice)
+        for pass in 5...15 where remaining.pending {
+            #expect((remaining.report.summary?.totalTokens ?? 0) <= 260)
+            remaining = try fixture.scan(pass: pass, slice: slice)
+        }
+        #expect(!remaining.pending)
+        #expect(remaining.report.summary?.totalTokens == 260)
+        #expect(copyUsage()?.days[fixture.dayKey]?["gpt-5.4"] == [160, 0, 0])
+    }
+
+    @Test
+    func `both representations of a finished filtered fork lose their empty checkpoint`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env)
+        var child = try fixture.scan(pass: 0, slice: 0).child
+        child.days = [:]
+        child.codexRequests = nil
+        #expect(CostUsageScanner.isCompletedRowlessForkCopy(child))
+        child.codexRequests = .loaded([])
+        #expect(CostUsageScanner.isCompletedRowlessForkCopy(child))
+        child.codexScanComplete = false
+        #expect(!CostUsageScanner.isCompletedRowlessForkCopy(child))
+        child.codexScanComplete = true
+        child.codexArchived = true
+        #expect(!CostUsageScanner.isCompletedRowlessForkCopy(child))
+        child.codexArchived = false
+        child.codexNextUsageRowIndex = 0
+        #expect(!CostUsageScanner.isCompletedRowlessForkCopy(child))
+    }
+
+    @Test
+    func `copies containing only out of window requests retain the fork checkpoint`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env, outsideCount: 16)
+        let folder = fixture.parent.deletingLastPathComponent()
+        let child = folder.appendingPathComponent("child.jsonl")
+        try FileManager.default.copyItem(at: child, to: folder.appendingPathComponent("copy.jsonl"))
+        let result = try fixture.scan(pass: 0, slice: 0)
+        #expect(result.child.codexScanComplete == true)
+        #expect(result.child.days.isEmpty)
+        #expect(result.child.codexTokenIndexAnchor?.indexedBytes == result.child.size)
+        #expect(result.report.summary?.totalTokens == 100)
+    }
+
     private struct Fixture {
         let env: CostUsageTestEnvironment
         let day: Date
         let dayKey: String
         let parent: URL
 
-        init(env: CostUsageTestEnvironment, cutoff: Int = 1, earlyToken: Bool = false) throws {
+        init(env: CostUsageTestEnvironment, cutoff: Int = 1, outsideCount: Int = 0) throws {
             let day = try env.makeLocalNoon(year: 2026, month: 9, day: 1)
             self.env = env
             self.day = day
@@ -182,7 +325,7 @@ struct CostUsageForkBaselineReuseTests {
                 "payload": ["id": "child", "forked_from_id": "parent", "timestamp": fork],
             ]
             let rows = (1...16).map { index in
-                let date = earlyToken && index == 1 ? day.addingTimeInterval(-2 * 86400) : day
+                let date = index <= outsideCount ? day.addingTimeInterval(-2 * 86400) : day
                 return Self.token(env, day: date, input: 100 + index * 10, second: 3 + index)
             }
             let child = try env.writeCodexSessionFile(
@@ -229,11 +372,12 @@ struct CostUsageForkBaselineReuseTests {
                 now: self.day.addingTimeInterval(Double(60 + pass)),
                 options: options)
             let cache = CostUsageStoreAccess.read(cacheRoot: self.env.cacheRoot, home: self.env.codexStoreHome)
-            let child = try #require(cache.files.values.first { $0.sessionId == "child" })
+            let child = try #require(cache.files.values
+                .first { $0.sessionId == "child" || $0.sessionId == "standalone" })
             return try (child, #require(cache.codexScanCatchUpPending as Bool?), report)
         }
 
-        private static func token(
+        static func token(
             _ env: CostUsageTestEnvironment, day: Date, input: Int, second: Int) -> [String: Any]
         {
             [
