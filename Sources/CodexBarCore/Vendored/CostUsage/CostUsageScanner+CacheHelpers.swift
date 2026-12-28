@@ -784,7 +784,9 @@ extension CostUsageScanner {
             || recoveredCachedRows != retainedCachedRows
             ? Self.codexFileUsageByFilteringRows(migrated, rows: recoveredCachedRows, context: context)
             : migrated
-        if sessionAlreadyContributed, migratedCached.days.isEmpty, uniqueRows.isEmpty {
+        if sessionAlreadyContributed, migratedCached.days.isEmpty, uniqueRows.isEmpty,
+           Self.canRetireCodexCopy(fileUsage)
+        {
             Self.dropCachedCodexFile(path: input.metadata.path, cached: cached, cache: &cache)
             return true
         }
@@ -864,8 +866,6 @@ extension CostUsageScanner {
             metadata: input.metadata,
             range: context.range,
             recoveringSourceRows: recoveringSourceRows)
-        // Legacy rows can combine events that the corrected parser splits; do not merge them back.
-        let replaceCachedRows = context.dropDeferredCodexRows || input.cached?.hasCurrentCodexParser != true
         if context.dropDeferredCodexRows { sourcePricing = nil }
         let sourceAnchor = Self.codexSourcePricingAnchor(
             cached: input.cached, recoveringSourceRows: recoveringSourceRows)
@@ -882,6 +882,35 @@ extension CostUsageScanner {
             state.deferredCachePaths.insert(input.metadata.path)
             return
         }
+        try Self.applyCodexRescan(
+            .init(parsed: parsed, pricing: sourcePricing, anchor: sourceAnchor, archived: archiveResult != nil),
+            input: input,
+            context: context,
+            cache: &cache,
+            state: &state)
+    }
+
+    private struct CodexRescanSource {
+        let parsed: CodexParseResult
+        let pricing: [CodexSourcePricingKey: CodexPricingEvidence]?
+        let anchor: CostUsageCodexTokenIndexAnchor?
+        let archived: Bool
+    }
+
+    /// Keep the cache update's large file values off the stack while parsing
+    /// a fork, which can resolve its parent synchronously on the same worker.
+    private static func applyCodexRescan(
+        _ source: CodexRescanSource,
+        input: CodexFileScanInput,
+        context: CodexFileScanContext,
+        cache: inout CostUsageCache,
+        state: inout CodexScanState) throws
+    {
+        let parsed = source.parsed
+        var sourcePricing = source.pricing
+        let sourceAnchor = source.anchor
+        // Legacy rows can combine events that the corrected parser splits; do not merge them back.
+        let replaceCachedRows = context.dropDeferredCodexRows || input.cached?.hasCurrentCodexParser != true
         if let cached = input.cached {
             self.applyFileDays(cache: &cache, fileDays: cached.days, sign: -1)
         }
@@ -889,6 +918,10 @@ extension CostUsageScanner {
         // fork metadata, pricing, or out-of-window rows into the replacement.
         var current = input
         if let previousID = input.cached?.sessionId, let parsedID = parsed.sessionId, previousID != parsedID {
+            if input.cached?.days.isEmpty == false {
+                context.resources.scanHistoryHydrator.invalidateForkCopies(
+                    of: previousID, replacing: input.metadata.path, cache: &cache)
+            }
             current = CodexFileScanInput(fileURL: input.fileURL, metadata: input.metadata, cached: nil)
             // An empty recovery map marks unknown historical prices. New requests
             // belong to a different session and should use normal pricing.
@@ -955,7 +988,7 @@ extension CostUsageScanner {
             parsed.tokenSnapshots,
             checkCancellation: context.checkCancellation,
             workRecorder: context.workRecorder)
-        if archiveResult == nil {
+        if !source.archived {
             fileUsage.codexTokenIndexAnchor = Self.codexTokenIndexAnchor(
                 fileURL: input.fileURL, indexedBytes: parsed.parsedBytes)
         } else {
@@ -976,7 +1009,7 @@ extension CostUsageScanner {
         Self.retainCodexSourcePricing(&fileUsage, pricing: sourcePricing, anchor: sourceAnchor)
         fileUsage.codexPendingPricing = pendingPricing.isEmpty
             || (fileUsage.codexScanComplete == true && !fileUsage.hasBufferedCodexForkRetryLines) ? nil : pendingPricing
-        if archiveResult == nil, duplicateWithoutUniqueUsage,
+        if !source.archived, duplicateWithoutUniqueUsage, Self.canRetireCodexCopy(fileUsage),
            !parsed.rows.isEmpty || !Self.isCompleteEmptyCodexFragment(fileUsage)
         {
             cache.files.removeValue(forKey: input.metadata.path)

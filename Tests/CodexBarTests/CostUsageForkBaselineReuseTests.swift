@@ -207,8 +207,12 @@ struct CostUsageForkBaselineReuseTests {
         #expect(!final.pending)
     }
 
-    @Test
-    func `a fork copy finishing on a padding tail can replace a deleted owner during catch up`() throws {
+    enum OwnerChange: CaseIterable, Sendable {
+        case deleted, replacedFirst, replacedLast, replacedDuringLookback
+    }
+
+    @Test(arguments: OwnerChange.allCases)
+    func `a fork copy finishing on padding can replace a missing or reassigned owner`(change: OwnerChange) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let fixture = try Fixture(env: env)
@@ -240,29 +244,79 @@ struct CostUsageForkBaselineReuseTests {
         func copyUsage() -> CostUsageFileUsage? {
             CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome).files[copy.path]
         }
-        let extra = String(repeating: "x", count: Int(slice * 3))
-        _ = try env.writeCodexSessionFile(
-            day: fixture.day,
-            filename: "work.jsonl",
-            contents: env.jsonl([
-                ["type": "session_meta", "payload": ["id": "work"]],
-                ["type": "padding", "text": extra],
-            ]))
         #expect(copyUsage()?.codexScanComplete == false)
         #expect(copyUsage()?.days.isEmpty == true)
-        let tail = try fixture.scan(pass: 3, slice: slice)
-        #expect(tail.pending)
-        #expect(tail.report.summary?.totalTokens == 260)
-        #expect(copyUsage() == nil)
-        try FileManager.default.removeItem(at: child)
-        var remaining = try fixture.scan(pass: 4, slice: slice)
+        if change == .deleted {
+            let extra = String(repeating: "x", count: Int(slice * 3))
+            _ = try env.writeCodexSessionFile(
+                day: fixture.day,
+                filename: "work.jsonl",
+                contents: env.jsonl([
+                    ["type": "session_meta", "payload": ["id": "work"]],
+                    ["type": "padding", "text": extra],
+                ]))
+            let tail = try fixture.scan(pass: 3, slice: slice)
+            #expect(tail.pending)
+            #expect(tail.report.summary?.totalTokens == 260)
+            #expect(copyUsage() == nil)
+            try FileManager.default.removeItem(at: child)
+        } else {
+            let standalone = try env.jsonl([
+                ["type": "session_meta", "timestamp": env.isoString(for: fixture.day), "payload": ["id": "standalone"]],
+                Fixture.token(env, day: fixture.day, input: 390, second: 41),
+            ])
+            try Data(standalone.utf8).write(to: child, options: .atomic)
+            try FileManager.default.setAttributes(
+                [.modificationDate: fixture.day.addingTimeInterval(change == .replacedFirst ? 80 : 40)],
+                ofItemAtPath: child.path)
+        }
+        let expected = change == .deleted ? 260 : 650
+        let timed = change == .replacedDuringLookback
+        var remaining = try fixture.scan(pass: 4, slice: slice, timed: timed)
         for pass in 5...15 where remaining.pending {
-            #expect((remaining.report.summary?.totalTokens ?? 0) <= 260)
-            remaining = try fixture.scan(pass: pass, slice: slice)
+            #expect((remaining.report.summary?.totalTokens ?? 0) <= expected)
+            remaining = try fixture.scan(pass: pass, slice: slice, timed: timed)
         }
         #expect(!remaining.pending)
-        #expect(remaining.report.summary?.totalTokens == 260)
+        #expect(remaining.report.summary?.totalTokens == expected)
         #expect(copyUsage()?.days[fixture.dayKey]?["gpt-5.4"] == [160, 0, 0])
+        #expect(try fixture.scan(pass: 16, slice: 0).report.summary?.totalTokens == expected)
+    }
+
+    @Test
+    func `a longer fork copy crosses duplicate requests and padding before its unique tail`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env)
+        _ = try fixture.scan(pass: 0, slice: 0)
+        let folder = fixture.parent.deletingLastPathComponent()
+        let child = folder.appendingPathComponent("child.jsonl")
+        let copy = folder.appendingPathComponent("copy.jsonl")
+        let suffix = try env.jsonl([
+            ["type": "padding", "text": String(repeating: "x", count: 3100)],
+            Fixture.token(env, day: fixture.day, input: 270, second: 41),
+        ])
+        try (Data(contentsOf: child) + Data(suffix.utf8)).write(to: copy)
+        try FileManager.default.setAttributes(
+            [.modificationDate: fixture.day.addingTimeInterval(-10)], ofItemAtPath: copy.path)
+        var offset: Int64 = 0
+        for pass in 1...16 {
+            let result = try fixture.scan(pass: pass, slice: 1024)
+            let cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            let checkpoint = try #require(cache.files[copy.path])
+            let indexed = try #require(checkpoint.parsedBytes)
+            #expect(indexed > offset)
+            #expect(checkpoint.codexTokenIndexAnchor?.indexedBytes == indexed)
+            offset = indexed
+            #expect((result.report.summary?.totalTokens ?? 0) <= 270)
+            if !result.pending {
+                #expect(indexed == checkpoint.size)
+                #expect(result.report.summary?.totalTokens == 270)
+                break
+            }
+        }
+        #expect(offset == CostUsageScanner.codexFileMetadata(fileURL: copy).size)
+        #expect(try fixture.scan(pass: 17, slice: 0).report.summary?.totalTokens == 270)
     }
 
     @Test
@@ -277,8 +331,14 @@ struct CostUsageForkBaselineReuseTests {
         child.codexRequests = .loaded([])
         #expect(CostUsageScanner.isCompletedRowlessForkCopy(child))
         child.codexScanComplete = false
+        #expect(!CostUsageScanner.canRetireCodexCopy(child))
         #expect(!CostUsageScanner.isCompletedRowlessForkCopy(child))
         child.codexScanComplete = true
+        child.parsedBytes = child.size - 1
+        #expect(!CostUsageScanner.canRetireCodexCopy(child))
+        #expect(!CostUsageScanner.isCompletedRowlessForkCopy(child))
+        child.parsedBytes = child.size
+        #expect(CostUsageScanner.canRetireCodexCopy(child))
         child.codexArchived = true
         #expect(!CostUsageScanner.isCompletedRowlessForkCopy(child))
         child.codexArchived = false

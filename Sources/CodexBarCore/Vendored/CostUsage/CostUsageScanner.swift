@@ -5645,12 +5645,19 @@ enum CostUsageScanner {
             shouldRefresh: shouldRefresh)
     }
 
+    /// A duplicate prefix says nothing about the unparsed suffix. The logical
+    /// scan target can also end before physical EOF when the file has grown.
+    static func canRetireCodexCopy(_ usage: CostUsageFileUsage) -> Bool {
+        usage.codexScanComplete == true && (usage.parsedBytes ?? usage.size) >= usage.size
+            && usage.codexJSONLResumeState == nil && !usage.hasBufferedCodexForkRetryLines
+    }
+
     /// A final slice of padding can leave nil or empty rows if a previous
     /// pass already assigned the entire prefix to a sibling. Preserve genuine
     /// empty fragments, archives and any progress that can still be resumed.
     static func isCompletedRowlessForkCopy(_ usage: CostUsageFileUsage) -> Bool {
-        usage.codexArchived != true && usage.codexScanComplete == true
-            && usage.codexForkAccountingState != nil && !usage.hasBufferedCodexForkRetryLines
+        usage.codexArchived != true && self.canRetireCodexCopy(usage)
+            && usage.codexForkAccountingState != nil
             && (usage.codexNextUsageRowIndex ?? 0) > 0 && usage.days.isEmpty
             && usage.codexRequests?.requiredRows.isEmpty != false
     }
@@ -5662,6 +5669,7 @@ enum CostUsageScanner {
         private(set) var unloadedTokenPaths: Set<String>
         private var pathsByKey: [String: Set<String>] = [:]
         private var pathsBySessionID: [String: Set<String>] = [:]
+        private var displacedCopies: Set<String> = []
         private var keyByPath: [String: String] = [:]
         private var sessionIDByPath: [String: String] = [:]
 
@@ -5700,6 +5708,28 @@ enum CostUsageScanner {
                       usage.codexArchived == true || state.deferredRowPaths.remove(path) != nil,
                       let rows = usage.codexRequests?.requiredRows else { continue }
                 CostUsageScanner.rememberCodexRows(rows, sessionId: sessionID, fileIdentity: path, state: &state)
+            }
+        }
+
+        /// Called before the path moves to its new session. Surviving copies
+        /// may have ceded their entire prefix to that path in a prior pass.
+        func invalidateForkCopies(of session: String, replacing path: String, cache: inout CostUsageCache) {
+            guard let copies = self.pathsBySessionID[session] else { return }
+            for copy in copies where copy != path {
+                guard let usage = cache.files[copy], usage.codexForkAccountingState != nil,
+                      usage.codexArchived != true, !CostUsageScanner.isArchivedCodexRollout(copy)
+                else { continue }
+                cache.files[copy]?.forkBaselineDependencyKey = nil
+                cache.files[copy]?.codexScanComplete = false
+                self.displacedCopies.insert(copy)
+            }
+        }
+
+        func pendingForkCopies(in cache: CostUsageCache) -> [URL] {
+            self.displacedCopies.sorted().compactMap { path in
+                guard let usage = cache.files[path], usage.codexScanComplete == false,
+                      usage.forkBaselineDependencyKey == nil else { return nil }
+                return URL(fileURLWithPath: path)
             }
         }
 
@@ -5776,7 +5806,7 @@ enum CostUsageScanner {
                     guard unique.count < rows.count || CostUsageScanner.isCompletedRowlessForkCopy(usage)
                     else { continue }
                     let filtered = CostUsageScanner.codexFileUsageByFilteringRows(usage, rows: unique, context: context)
-                    if unique.isEmpty, filtered.days.isEmpty, usage.codexScanComplete == true {
+                    if unique.isEmpty, filtered.days.isEmpty, CostUsageScanner.canRetireCodexCopy(usage) {
                         // An empty, complete cache would hide this copy if its sibling disappeared.
                         CostUsageScanner.dropCachedCodexFile(path: copy, cached: usage, cache: &cache)
                         self.removeHistory(path: copy)
@@ -6477,7 +6507,13 @@ enum CostUsageScanner {
                 return Self.codexPathKey(URL(fileURLWithPath: path))
             })
             filePathsInScan.subtract(processedWithoutCachePathKeys)
-            let hasDeferredWork = scanResult.hasWaitingForks || scanBudget.resumedPartialFileCount > 0
+            // A displaced sibling may already have been visited, or be outside
+            // the selected page. Give it another turn under the usual budget.
+            let displaced = scanContext.resources.scanHistoryHydrator.pendingForkCopies(in: cache)
+            Self.appendCodexActiveLookbackPaths(displaced, state: &activeLookbackState)
+            filePathsInScan.formUnion(displaced.map { Self.codexPathKey($0) })
+            let hasDeferredWork = !displaced.isEmpty || scanResult.hasWaitingForks
+                || scanBudget.resumedPartialFileCount > 0
                 || scanBudget.deferredByBudgetFileCount > 0
                 || scanBudget.deferredByTimeBudgetFileCount > 0
             if !shouldBoundCatchUp, !options.forceRescan, scanBudget.hasTimeLimit,
