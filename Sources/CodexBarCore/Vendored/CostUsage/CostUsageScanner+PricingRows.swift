@@ -139,6 +139,7 @@ extension CostUsageScanner {
         private(set) var counts: [String: Int] = [:]
         private(set) var vendorNanos: [String: Int64] = [:]
         private(set) var hasNewEstimate = false
+        var unmetered = 0
         private(set) var hasUnpricedAppend = false
         private(set) var sums = CodexReportSums()
 

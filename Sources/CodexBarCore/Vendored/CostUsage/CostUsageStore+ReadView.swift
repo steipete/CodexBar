@@ -362,14 +362,20 @@ extension CostUsageCodexPreviousReport {
             guard pendingScanAt != nil, !evidence.hasUnpricedAppend, evidence.hasAppend,
                   !evidence.hasNewEstimate || pricingKey == CostUsageScanner.bundledCodexPricingKey,
                   let models = CostUsageStore.days(from: rows)[entry.date],
-                  let day = CostUsageScanner.makeCodexBilledDayEntry(
+                  var day = CostUsageScanner.makeCodexBilledDayEntry(
                       day: entry.date,
                       models: models,
-                      unmetered: entry.unmeteredRequestCount ?? 0,
+                      unmetered: evidence.unmetered,
                       sums: evidence.sums,
                       pricing: evidence.pricing),
                   (day.unpricedRequestCount ?? 0) == 0, day.totalTokens != nil, day.costUSD != nil
             else { continue }
+            // Vendor-only appends add no list-price comparisons. A matching charge
+            // does not tell us whether a saved request used a custom tariff.
+            if !evidence.hasNewEstimate {
+                day.cacheSavings = entry.cacheSavings
+                day.cacheSavings?.isPartial = true
+            }
             updates.append(day)
             let timeline = evidence.timeline(original: false)
             for timestamp in timeline.keys.sorted() {

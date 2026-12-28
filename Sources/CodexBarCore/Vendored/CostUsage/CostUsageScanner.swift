@@ -5735,7 +5735,13 @@ enum CostUsageScanner {
         }
         guard !changes.days.isEmpty else { return previous }
         changes.files = cache.files.filter { _, usage in
-            usage.days.keys.contains { changes.days[$0] != nil }
+            if usage.days.keys.contains(where: { changes.days[$0] != nil }) { return true }
+            // A missing-parent fork can affect coverage without contributing any day aggregates.
+            guard Self.isUnresolvedMissingParentFork(usage),
+                  let day = Self.codexForkDay(
+                      session: usage.codexSession, mtimeUnixMs: usage.mtimeUnixMs, calendar: range.calendar)
+            else { return false }
+            return changes.days[day] != nil
         }
         try history.loadRows(Set(changes.files.keys), cache: &changes)
         let report = Self.buildCodexReportFromCache(

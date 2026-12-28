@@ -977,6 +977,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "95029708477b4aab",
         "5e4a7bdf052638ae",
         "dfe84ab5a7150ece",
         "af2d40d27487f437",
@@ -1716,6 +1717,115 @@ extension CostUsageStoreTests {
         #expect(charges.hasUnpricedAppend)
     }
 
+    enum AdoptedCoverage: CaseIterable {
+        case resolved, missing, custom, list, absentDetails, invalidDetails
+    }
+
+    @Test(arguments: AdoptedCoverage.allCases)
+    func `adoption uses current fork coverage and keeps the original cache savings cohort`(
+        scenario: AdoptedCoverage) async throws
+    {
+        let fixture = try StoreFixture()
+        defer { fixture.remove() }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let start = try #require(calendar.date(from: DateComponents(year: 2026, month: 8, day: 3, hour: 12)))
+        let range = CostUsageScanner.CostUsageDayRange(since: start, until: start, calendar: calendar)
+        let day = range.sinceKey
+        let stamp = Int64(start.timeIntervalSince1970 * 1000)
+        let model = "gpt-5"
+        let rates = #"{"openai/gpt-5":{"input":1.25,"cacheRead":0.125,"output":10}}"#
+        let custom = scenario == .custom ? CostUsageCustomPricing.parse(Data(rates.utf8)) : .empty
+        var metadata = Self.metadata()
+        metadata.timeZoneIdentifier = calendar.timeZone.identifier
+        if scenario != .custom { metadata.pricingKey = CostUsageScanner.bundledCodexPricingKey }
+        func cache(appending: Bool) -> CostUsageCache {
+            var cache = CostUsageCache(timeZoneIdentifier: metadata.timeZoneIdentifier, roots: metadata.rootMtimes)
+            let rows = (0..<(appending ? 2 : 1)).map { index in
+                CostUsageScanner.CodexUsageRow(
+                    day: day,
+                    model: model,
+                    turnID: nil,
+                    eventIndex: index,
+                    timestampUnixMs: stamp + Int64(index),
+                    input: 1000,
+                    cached: index == 0 ? 900 : 0,
+                    output: 0,
+                    knownCostNanos: index == 0 ? nil : 1,
+                    pricingMode: "standard")
+            }
+            cache.days = [day: [model: [rows.count * 1000, 900, 0]]]
+            cache.files["/synthetic/usage.jsonl"] = CostUsageScanner.makeFileUsage(
+                mtimeUnixMs: stamp,
+                size: 100,
+                days: cache.days,
+                parsedBytes: 50,
+                sessionId: "usage",
+                codexRows: rows,
+                codexScanComplete: false)
+            if scenario == .resolved || scenario == .missing {
+                let missing = (scenario == .missing) == appending
+                cache.files["/synthetic/fork.jsonl"] = CostUsageScanner.makeFileUsage(
+                    mtimeUnixMs: stamp + 86_400_000,
+                    size: 10,
+                    days: [:],
+                    parsedBytes: 10,
+                    sessionId: "child",
+                    forkedFromId: "parent",
+                    forkBaselineDependencyKey: missing ? "file|child|inherited|missing|parent" : "file|parent",
+                    codexSession: .init(startedAtUnixMs: stamp),
+                    codexRows: [],
+                    codexScanComplete: true)
+            }
+            return cache
+        }
+        func report(_ cache: CostUsageCache) -> CostUsageDailyReport {
+            CostUsageScanner.buildCodexReportFromCache(
+                cache: cache, range: range, modelsDevCatalog: ModelsDevCatalog(providers: [:]), customPricing: custom)
+        }
+        let original = cache(appending: false)
+        let appended = cache(appending: true)
+        let retained = try #require(CostUsageCodexPreviousReport(
+            report: report(original), cache: original, reportSinceKey: day, reportUntilKey: day))
+        let normal = report(appended)
+        let expected = try #require(normal.data.first)
+        #expect(expected.unmeteredRequestCount == (scenario == .missing ? 1 : nil))
+        #expect(expected.cacheSavings?.isDisplayable == (scenario != .custom))
+        #expect(expected.cacheSavings?.isPartial == true)
+        let hash = "f73e4ddd891a7e1f"
+        let predecessor = CostUsageStore(
+            cacheRoot: fixture.root,
+            schemaVersion: CostUsageStore.combinedSchemaVersion(
+                base: CostUsageStore.baseSchemaVersion, parserHash: hash),
+            parserHash: hash)
+        _ = predecessor.syncSaveCodexCache(
+            appended, calendar: calendar, requestedScanWindow: (sinceKey: day, untilKey: day))
+        if scenario == .absentDetails || scenario == .invalidDetails {
+            // Normal restore skips files without decodable session details, even with a current mtime.
+            var file = Self.file(path: "/synthetic/incomplete.jsonl", day: day)
+            file.mtimeUnixMs = stamp
+            file.scanState.detailsPayload = scenario == .absentDetails ? nil : Data([0xFF])
+            var lineage = Self.lineage(path: file.path)
+            lineage.dependencyKey = nil
+            #expect(await predecessor.upsertFile(file))
+            #expect(await predecessor.upsertForkLineage(lineage))
+        }
+        metadata.previousReportPayload = try JSONEncoder().encode(retained)
+        #expect(await predecessor.setMetadata(metadata))
+        let current = CostUsageStore(cacheRoot: fixture.root)
+        let adopted = await current.fetchMetadata()
+        let prior = try JSONDecoder().decode(
+            CostUsageCodexPreviousReport.self, from: #require(adopted.previousReportPayload))
+        let actual = try #require(prior.data.first)
+        #expect(actual.totalTokens == 2000)
+        #expect(actual.costUSD == expected.costUSD)
+        #expect(actual.unmeteredRequestCount == expected.unmeteredRequestCount)
+        #expect(actual.cacheSavings == expected.cacheSavings)
+        let sameCount = prior.advancing(with: normal, range: range, updatedAt: 200)
+        #expect(sameCount.data.first?.unmeteredRequestCount == expected.unmeteredRequestCount)
+        #expect(sameCount.data.first?.cacheSavings == expected.cacheSavings)
+    }
+
     enum CommittedAppend: CaseIterable {
         case valid, corrected, estimated, unknownRates, conflictingTimestamp, conflictingAmount, conflictingModelCost,
              missingRow
@@ -2016,6 +2126,7 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "95029708477b4aab",
             "5e4a7bdf052638ae",
             "dfe84ab5a7150ece",
             "af2d40d27487f437",

@@ -27,18 +27,22 @@ extension CostUsageScanner {
             guard self.isUnresolvedMissingParentFork(usage),
                   !(sessions?[path]?.hasBilledTokens ?? self.codexFileHasBilledTokens(usage))
             else { continue }
-            let unixMs = usage.codexSession?.startedAtUnixMs
-                ?? usage.codexSession?.latestActivityUnixMs
-                ?? usage.mtimeUnixMs
-            guard unixMs > 0 else { continue }
-            let dayKey = CostUsageDayRange.dayKey(
-                from: Date(timeIntervalSince1970: TimeInterval(unixMs) / 1000),
-                calendar: range.calendar)
-            guard CostUsageDayRange.isInRange(dayKey: dayKey, since: range.sinceKey, until: range.untilKey)
+            guard let dayKey = self.codexForkDay(
+                session: usage.codexSession, mtimeUnixMs: usage.mtimeUnixMs, calendar: range.calendar),
+                range.contains(dayKey)
             else { continue }
             counts[dayKey, default: 0] += 1
         }
         return counts
+    }
+
+    static func codexForkDay(
+        session: CostUsageCodexSessionMetadata?, mtimeUnixMs: Int64, calendar: Calendar) -> String?
+    {
+        let unixMs = session?.startedAtUnixMs ?? session?.latestActivityUnixMs ?? mtimeUnixMs
+        guard unixMs > 0 else { return nil }
+        return CostUsageDayRange.dayKey(
+            from: Date(timeIntervalSince1970: TimeInterval(unixMs) / 1000), calendar: calendar)
     }
 
     static func isUnresolvedMissingParentFork(_ usage: CostUsageFileUsage) -> Bool {

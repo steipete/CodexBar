@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "95029708477b4aab",
         "5e4a7bdf052638ae",
         "dfe84ab5a7150ece", // Replay rounded vendor charges and older hourly history.
         "af2d40d27487f437", // Verify long runs and reordered charges in retained reports.
@@ -250,6 +251,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "95029708477b4aab",
             "5e4a7bdf052638ae",
             "dfe84ab5a7150ece",
             "af2d40d27487f437",
@@ -1160,7 +1162,63 @@ extension CostUsageStore {
                 }
             }
         }
+        let replacements = Set(charges.filter(\.value.hasAppend).keys)
+        if !replacements.isEmpty {
+            let counts = try self.retainedForkCoverage(database, home: home, calendar: calendar, days: replacements)
+            for (day, count) in counts {
+                charges[day]?.unmetered = count
+            }
+        }
         return charges
+    }
+
+    /// Missing-parent sessions without a day aggregate are invisible to the billed-row query.
+    private func retainedForkCoverage(
+        _ database: OpaquePointer, home: String, calendar: Calendar, days: Set<String>) throws -> [String: Int]
+    {
+        let query = try Self.prepare(database, """
+        SELECT f.path, l.dependency_key FROM fork_lineage l JOIN files f ON f.id = l.file_id
+        WHERE f.home = ? AND l.forked_from_id IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM file_day_aggregates a WHERE a.file_id = f.id
+              AND (a.input_tokens > 0 OR a.cached_tokens > 0 OR a.output_tokens > 0)
+          )
+        """)
+        defer { sqlite3_finalize(query) }
+        Self.bind(home, to: query, at: 1)
+        var counts: [String: Int] = [:]
+        var result = sqlite3_step(query)
+        while result == SQLITE_ROW {
+            defer { result = sqlite3_step(query) }
+            guard Self.columnText(query, at: 1).map(CostUsageScanner.codexDependencyIsMissing) ?? true,
+                  let path = Self.columnText(query, at: 0), let file = try Self.readFile(database, path: path),
+                  !file.belongsToOpenCodeLocalHistory, let payload = file.scanState.detailsPayload
+            else { continue }
+            self.scopedReadWorkRecorderForTesting?.recordFileDetailsDecode()
+            guard let details = try? JSONDecoder().decode(StoredFileDetails.self, from: payload),
+                  let day = CostUsageScanner.codexForkDay(
+                      session: details.session, mtimeUnixMs: file.mtimeUnixMs, calendar: calendar),
+                  days.contains(day) else { continue }
+            guard details.hasRows else {
+                counts[day, default: 0] += 1
+                continue
+            }
+            var billed: Bool? = false
+            try Self.forEachCodexSession(
+                database,
+                home: home,
+                recorder: self.scopedReadWorkRecorderForTesting,
+                path: path,
+                strings: .init(includesMirrorKeys: false))
+            { session, rows in
+                billed = session.storedRowCount == rows.count
+                    ? rows.contains { $0.input > 0 || $0.output > 0 || $0.cached > 0 } : nil
+            }
+            guard let billed else { throw StoreError.invalidData }
+            if !billed { counts[day, default: 0] += 1 }
+        }
+        guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
+        return counts
     }
 
     private func retainedCreatorAccount(_ database: OpaquePointer, path: String) -> Bool? {
