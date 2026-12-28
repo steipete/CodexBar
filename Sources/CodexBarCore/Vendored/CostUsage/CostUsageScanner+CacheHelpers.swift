@@ -794,7 +794,7 @@ extension CostUsageScanner {
             ? Self.codexFileUsageByFilteringRows(migrated, rows: recoveredCachedRows, context: context)
             : migrated
         if sessionAlreadyContributed, migratedCached.days.isEmpty, uniqueRows.isEmpty,
-           Self.canRetireCodexCopy(fileUsage)
+           fileUsage.codexForkAccountingState == nil, Self.canRetireCodexCopy(fileUsage)
         {
             Self.dropCachedCodexFile(path: input.metadata.path, cached: cached, cache: &cache)
             return true
@@ -953,15 +953,25 @@ extension CostUsageScanner {
             metadata: input.metadata,
             sessionId: sessionId,
             preserveCachedRows: sourcePricing == nil)
-        try context.resources.scanHistoryHydrator.rememberCopies(for: sessionId, cache: &cache, state: &state)
-        let parsedUniqueRows = Self.uniqueCodexRows(
-            rows: parsed.rows,
-            sessionId: sessionId,
-            fileIdentity: input.metadata.path,
-            deferCrossFileCheck: fileUsage.codexForkAccountingState != nil
-                && context.resources.scanHistoryHydrator.isIndexedForkOwner(
-                    path: input.metadata.path, session: sessionId),
-            state: &state)
+        let history = context.resources.scanHistoryHydrator
+        let parsedUniqueRows: [CodexUsageRow]
+        if source.archived, fileUsage.codexForkAccountingState != nil {
+            // An earlier archive in this batch may have seen our old tail. The
+            // archive reader removed our own entry, so only surviving siblings count.
+            var siblings = CodexScanState()
+            try history.rememberCopies(for: sessionId, cache: &cache, state: &siblings, includePlain: true)
+            parsedUniqueRows = Self.uniqueCodexRows(
+                rows: parsed.rows, sessionId: sessionId, fileIdentity: input.metadata.path, state: &siblings)
+        } else {
+            try history.rememberCopies(for: sessionId, cache: &cache, state: &state)
+            parsedUniqueRows = Self.uniqueCodexRows(
+                rows: parsed.rows,
+                sessionId: sessionId,
+                fileIdentity: input.metadata.path,
+                deferCrossFileCheck: fileUsage.codexForkAccountingState != nil
+                    && history.shouldReconcileForkRows(path: input.metadata.path, session: sessionId),
+                state: &state)
+        }
         let uniqueRows = Self.codexRowsWithRetainedPricing(
             parsedUniqueRows,
             source: (sourcePricing, parsed, sourceAnchor?.indexedBytes),

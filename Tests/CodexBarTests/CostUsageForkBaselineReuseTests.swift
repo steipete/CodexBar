@@ -208,79 +208,30 @@ struct CostUsageForkBaselineReuseTests {
     }
 
     enum OwnerChange: CaseIterable, Sendable {
-        case deleted, replacedFirst, replacedLast, replacedDuringLookback
+        case deleted, deletedDuringLookback, compressedDuringLookback, compressedWithTail
+        case deletedWhenCopyStarts, deletedWhenCopyFinishes
+        case replacedFirst, replacedLast, replacedDuringLookback
+
+        var compressesCopy: Bool {
+            self == .compressedDuringLookback || self == .compressedWithTail
+        }
+
+        var queuesCopy: Bool {
+            self == .deletedDuringLookback || self.compressesCopy
+        }
     }
 
     @Test(arguments: OwnerChange.allCases)
-    func `a fork copy finishing on padding can replace a missing or reassigned owner`(change: OwnerChange) throws {
+    func `a fork copy with a filtered prefix can replace a missing or reassigned owner`(change: OwnerChange) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
-        let fixture = try Fixture(env: env)
+        let fixture = try Fixture(env: env, readArchives: change.compressesCopy)
         let folder = fixture.parent.deletingLastPathComponent()
         let child = folder.appendingPathComponent("child.jsonl")
-        let copy = folder.appendingPathComponent("copy.jsonl")
-        let payload = try Data(contentsOf: child)
-        let slice = Int64(payload.count)
-        try (payload + Data(env.jsonl([["type": "padding", "text": "tail"]]).utf8)).write(to: child)
-        try FileManager.default.setAttributes([.modificationDate: fixture.day], ofItemAtPath: child.path)
-        // Persist the actual prefix checkpoint with all its requests assigned to
-        // the complete owner. The duplicate only has a padding line left to read.
-        var prefix = try fixture.scan(pass: 0, slice: slice).child
-        #expect(prefix.parsedBytes == slice)
-        #expect(prefix.codexScanComplete == false)
-        _ = try fixture.scan(pass: 1, slice: 0)
-        try FileManager.default.copyItem(at: child, to: copy)
-        try FileManager.default.setAttributes(
-            [.modificationDate: fixture.day.addingTimeInterval(60)], ofItemAtPath: copy.path)
-        let metadata = CostUsageScanner.codexFileMetadata(fileURL: copy)
-        prefix.codexScanFileId = metadata.fileId
-        prefix.mtimeUnixMs = metadata.mtimeUnixMs
-        prefix.days = [:]
-        prefix.codexStandardTokens = nil
-        prefix.codexRequests = .loaded([])
-        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
-        cache.files[copy.path] = prefix
-        _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
-        func copyUsage() -> CostUsageFileUsage? {
-            CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome).files[copy.path]
-        }
-        #expect(copyUsage()?.codexScanComplete == false)
-        #expect(copyUsage()?.days.isEmpty == true)
-        if change == .deleted {
-            let extra = String(repeating: "x", count: Int(slice * 3))
-            _ = try env.writeCodexSessionFile(
-                day: fixture.day,
-                filename: "work.jsonl",
-                contents: env.jsonl([
-                    ["type": "session_meta", "payload": ["id": "work"]],
-                    ["type": "padding", "text": extra],
-                ]))
-            let tail = try fixture.scan(pass: 3, slice: slice)
-            #expect(tail.pending)
-            #expect(tail.report.summary?.totalTokens == 260)
-            #expect(copyUsage() == nil)
-            try FileManager.default.removeItem(at: child)
-        } else {
-            let standalone = try env.jsonl([
-                ["type": "session_meta", "timestamp": env.isoString(for: fixture.day), "payload": ["id": "standalone"]],
-                Fixture.token(env, day: fixture.day, input: 390, second: 41),
-            ])
-            try Data(standalone.utf8).write(to: child, options: .atomic)
-            try FileManager.default.setAttributes(
-                [.modificationDate: fixture.day.addingTimeInterval(change == .replacedFirst ? 80 : 40)],
-                ofItemAtPath: child.path)
-        }
-        let expected = change == .deleted ? 260 : 650
-        let timed = change == .replacedDuringLookback
-        var remaining = try fixture.scan(pass: 4, slice: slice, timed: timed)
-        for pass in 5...15 where remaining.pending {
-            #expect((remaining.report.summary?.totalTokens ?? 0) <= expected)
-            remaining = try fixture.scan(pass: pass, slice: slice, timed: timed)
-        }
-        #expect(!remaining.pending)
-        #expect(remaining.report.summary?.totalTokens == expected)
-        #expect(copyUsage()?.days[fixture.dayKey]?["gpt-5.4"] == [160, 0, 0])
-        #expect(try fixture.scan(pass: 16, slice: 0).report.summary?.totalTokens == expected)
+        let copy = folder.appendingPathComponent(change.queuesCopy ? "rollout-copy.jsonl" : "copy.jsonl")
+        let slice = try fixture.seedFilteredCopy(of: child, to: copy, change: change)
+        try fixture.changeOwner(change, child: child, copy: copy, slice: slice)
+        try fixture.checkRecoveredCopy(copy, slice: slice, change: change)
     }
 
     @Test
@@ -410,6 +361,143 @@ struct CostUsageForkBaselineReuseTests {
     }
 
     @Test
+    func `a listed fork moving to the archive directory keeps its separate requests`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env)
+        let folder = fixture.parent.deletingLastPathComponent()
+        let child = folder.appendingPathComponent("rollout-child.jsonl")
+        try FileManager.default.moveItem(at: folder.appendingPathComponent("child.jsonl"), to: child)
+        let copy = folder.appendingPathComponent("copy.jsonl")
+        try fixture.writeDistinctCopy(of: child, to: copy)
+        let initial = try fixture.scan(pass: 0, slice: 0)
+        #expect(initial.report.summary?.totalTokens == 270)
+        let recorder = CostUsageScanner.CodexScanWorkRecorder()
+        var moved = false
+        let during = try fixture.scan(pass: 1, slice: 0, recorder: recorder) {
+            guard !moved, recorder.attemptedCodexFilePaths().contains(copy.path) else { return }
+            try FileManager.default.moveItem(
+                at: child, to: env.codexArchivedSessionsRoot.appendingPathComponent(child.lastPathComponent))
+            moved = true
+        }
+        #expect(moved)
+        #expect(during.report.summary?.totalTokens == 270)
+        let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(saved.files[child.path]?.codexScanFileId == "zstd:missing")
+        #expect(try fixture.scan(pass: 2, slice: 0).report.summary?.totalTokens == 270)
+    }
+
+    @Test(arguments: [false, true])
+    func `a narrow scan keeps a missing fork copy that billed only earlier days`(newCopy: Bool) throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env, outsideCount: 16)
+        let earlier = fixture.day.addingTimeInterval(-2 * 86400)
+        let key = CostUsageScanner.CostUsageDayRange.dayKey(from: earlier)
+        let folder = fixture.parent.deletingLastPathComponent()
+        let child = folder.appendingPathComponent("child.jsonl")
+        let copy = folder.appendingPathComponent("copy.jsonl")
+        if !newCopy { try fixture.writeDistinctCopy(of: child, to: copy) }
+        let first = try fixture.scan(pass: 0, slice: 0, since: earlier)
+        #expect(first.report.summary?.totalTokens == (newCopy ? 260 : 270))
+        let before = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let old = try #require(before.files[child.path])
+        #expect(old.codexRows?.count == 16)
+        if newCopy { try fixture.writeDistinctCopy(of: child, to: copy) }
+        try FileManager.default.removeItem(at: child)
+        let narrow = try fixture.scan(pass: 1, slice: 0)
+        #expect(narrow.report.summary?.totalTokens == 110)
+        let after = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(after.files[child.path]?.codexRows?.count == 16)
+        #expect(after.files[child.path]?.days[key] == old.days[key])
+        #expect(after.days[key] == before.days[key])
+    }
+
+    @Test(arguments: [false, true])
+    func `replacing a missing fork in a narrow scan recovers its earlier prefix`(compressed: Bool) throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env, outsideCount: 1, readArchives: compressed)
+        let earlier = fixture.day.addingTimeInterval(-2 * 86400)
+        let key = CostUsageScanner.CostUsageDayRange.dayKey(from: earlier)
+        let folder = fixture.parent.deletingLastPathComponent()
+        let child = folder.appendingPathComponent("child.jsonl")
+        let copy = folder.appendingPathComponent("rollout-copy.jsonl")
+        let first = try fixture.scan(pass: 0, slice: 0, since: earlier)
+        #expect(first.report.summary?.totalTokens == 260)
+        var contents = try Data(contentsOf: child)
+        let tail = Fixture.token(env, day: fixture.day, input: 270, second: 41)
+        try contents.append(Data(env.jsonl([tail]).utf8))
+        try contents.write(to: copy)
+        try FileManager.default.setAttributes(
+            [.modificationDate: fixture.day.addingTimeInterval(-1)], ofItemAtPath: copy.path)
+        let before = try fixture.scan(pass: 1, slice: 0, since: earlier)
+        #expect(before.report.summary?.totalTokens == 270)
+        let stored = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(stored.files[copy.path]?.codexRows?.count == 1)
+        if compressed {
+            let text = try String(contentsOf: copy, encoding: .utf8)
+            try CostUsageArchivedRolloutTests.frame(text).write(to: copy.appendingPathExtension("zst"))
+            try FileManager.default.removeItem(at: copy)
+        }
+        try FileManager.default.removeItem(at: child)
+
+        var narrow = try fixture.scan(pass: 2, slice: 0)
+        if compressed {
+            #expect(narrow.pending)
+            narrow = try fixture.scan(pass: 3, slice: 0)
+        }
+        #expect(!narrow.pending)
+        #expect(narrow.report.summary?.totalTokens == 260)
+        #expect(narrow.child.days[key] == first.child.days[key])
+        let wide = try fixture.scan(pass: 4, slice: 0, since: earlier)
+        #expect(wide.report.summary?.totalTokens == 270)
+        // Regrouping the same requests from two files into one can move the final bit.
+        let oldCost = try #require(before.report.summary?.totalCostUSD)
+        let recoveredCost = try #require(wide.report.summary?.totalCostUSD)
+        #expect(abs(recoveredCost - oldCost) <= oldCost.ulp)
+        #expect(wide.child.codexRows?.count == 17)
+    }
+
+    @Test
+    func `archived copies recover one shared prefix and both independent tails`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env, readArchives: true)
+        let folder = fixture.parent.deletingLastPathComponent()
+        let child = folder.appendingPathComponent("child.jsonl")
+        let prefix = try Data(contentsOf: child)
+        let initial = try fixture.scan(pass: 0, slice: 0)
+        #expect(initial.report.summary?.totalTokens == 260)
+        let copies = ["rollout-b.jsonl", "rollout-c.jsonl"].map { folder.appendingPathComponent($0) }
+        for (index, copy) in copies.enumerated() {
+            let token = Fixture.token(env, day: fixture.day, input: 270 + index * 10, second: 41 + index)
+            let contents = try prefix + Data(env.jsonl([token]).utf8)
+            try contents.write(to: copy)
+            try FileManager.default.setAttributes(
+                [.modificationDate: fixture.day.addingTimeInterval(-1)], ofItemAtPath: copy.path)
+        }
+        #expect(try fixture.scan(pass: 1, slice: 0).report.summary?.totalTokens == 290)
+        for copy in copies {
+            let text = try String(contentsOf: copy, encoding: .utf8)
+            try CostUsageArchivedRolloutTests.frame(text).write(to: copy.appendingPathExtension("zst"))
+            try FileManager.default.removeItem(at: copy)
+        }
+        let replacement = try env.jsonl([
+            ["type": "session_meta", "timestamp": env.isoString(for: fixture.day), "payload": ["id": "standalone"]],
+            Fixture.token(env, day: fixture.day, input: 390, second: 1),
+        ])
+        try Data(replacement.utf8).write(to: child, options: .atomic)
+        #expect(try fixture.scan(pass: 2, slice: 0).pending)
+        let restored = try fixture.scan(pass: 3, slice: 0)
+        #expect(!restored.pending)
+        #expect(restored.report.summary?.totalTokens == 680)
+        let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(copies.compactMap { saved.files[$0.path]?.codexRows?.count }.sorted() == [1, 17])
+        #expect(try fixture.scan(pass: 4, slice: 0).report.summary?.totalTokens == 680)
+    }
+
+    @Test
     func `a narrow scan keeps earlier fork requests with their retained totals`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
@@ -450,8 +538,10 @@ struct CostUsageForkBaselineReuseTests {
         let day: Date
         let dayKey: String
         let parent: URL
+        let archives: CostUsageScanner.CodexArchives.Pause?
 
-        init(env: CostUsageTestEnvironment, cutoff: Int = 1, outsideCount: Int = 0) throws {
+        init(env: CostUsageTestEnvironment, cutoff: Int = 1, outsideCount: Int = 0, readArchives: Bool = false) throws {
+            self.archives = readArchives ? CostUsageScanner.CodexArchives.Pause() : nil
             let day = try env.makeLocalNoon(year: 2026, month: 9, day: 1)
             self.env = env
             self.day = day
@@ -480,6 +570,166 @@ struct CostUsageForkBaselineReuseTests {
                 [.modificationDate: day.addingTimeInterval(1)], ofItemAtPath: self.parent.path)
         }
 
+        func seedFilteredCopy(of child: URL, to copy: URL, change: OwnerChange) throws -> Int64 {
+            let payload = try Data(contentsOf: child)
+            let slice = Int64(payload.count)
+            let tail: [String: Any] = change == .compressedWithTail
+                ? Self.token(self.env, day: self.day, input: 270, second: 41)
+                : ["type": "padding", "text": "tail"]
+            let full = try payload + Data(self.env.jsonl([tail]).utf8)
+            try full.write(to: child)
+            try FileManager.default.setAttributes([.modificationDate: self.day], ofItemAtPath: child.path)
+            // Persist the actual prefix checkpoint with all its requests assigned to
+            // the complete owner. Only the copy has the optional final request.
+            var prefix = try self.scan(pass: 0, slice: slice).child
+            #expect(prefix.parsedBytes == slice)
+            #expect(prefix.codexScanComplete == false)
+            if change == .compressedWithTail { try payload.write(to: child) }
+            _ = try self.scan(pass: 1, slice: 0)
+            try full.write(to: copy)
+            try FileManager.default.setAttributes(
+                [.modificationDate: self.day.addingTimeInterval(60)], ofItemAtPath: copy.path)
+            let metadata = CostUsageScanner.codexFileMetadata(fileURL: copy)
+            prefix.codexScanFileId = metadata.fileId
+            prefix.mtimeUnixMs = metadata.mtimeUnixMs
+            prefix.days = [:]
+            prefix.codexStandardTokens = nil
+            prefix.codexRequests = .loaded([])
+            var cache = CostUsageStoreAccess.read(cacheRoot: self.env.cacheRoot, home: self.env.codexStoreHome)
+            cache.files[copy.path] = prefix
+            if change.queuesCopy {
+                // Only the copy and parent are queued. The original disappears after
+                // the copy finishes its last slice, but before batch reconciliation.
+                let roots = try #require(cache.roots).keys.sorted()
+                cache.codexActiveLookbackState = try .init(
+                    scanSinceKey: #require(cache.scanSinceKey),
+                    rootPaths: roots,
+                    completedRootPaths: roots,
+                    pendingFilePaths: [copy.path, self.parent.path])
+            }
+            _ = CostUsageStoreAccess.replace(cacheRoot: self.env.cacheRoot, home: self.env.codexStoreHome, cache: cache)
+            return slice
+        }
+
+        func changeOwner(_ change: OwnerChange, child: URL, copy: URL, slice: Int64) throws {
+            func copyUsage() -> CostUsageFileUsage? {
+                CostUsageStoreAccess.read(cacheRoot: self.env.cacheRoot, home: self.env.codexStoreHome).files[copy.path]
+            }
+            #expect(copyUsage()?.codexScanComplete == false)
+            #expect(copyUsage()?.days.isEmpty == true)
+            if change.queuesCopy {
+                let recorder = CostUsageScanner.CodexScanWorkRecorder()
+                var removed = false
+                let tail = try self.scan(pass: 3, slice: slice, recorder: recorder) {
+                    guard !removed, recorder.attemptedCodexFilePaths().contains(self.parent.path) else { return }
+                    #expect(recorder.attemptedCodexFilePaths().contains(copy.path))
+                    if change.compressesCopy {
+                        let text = try String(contentsOf: copy, encoding: .utf8)
+                        try CostUsageArchivedRolloutTests.frame(text).write(to: copy.appendingPathExtension("zst"))
+                        try FileManager.default.removeItem(at: copy)
+                    }
+                    try FileManager.default.removeItem(at: child)
+                    removed = true
+                }
+                #expect(removed)
+                #expect(!recorder.attemptedCodexFilePaths().contains(child.path))
+                #expect(tail.pending)
+                let saved = CostUsageStoreAccess.read(cacheRoot: self.env.cacheRoot, home: self.env.codexStoreHome)
+                #expect(saved.files[child.path] == nil)
+                #expect(saved.files[copy.path]?.codexScanComplete == false)
+                if change.compressesCopy {
+                    #expect(saved.files[copy.path]?.codexArchived == true)
+                    #expect(saved.codexActiveLookbackState?.pendingFilePaths.contains(copy.path) != true)
+                    if change == .compressedWithTail {
+                        #expect(saved.files[copy.path]?.codexRows?.count == 1)
+                        #expect(saved.files[copy.path]?.days[self.dayKey]?["gpt-5.4"] == [10, 0, 0])
+                    }
+                } else {
+                    #expect(saved.files[copy.path]?.forkBaselineDependencyKey == nil)
+                    #expect(saved.codexActiveLookbackState?.pendingFilePaths.contains(copy.path) == true)
+                }
+            } else if change == .deleted {
+                let extra = String(repeating: "x", count: Int(slice * 3))
+                _ = try self.env.writeCodexSessionFile(
+                    day: self.day,
+                    filename: "work.jsonl",
+                    contents: self.env.jsonl([
+                        ["type": "session_meta", "payload": ["id": "work"]],
+                        ["type": "padding", "text": extra],
+                    ]))
+                let tail = try self.scan(pass: 3, slice: slice)
+                #expect(tail.pending)
+                #expect(tail.report.summary?.totalTokens == 260)
+                #expect(copyUsage() == nil)
+                try FileManager.default.removeItem(at: child)
+            } else if change == .deletedWhenCopyStarts || change == .deletedWhenCopyFinishes {
+                try FileManager.default.setAttributes(
+                    [.modificationDate: self.day.addingTimeInterval(80)], ofItemAtPath: child.path)
+                let recorder = CostUsageScanner.CodexScanWorkRecorder()
+                let trigger = change == .deletedWhenCopyStarts ? copy : self.parent
+                var removed = false
+                let batch = try self.scan(pass: 3, slice: 0, recorder: recorder) {
+                    let attempted = recorder.attemptedCodexFilePaths()
+                    guard !removed, attempted.contains(trigger.path) else { return }
+                    #expect(attempted.contains(child.path))
+                    #expect(attempted.contains(copy.path))
+                    try FileManager.default.removeItem(at: child)
+                    removed = true
+                }
+                #expect(removed)
+                #expect(batch.pending || batch.report.summary?.totalTokens == 260)
+                #expect(copyUsage() != nil)
+            } else {
+                let standalone = try self.env.jsonl([
+                    [
+                        "type": "session_meta",
+                        "timestamp": self.env.isoString(for: self.day),
+                        "payload": ["id": "standalone"],
+                    ],
+                    Fixture.token(self.env, day: self.day, input: 390, second: 41),
+                ])
+                try Data(standalone.utf8).write(to: child, options: .atomic)
+                try FileManager.default.setAttributes(
+                    [.modificationDate: self.day.addingTimeInterval(change == .replacedFirst ? 80 : 40)],
+                    ofItemAtPath: child.path)
+            }
+        }
+
+        func checkRecoveredCopy(_ copy: URL, slice: Int64, change: OwnerChange) throws {
+            func copyUsage() -> CostUsageFileUsage? {
+                CostUsageStoreAccess.read(cacheRoot: self.env.cacheRoot, home: self.env.codexStoreHome).files[copy.path]
+            }
+            let expected = switch change {
+            case .replacedFirst, .replacedLast, .replacedDuringLookback: 650
+            case .compressedWithTail: 270
+            default: 260
+            }
+            let timed = change == .replacedDuringLookback
+            var remaining = try self.scan(pass: 4, slice: slice, timed: timed)
+            for pass in 5...15 where remaining.pending {
+                #expect((remaining.report.summary?.totalTokens ?? 0) <= expected)
+                remaining = try self.scan(pass: pass, slice: slice, timed: timed)
+            }
+            #expect(!remaining.pending)
+            #expect(remaining.report.summary?.totalTokens == expected)
+            let requests = change == .compressedWithTail ? 17 : 16
+            #expect(copyUsage()?.days[self.dayKey]?["gpt-5.4"] == [requests * 10, 0, 0])
+            if change.compressesCopy {
+                #expect(copyUsage()?.codexScanFileId == "zstd:complete")
+                #expect(copyUsage()?.codexRows?.count == requests)
+            }
+            #expect(try self.scan(pass: 16, slice: 0).report.summary?.totalTokens == expected)
+        }
+
+        func writeDistinctCopy(of child: URL, to copy: URL) throws {
+            let original = try String(contentsOf: child, encoding: .utf8)
+            let metadata = try #require(original.split(separator: "\n").first)
+            let today = try self.env.jsonl([Self.token(self.env, day: self.day, input: 110, second: 60)])
+            try Data((String(metadata) + "\n" + today).utf8).write(to: copy)
+            try FileManager.default.setAttributes(
+                [.modificationDate: self.day.addingTimeInterval(60)], ofItemAtPath: copy.path)
+        }
+
         func appendPadding() throws {
             let writer = try FileHandle(forWritingTo: self.parent)
             defer { try? writer.close() }
@@ -503,6 +753,7 @@ struct CostUsageForkBaselineReuseTests {
             slice: Int64,
             timed: Bool = false,
             since: Date? = nil,
+            recorder: CostUsageScanner.CodexScanWorkRecorder? = nil,
             check: CostUsageScanner.CancellationCheck? = nil) throws
             -> (child: CostUsageFileUsage, pending: Bool, report: CostUsageDailyReport)
         {
@@ -513,6 +764,11 @@ struct CostUsageForkBaselineReuseTests {
                 maxCodexSessionFileBytes: slice,
                 maxCodexScanBytesPerRefresh: 0)
             options.refreshMinIntervalSeconds = 0
+            if let archives {
+                options.readCodexArchives = true
+                options.codexArchivePause = archives
+            }
+            options.codexScanWorkRecorderForTesting = recorder
             if timed { options.maxCodexScanDurationPerRefresh = 1 }
             let report = try CostUsageScanner.loadDailyReportCancellable(
                 provider: .codex,
