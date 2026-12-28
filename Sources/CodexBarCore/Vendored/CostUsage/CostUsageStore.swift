@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "550c0db6b1684353",
         "cc3d8d0e8ae2e448",
         "a8679c5d17aa5555",
         "f73e4ddd891a7e1f",
@@ -244,6 +245,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "550c0db6b1684353",
             "cc3d8d0e8ae2e448",
             "a8679c5d17aa5555",
             "f73e4ddd891a7e1f",

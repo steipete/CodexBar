@@ -5670,6 +5670,7 @@ enum CostUsageScanner {
         private var pathsByKey: [String: Set<String>] = [:]
         private var pathsBySessionID: [String: Set<String>] = [:]
         private var displacedCopies: Set<String> = []
+        private var indexedForkOwners: [String: String] = [:]
         private var keyByPath: [String: String] = [:]
         private var sessionIDByPath: [String: String] = [:]
 
@@ -5679,8 +5680,18 @@ enum CostUsageScanner {
             self.receipt = load.receipt
             self.unloadedTokenPaths = load.unloadedTokenSnapshotPaths
             for (path, usage) in load.cache.files {
+                if usage.codexForkAccountingState != nil, !usage.days.isEmpty,
+                   CostUsageScanner.canRetireCodexCopy(usage)
+                {
+                    self.indexedForkOwners[path] = usage.sessionId
+                }
                 self.update(path: path, usage: usage)
             }
+        }
+
+        func isIndexedForkOwner(path: String, session: String?) -> Bool {
+            guard let session else { return false }
+            return self.indexedForkOwners[path] == session
         }
 
         func update(path: String, usage: CostUsageFileUsage?) {
@@ -5758,7 +5769,9 @@ enum CostUsageScanner {
                 context.resources.cachePathAliasIndex.remove(path: path)
                 context.resources.inheritedResolver.updateCachedUsage(fileURL: URL(fileURLWithPath: path), usage: nil)
             }
-            for path in copies.subtracting(deleted) where cache.files[path]?.codexArchived != true {
+            for path in copies.subtracting(deleted) where cache.files[path]?.codexArchived != true
+                && !CostUsageScanner.isArchivedCodexRollout(path)
+            {
                 cache.files[path]?.forkBaselineDependencyKey = nil
             }
             return deleted
@@ -5788,12 +5801,20 @@ enum CostUsageScanner {
                 // Ordinals also advance outside the scan window. Without a contributing
                 // sibling, rowless files have no duplicate owner and keep their checkpoints.
                 guard copies.contains(where: { cache.files[$0]?.days.isEmpty == false }) else { continue }
+                // A previously indexed plain rollout can already have moved to .zst.
+                // Resolve ownership once, before cleanup records the archive handoff.
+                let archived = copies.filter {
+                    cache.files[$0]?.codexArchived == true || CostUsageScanner.isArchivedCodexRollout($0)
+                }
                 var seen = CodexScanState()
-                // Use the longest available prefix first so a partial copy cannot mask
-                // the corresponding rows in an already complete file.
+                // An indexed owner can move to .zst even after this pass. Keep its
+                // requests there, then prefer the longest prefix among new copies.
                 for copy in copies.sorted(by: { lhs, rhs in
-                    let archived = cache.files[lhs]?.codexArchived == true
-                    if archived != (cache.files[rhs]?.codexArchived == true) { return archived }
+                    let fixed = cache.files[lhs]?.codexArchived == true
+                    if fixed != (cache.files[rhs]?.codexArchived == true) { return fixed }
+                    if archived.contains(lhs) != archived.contains(rhs) { return archived.contains(lhs) }
+                    let owner = self.isIndexedForkOwner(path: lhs, session: session)
+                    if owner != self.isIndexedForkOwner(path: rhs, session: session) { return owner }
                     let left = cache.files[lhs]?.parsedBytes ?? 0
                     let right = cache.files[rhs]?.parsedBytes ?? 0
                     return left == right ? lhs < rhs : left > right
@@ -5801,7 +5822,9 @@ enum CostUsageScanner {
                     guard let usage = cache.files[copy], usage.hasCurrentCodexParser else { continue }
                     let rows = usage.codexRequests?.requiredRows ?? []
                     let unique = CostUsageScanner.uniqueCodexRows(
-                        rows: rows, sessionId: session, fileIdentity: copy, state: &seen)
+                        rows: rows, sessionId: session, fileIdentity: copy, within: context.range, state: &seen)
+                    // Two plain copies may both compress during this pass. Their
+                    // overlapping rows still need a single owner.
                     guard usage.codexArchived != true else { continue }
                     guard unique.count < rows.count || CostUsageScanner.isCompletedRowlessForkCopy(usage)
                     else { continue }

@@ -525,10 +525,18 @@ extension CostUsageScanner {
         let cachedRows = cached.codexRequests?.requiredRows ?? []
         if sessionAlreadyContributed, !Self.isCompleteEmptyCodexFragment(cached) {
             guard !cachedRows.isEmpty else { return false }
+            // Reconcile resolved forks together. A longer copy scanned first must
+            // not evict the indexed owner before the archive handoff is checked.
+            if cached.codexForkAccountingState != nil, !cached.days.isEmpty {
+                Self.rememberScannedCodexFile(
+                    input: input, usage: cached, rows: cachedRows, context: context, state: &state)
+                return true
+            }
             let uniqueRows = Self.uniqueCodexRows(
                 rows: cachedRows,
                 sessionId: cached.sessionId,
                 fileIdentity: input.metadata.path,
+                within: context.range,
                 state: &state)
             guard !uniqueRows.isEmpty else {
                 Self.dropCachedCodexFile(path: input.metadata.path, cached: cached, cache: &cache)
@@ -739,7 +747,7 @@ extension CostUsageScanner {
         }
         let sessionAlreadyContributed = sessionId.map { state.contributingSessionIds.contains($0) } ?? false
         let cachedRows = (cached.codexRequests?.requiredRows ?? []).filter {
-            $0.eventIndex.map { !delta.replacedLegacyRowIndices.contains($0) } ?? true
+            !context.range.scans($0.day) || ($0.eventIndex.map { !delta.replacedLegacyRowIndices.contains($0) } ?? true)
         }
         try context.resources.scanHistoryHydrator.rememberCopies(for: sessionId, cache: &cache, state: &state)
         let retainedCachedRows: [CodexUsageRow]
@@ -748,6 +756,7 @@ extension CostUsageScanner {
                 rows: cachedRows,
                 sessionId: sessionId,
                 fileIdentity: input.metadata.path,
+                within: context.range,
                 state: &state)
         } else {
             Self.rememberCodexRows(
@@ -949,6 +958,9 @@ extension CostUsageScanner {
             rows: parsed.rows,
             sessionId: sessionId,
             fileIdentity: input.metadata.path,
+            deferCrossFileCheck: fileUsage.codexForkAccountingState != nil
+                && context.resources.scanHistoryHydrator.isIndexedForkOwner(
+                    path: input.metadata.path, session: sessionId),
             state: &state)
         let uniqueRows = Self.codexRowsWithRetainedPricing(
             parsedUniqueRows,

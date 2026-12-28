@@ -361,6 +361,90 @@ struct CostUsageForkBaselineReuseTests {
         #expect(result.report.summary?.totalTokens == 100)
     }
 
+    @Test(arguments: [true, false], [true, false])
+    func `a compressed fork keeps its indexed requests after a longer plain copy disappears`(
+        touchOwner: Bool, compressBoth: Bool) throws
+    {
+        // Compression can happen between restoring the cache and reconciling the copies.
+        var moment = 0
+        while true {
+            let env = try CostUsageTestEnvironment()
+            defer { env.cleanup() }
+            let fixture = try Fixture(env: env)
+            let folder = fixture.parent.deletingLastPathComponent()
+            let plain = folder.appendingPathComponent("rollout-child.jsonl")
+            try FileManager.default.moveItem(at: folder.appendingPathComponent("child.jsonl"), to: plain)
+            let first = try fixture.scan(pass: 0, slice: 0)
+            #expect(first.report.summary?.totalTokens == 260)
+            let copy = folder.appendingPathComponent("rollout-copy.jsonl")
+            var longer = try Data(contentsOf: plain)
+            try longer.append(Data(env.jsonl([["type": "padding", "text": String(repeating: "x", count: 2048)]]).utf8))
+            try longer.write(to: copy)
+            if touchOwner {
+                try FileManager.default.setAttributes(
+                    [.modificationDate: fixture.day.addingTimeInterval(2)], ofItemAtPath: plain.path)
+            }
+            try FileManager.default.setAttributes(
+                [.modificationDate: fixture.day.addingTimeInterval(60)], ofItemAtPath: copy.path)
+            var checks = 0
+            let next = try fixture.scan(pass: 1, slice: 0) {
+                defer { checks += 1 }
+                guard checks == moment else { return }
+                for path in compressBoth ? [plain, copy] : [plain] {
+                    try Data("archive is never read".utf8).write(to: path.appendingPathExtension("zst"))
+                    try FileManager.default.removeItem(at: path)
+                }
+            }
+            if checks <= moment { break }
+            #expect(next.report.summary?.totalTokens == 260)
+            let indexed = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            #expect(indexed.files[plain.path]?.codexRows?.count == 16, "check \(moment)")
+            try FileManager.default.removeItem(at: compressBoth ? copy.appendingPathExtension("zst") : copy)
+            let remaining = try fixture.scan(pass: 2, slice: 0)
+            #expect(remaining.report.summary?.totalTokens == 260)
+            #expect(remaining.report.summary?.totalCostUSD == first.report.summary?.totalCostUSD)
+            #expect(remaining.child.codexRows?.count == 16, "check \(moment)")
+            moment += 1
+        }
+        #expect(moment > 3)
+    }
+
+    @Test
+    func `a narrow scan keeps earlier fork requests with their retained totals`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env, outsideCount: 1)
+        let earlier = fixture.day.addingTimeInterval(-2 * 86400)
+        let key = CostUsageScanner.CostUsageDayRange.dayKey(from: earlier)
+        let first = try fixture.scan(pass: 0, slice: 0, since: earlier)
+        let child = fixture.parent.deletingLastPathComponent().appendingPathComponent("child.jsonl")
+        let copy = child.deletingLastPathComponent().appendingPathComponent("copy.jsonl")
+        try FileManager.default.copyItem(at: child, to: copy)
+        // An older cache can already contain the same request under both paths.
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        var duplicate = first.child
+        duplicate.codexScanFileId = nil
+        cache.files[copy.path] = duplicate
+        CostUsageScanner.applyFileDays(cache: &cache, fileDays: duplicate.days, sign: 1)
+        #expect(!CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
+            .catchUpRequired)
+
+        let narrow = try fixture.scan(pass: 1, slice: 0)
+        #expect(narrow.report.summary?.totalTokens == 250)
+        let stored = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(stored.days[key] == cache.days[key])
+        let siblings = stored.files.values.filter { $0.sessionId == "child" }
+        #expect(siblings.count == 2)
+        for file in siblings {
+            let older = try #require(file.codexRows?.filter { $0.day == key })
+            #expect(older.count == 1)
+            #expect(CostUsageScanner.codexFileDays(rows: older)[key] == file.days[key])
+        }
+        let wide = try fixture.scan(pass: 2, slice: 0, since: earlier)
+        #expect(wide.report.summary?.totalTokens == first.report.summary?.totalTokens)
+        #expect(wide.report.summary?.totalCostUSD == first.report.summary?.totalCostUSD)
+    }
+
     private struct Fixture {
         let env: CostUsageTestEnvironment
         let day: Date
@@ -414,7 +498,12 @@ struct CostUsageForkBaselineReuseTests {
                 [.modificationDate: self.day.addingTimeInterval(Double(second))], ofItemAtPath: self.parent.path)
         }
 
-        func scan(pass: Int, slice: Int64, timed: Bool = false) throws
+        func scan(
+            pass: Int,
+            slice: Int64,
+            timed: Bool = false,
+            since: Date? = nil,
+            check: CostUsageScanner.CancellationCheck? = nil) throws
             -> (child: CostUsageFileUsage, pending: Bool, report: CostUsageDailyReport)
         {
             var options = CostUsageScanner.Options(
@@ -425,12 +514,13 @@ struct CostUsageForkBaselineReuseTests {
                 maxCodexScanBytesPerRefresh: 0)
             options.refreshMinIntervalSeconds = 0
             if timed { options.maxCodexScanDurationPerRefresh = 1 }
-            let report = CostUsageScanner.loadDailyReport(
+            let report = try CostUsageScanner.loadDailyReportCancellable(
                 provider: .codex,
-                since: self.day,
+                since: since ?? self.day,
                 until: self.day,
                 now: self.day.addingTimeInterval(Double(60 + pass)),
-                options: options)
+                options: options,
+                checkCancellation: check)
             let cache = CostUsageStoreAccess.read(cacheRoot: self.env.cacheRoot, home: self.env.codexStoreHome)
             let child = try #require(cache.files.values
                 .first { $0.sessionId == "child" || $0.sessionId == "standalone" })

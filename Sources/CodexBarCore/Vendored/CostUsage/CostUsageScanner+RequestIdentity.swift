@@ -25,13 +25,20 @@ extension CostUsageScanner {
         rows: [CodexUsageRow],
         sessionId: String?,
         fileIdentity: String,
+        within range: CostUsageDayRange? = nil,
+        deferCrossFileCheck: Bool = false,
         state: inout CodexScanState) -> [CodexUsageRow]
     {
         var unique: [CodexUsageRow] = []
         var acceptedKeys = Set<String>()
         for row in rows {
+            // Cached days outside this scan keep their packed totals and pricing maps.
+            // Their request evidence must survive with them until that window is refreshed.
             let key = Self.codexCrossFileRowKey(sessionId: sessionId, fileIdentity: fileIdentity, row: row)
-            if !state.seenCodexUsageRowKeys.contains(key), row.responseID == nil || !acceptedKeys.contains(key) {
+            let retained = range?.scans(row.day) == false
+            if retained || ((deferCrossFileCheck || !state.seenCodexUsageRowKeys.contains(key))
+                && (row.responseID == nil || !acceptedKeys.contains(key)))
+            {
                 unique.append(row)
                 acceptedKeys.insert(key)
             }
