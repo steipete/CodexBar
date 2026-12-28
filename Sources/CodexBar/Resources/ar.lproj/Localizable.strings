@@ -2669,3 +2669,7 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ مفوترة · %2$d طلب (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ مفوترة · %2$d طلبات (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "تم تسجيل الخروج من Claude Code. شغّل `claude auth login`.";
+"overview_trend_completed_utc_days" = "يعرض أيام UTC المكتملة فقط";
+"overview_trend_openrouter_management_key" = "أضف مفتاح Management API key في Settings → Providers → OpenRouter لعرض سجل النشاط.";
+"overview_trend_openrouter_management_key_rejected" = "تحقق من Management API key في Settings → Providers → OpenRouter لعرض سجل النشاط.";
+"overview_trend_openrouter_activity_unavailable" = "نشاط OpenRouter غير متاح مؤقتًا. جرّب التحديث لاحقًا.";

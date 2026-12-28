@@ -21,6 +21,7 @@ struct SpendSourcePublication: Sendable, Equatable {
     let displayName: String
     let role: Role
     let state: State
+    var verifiedScanWindow: OpenCodeGoUsageSnapshot.LocalDailyScan?
 }
 
 struct SpendDashboardPublication: Sendable {
@@ -50,6 +51,8 @@ struct SpendDashboardPublication: Sendable {
         hiddenSourceIDs: Set<String> = [],
         hideNativeCodexWhenOpenCodexPresent: Bool = false,
         selectedDay: Date? = nil,
+        includeOverviewTrend: Bool = false,
+        overviewMissingProviderReasons: [ProviderInstanceID: String] = [:],
         providerScope: Set<UsageProvider>? = nil) -> SpendDashboardModel
     {
         let staleSourceIDs = Set(self.sources.compactMap { source in
@@ -58,6 +61,49 @@ struct SpendDashboardPublication: Sendable {
         let inputs = self.inputs.filter { input in
             (providerScope.map { scope in input.provider.firstPartyProvider.map(scope.contains) ?? false } ?? true) &&
                 !staleSourceIDs.contains(input.id)
+        }
+        let missing: Set<ProviderInstanceID>? = includeOverviewTrend ? Set((providerScope ?? []).filter { provider in
+            let expected = self.coverageSources(
+                for: provider,
+                hiddenSourceIDs: hiddenSourceIDs,
+                hideNativeCodexWhenOpenCodexPresent: hideNativeCodexWhenOpenCodexPresent)
+            let localHistory = self.sources.filter {
+                $0.provider == provider.instanceID
+                    && $0.role == .localHistory
+                    && !hiddenSourceIDs.contains($0.id)
+            }
+            let candidates = expected + localHistory
+            if candidates.isEmpty {
+                return self.expectsSubscription(for: provider, hiddenSourceIDs: hiddenSourceIDs)
+            }
+            return candidates.contains { source in
+                source.state != .confirmedEmpty && !inputs.contains { $0.id == source.id }
+            }
+        }.map(\.instanceID)) : nil
+        var verifiedScanWindows: [ProviderInstanceID: OpenCodeGoUsageSnapshot.LocalDailyScan] = [:]
+        if includeOverviewTrend {
+            if let providerScope {
+                for provider in providerScope {
+                    let expected = self.coverageSources(
+                        for: provider,
+                        hiddenSourceIDs: hiddenSourceIDs,
+                        hideNativeCodexWhenOpenCodexPresent: hideNativeCodexWhenOpenCodexPresent)
+                    for source in expected where source.state == .available || source.state == .confirmedEmpty {
+                        if let scan = source.verifiedScanWindow {
+                            verifiedScanWindows[provider.instanceID] = scan
+                        }
+                    }
+                }
+            } else {
+                for source in self.sources
+                    where !hiddenSourceIDs.contains(source.id)
+                    && (source.state == .available || source.state == .confirmedEmpty)
+                {
+                    if let provider = source.provider, let scan = source.verifiedScanWindow {
+                        verifiedScanWindows[provider] = scan
+                    }
+                }
+            }
         }
         return SpendDashboardModel.build(
             inputs: inputs,
@@ -68,7 +114,17 @@ struct SpendDashboardPublication: Sendable {
             preferredCurrencyCode: preferredCurrencyCode,
             hiddenSourceIDs: hiddenSourceIDs,
             hideNativeCodexWhenOpenCodexPresent: hideNativeCodexWhenOpenCodexPresent,
+            overviewMissingProviders: missing,
+            overviewMissingProviderReasons: overviewMissingProviderReasons,
+            overviewVerifiedScanWindows: verifiedScanWindows,
             selectedDay: selectedDay)
+    }
+
+    private func expectsSubscription(for provider: UsageProvider, hiddenSourceIDs: Set<String>) -> Bool {
+        !hiddenSourceIDs.contains(provider.rawValue) && !self.sources.contains {
+            $0.provider == provider.instanceID &&
+                ($0.role == .subscription || ($0.role == .localHistory && !hiddenSourceIDs.contains($0.id)))
+        }
     }
 
     func subscriptionCount(
@@ -82,12 +138,7 @@ struct SpendDashboardPublication: Sendable {
                 hiddenSourceIDs: hiddenSourceIDs,
                 hideNativeCodexWhenOpenCodexPresent: hideNativeCodexWhenOpenCodexPresent)
             count += coverageSources.count
-            if coverageSources.isEmpty, !hiddenSourceIDs.contains(provider.rawValue),
-               !self.sources.contains(where: {
-                   $0.provider == provider.instanceID &&
-                       ($0.role == .subscription || ($0.role == .localHistory && !hiddenSourceIDs.contains($0.id)))
-               })
-            {
+            if coverageSources.isEmpty, self.expectsSubscription(for: provider, hiddenSourceIDs: hiddenSourceIDs) {
                 count += 1
             }
         }

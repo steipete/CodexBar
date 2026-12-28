@@ -2633,3 +2633,7 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ 청구 · %2$d회 요청 (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ 청구 · %2$d회 요청 (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code에서 로그아웃되었습니다. `claude auth login`을 실행하세요.";
+"overview_trend_completed_utc_days" = "완료된 UTC 날짜만 보고합니다";
+"overview_trend_openrouter_management_key" = "활동 기록을 표시하려면 Settings → Providers → OpenRouter에서 Management API key를 추가하세요.";
+"overview_trend_openrouter_management_key_rejected" = "활동 기록을 표시하려면 Settings → Providers → OpenRouter에서 Management API key를 확인하세요.";
+"overview_trend_openrouter_activity_unavailable" = "OpenRouter 활동을 일시적으로 사용할 수 없습니다. 나중에 새로고침을 시도하세요.";

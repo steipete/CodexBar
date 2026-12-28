@@ -79,6 +79,7 @@ public enum OpenCodeGoProviderDescriptor {
                 noDataMessage: {
                     "No OpenCode Go local usage history found in ~/.local/share/opencode/opencode.db."
                 },
+                isUsageUnavailable: { $0.opencodegoUsage?.localDailyScan == nil },
                 supportsTokenSnapshot: true),
             pace: ProviderPaceCapability(
                 resetWindowPace: .windowDuration(minutes: ProviderPaceCapability.monthlyWindowSentinelMinutes),
@@ -238,6 +239,7 @@ struct OpenCodeGoLocalUsageFetchStrategy: ProviderFetchStrategy {
                 remote.sourceLabel == "cli" ? remote.snapshot.withDaily($0.daily) : $0.applyingWebUsage(remote.snapshot)
             } ?? remote.snapshot
             snapshot.localHistoryPending = local == nil
+            snapshot.localDailyScan = local?.localDailyScan
             let source = local == nil ? remote.sourceLabel
                 : (remote.sourceLabel.isEmpty ? "local" : "local+\(remote.sourceLabel)")
             let usage = snapshot.toUsageSnapshot()

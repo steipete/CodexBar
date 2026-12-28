@@ -2641,3 +2641,7 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code 已登出。請執行 `claude auth login`。";
+"overview_trend_completed_utc_days" = "僅報告已完成的 UTC 日期";
+"overview_trend_openrouter_management_key" = "在 Settings → Providers → OpenRouter 中新增 Management API key 以顯示活動歷史記錄。";
+"overview_trend_openrouter_management_key_rejected" = "在 Settings → Providers → OpenRouter 中驗證你的 Management API key 以顯示活動歷史記錄。";
+"overview_trend_openrouter_activity_unavailable" = "OpenRouter 活動暫時無法使用。請稍後再試重新整理。";

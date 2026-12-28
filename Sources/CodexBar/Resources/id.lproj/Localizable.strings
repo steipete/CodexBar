@@ -2667,3 +2667,7 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ ditagih · %2$d permintaan (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ ditagih · %2$d permintaan (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Anda telah keluar dari Claude Code. Jalankan `claude auth login`.";
+"overview_trend_completed_utc_days" = "Melaporkan hari UTC yang telah selesai";
+"overview_trend_openrouter_management_key" = "Tambahkan Management API key di Settings → Providers → OpenRouter untuk menampilkan riwayat Aktivitas.";
+"overview_trend_openrouter_management_key_rejected" = "Verifikasi Management API key Anda di Settings → Providers → OpenRouter untuk menampilkan riwayat Aktivitas.";
+"overview_trend_openrouter_activity_unavailable" = "Aktivitas OpenRouter untuk sementara tidak tersedia. Coba Muat Ulang nanti.";

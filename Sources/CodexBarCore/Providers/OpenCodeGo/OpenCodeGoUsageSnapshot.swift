@@ -1,8 +1,25 @@
 import Foundation
 
 public struct OpenCodeGoUsageSnapshot: Sendable {
+    /// Verified rolling daily scan range from a completed local SQLite scan.
+    public struct LocalDailyScan: Sendable, Equatable {
+        public let startDay: String
+        public let endDay: String
+        public let timeZoneIdentifier: String
+        public let scannedAt: Date
+
+        public init(startDay: String, endDay: String, timeZoneIdentifier: String, scannedAt: Date) {
+            self.startDay = startDay
+            self.endDay = endDay
+            self.timeZoneIdentifier = timeZoneIdentifier
+            self.scannedAt = scannedAt
+        }
+    }
+
     /// A quota-only refresh whose local cost scan is still running.
     public internal(set) var localHistoryPending = false
+    /// Verified rolling daily scan range from a completed local SQLite scan, or `nil` when unscanned.
+    public internal(set) var localDailyScan: LocalDailyScan?
     public let isBalanceOnly: Bool
     public let hasWeeklyUsage: Bool
     public let hasMonthlyUsage: Bool
@@ -117,6 +134,7 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
             return self.withZenBalanceUSD(web.zenBalanceUSD ?? self.zenBalanceUSD)
         }
         var copy = web.withDaily(self.daily)
+        copy.localDailyScan = self.localDailyScan
         copy.zenBalanceUSD = web.zenBalanceUSD ?? self.zenBalanceUSD
         copy.renewsAt = web.renewsAt ?? self.renewsAt
         copy.updatedAt = self.updatedAt
@@ -133,13 +151,26 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
     /// can reuse the same daily usage chart as Codex/Claude instead of a bespoke view.
     public func toCostUsageTokenSnapshot(
         historyDays: Int = 30,
-        calendar: Calendar = .current) -> CostUsageTokenSnapshot
+        calendar: Calendar? = nil) -> CostUsageTokenSnapshot
     {
-        CostUsageFetcher.tokenSnapshot(
+        let resolvedCalendar: Calendar = if let calendar {
+            calendar
+        } else if let timeZoneID = self.localDailyScan?.timeZoneIdentifier,
+                  let timeZone = TimeZone(identifier: timeZoneID)
+        {
+            {
+                var gregorian = Calendar(identifier: .gregorian)
+                gregorian.timeZone = timeZone
+                return gregorian
+            }()
+        } else {
+            .current
+        }
+        return CostUsageFetcher.tokenSnapshot(
             from: CostUsageDailyReport(data: self.daily, summary: nil),
             now: self.updatedAt,
             historyDays: historyDays,
-            calendar: calendar,
+            calendar: resolvedCalendar,
             costProvenance: .listPriceEstimate)
     }
 }

@@ -781,7 +781,10 @@ extension StatusMenuTests {
         #expect(duplicateScopes.spend == enabledRoster)
         #expect(Set(overviewRows) == Set(scopes.visible.map { "overviewRow-\($0.rawValue)" }))
         #expect(overviewRows.count == 6)
-        #expect(ids.contains("overviewSpendSummary"))
+        let chartIndex = try #require(ids.firstIndex(of: "overviewTokenTrend"))
+        let summaryIndex = try #require(ids.firstIndex(of: "overviewSpendSummary"))
+        #expect(chartIndex < summaryIndex)
+        #expect(ids[chartIndex..<summaryIndex].filter { $0.hasPrefix("overviewRow-") } == overviewRows)
         #expect(ids.contains("overviewShareStats"))
         let shareItem = try #require(menu.items.first {
             ($0.representedObject as? String) == "overviewShareStats"
@@ -808,6 +811,424 @@ extension StatusMenuTests {
         }
 
         #expect(try !self.overviewSpendSummaryIsPresent(style: .both, costUsageEnabled: false))
+    }
+
+    @Test
+    func `pre-publication overview trend qualifies visible pi while respecting hidden sources`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.costUsageEnabled = true
+        enableTestProviders([.codex, .pi], settings: settings)
+
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        let now = Date()
+        let components = settings.costUsageBucketCalendar.dateComponents([.year, .month, .day], from: now)
+        let day = try String(
+            format: "%04d-%02d-%02d",
+            #require(components.year),
+            #require(components.month),
+            #require(components.day))
+        store._setTokenSnapshotForTesting(CostUsageTokenSnapshot(
+            sessionTokens: 100,
+            sessionCostUSD: 1,
+            last30DaysTokens: 100,
+            last30DaysCostUSD: 1,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                CostUsageDailyReport.Entry(
+                    date: day,
+                    inputTokens: 60,
+                    outputTokens: 40,
+                    totalTokens: 100,
+                    requestCount: 1,
+                    costUSD: 1,
+                    modelsUsed: ["test-model"],
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: now), provider: .codex)
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+
+        #expect(controller.overviewSpendSubscriptionCount(providers: [.codex, .pi]) == 1)
+        let visibleModel = controller.overviewSpendDashboardModel(
+            providers: [.codex, .pi],
+            includeOverviewTrend: true,
+            now: now)
+        let visibleTrend = try #require(visibleModel.overviewTrend)
+        #expect(visibleTrend.providers == [.codex, .pi])
+        #expect(visibleTrend.week.total == .init(value: 100, isPartial: true))
+
+        settings.spendDashboardHiddenSourceIDs = ["pi"]
+        let hiddenModel = controller.overviewSpendDashboardModel(
+            providers: [.codex, .pi],
+            includeOverviewTrend: true,
+            now: now)
+        #expect(hiddenModel.overviewTrend == nil)
+    }
+
+    @Test
+    func `overview shows token chart when pi is the only included source`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.selectedMenuProvider = .codex
+        settings.mergedMenuLastSelectedWasOverview = true
+        settings.costSummaryDisplayStyle = .both
+        settings.costUsageEnabled = true
+        settings.spendDashboardHiddenSourceIDs = ["codex"]
+        enableTestProviders([.codex, .pi], settings: settings)
+
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        let now = Date()
+        let components = settings.costUsageBucketCalendar.dateComponents([.year, .month, .day], from: now)
+        let day = try String(
+            format: "%04d-%02d-%02d",
+            #require(components.year),
+            #require(components.month),
+            #require(components.day))
+        let piSnapshot = CostUsageTokenSnapshot(
+            sessionTokens: 150,
+            sessionCostUSD: 1.5,
+            last30DaysTokens: 150,
+            last30DaysCostUSD: 1.5,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                CostUsageDailyReport.Entry(
+                    date: day,
+                    inputTokens: 100,
+                    outputTokens: 50,
+                    totalTokens: 150,
+                    requestCount: 1,
+                    costUSD: 1.5,
+                    modelsUsed: ["test-model"],
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: now)
+        let piInput = SpendDashboardModel.ProviderInput(
+            id: "pi",
+            provider: .pi,
+            displayName: "Pi",
+            snapshot: piSnapshot,
+            sourceKind: .localHistory)
+        store.spendDashboardPublication = SpendDashboardPublication(
+            revision: 1,
+            generation: 1,
+            configuration: SpendDashboardSource.configuration(settings: settings, store: store),
+            loadedAt: now,
+            isRefreshing: false,
+            inputs: [piInput],
+            sources: [
+                SpendSourcePublication(
+                    id: "codex",
+                    provider: .codex,
+                    displayName: "Codex",
+                    role: .subscription,
+                    state: .available),
+                SpendSourcePublication(
+                    id: "pi",
+                    provider: .pi,
+                    displayName: "Pi",
+                    role: .localHistory,
+                    state: .available),
+            ])
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+
+        #expect(controller.overviewSpendSubscriptionCount(providers: [.codex, .pi]) == 0)
+        let menu = controller.makeMenu()
+        controller.menuWillOpen(menu)
+        defer { controller.menuDidClose(menu) }
+        let ids = menu.items.compactMap { $0.representedObject as? String }
+        #expect(ids.contains("overviewTokenTrend"))
+        #expect(!ids.contains("overviewSpendSummary"))
+        #expect(!ids.contains("overviewShareStats"))
+    }
+
+    @Test
+    func `published unavailable pi history qualifies overview totals while honoring hidden and empty states`()
+        throws
+    {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.costUsageEnabled = true
+        enableTestProviders([.codex, .pi], settings: settings)
+
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        let now = Date()
+        let components = settings.costUsageBucketCalendar.dateComponents([.year, .month, .day], from: now)
+        let day = try String(
+            format: "%04d-%02d-%02d",
+            #require(components.year),
+            #require(components.month),
+            #require(components.day))
+        let codexInput = SpendDashboardModel.ProviderInput(
+            id: "codex",
+            provider: .codex,
+            displayName: "Codex",
+            snapshot: CostUsageTokenSnapshot(
+                sessionTokens: 100,
+                sessionCostUSD: 1,
+                last30DaysTokens: 100,
+                last30DaysCostUSD: 1,
+                costProvenance: .listPriceEstimate,
+                daily: [
+                    .init(
+                        date: day,
+                        inputTokens: 60,
+                        outputTokens: 40,
+                        totalTokens: 100,
+                        requestCount: 1,
+                        costUSD: 1,
+                        modelsUsed: ["test-model"],
+                        modelBreakdowns: nil),
+                ],
+                updatedAt: now))
+        let config = SpendDashboardSource.configuration(settings: settings, store: store)
+
+        // Unavailable visible Pi qualifies Codex's 100 as ~100 and surfaces Pi in the legend.
+        let unavailablePub = SpendDashboardPublication(
+            revision: 1,
+            generation: 1,
+            configuration: config,
+            loadedAt: now,
+            isRefreshing: false,
+            inputs: [codexInput],
+            sources: [
+                SpendSourcePublication(
+                    id: "codex", provider: .codex, displayName: "Codex", role: .subscription, state: .available),
+                SpendSourcePublication(
+                    id: "pi", provider: .pi, displayName: "Pi", role: .localHistory, state: .unavailable),
+            ])
+        let unavailableTrend = try #require(unavailablePub.model(
+            requestedDays: 30,
+            now: now,
+            calendar: settings.costUsageBucketCalendar,
+            preferredCurrencyCode: settings.preferredCurrencyCode,
+            includeOverviewTrend: true,
+            providerScope: [.codex, .pi]).overviewTrend)
+        #expect(unavailableTrend.providers == [.codex, .pi])
+        #expect(unavailableTrend.week.total == .init(value: 100, isPartial: true))
+
+        // Hidden Pi stays excluded and keeps Codex exact.
+        let hiddenTrend = try #require(unavailablePub.model(
+            requestedDays: 30,
+            now: now,
+            calendar: settings.costUsageBucketCalendar,
+            preferredCurrencyCode: settings.preferredCurrencyCode,
+            hiddenSourceIDs: ["pi"],
+            includeOverviewTrend: true,
+            providerScope: [.codex, .pi]).overviewTrend)
+        #expect(hiddenTrend.providers == [.codex])
+        #expect(hiddenTrend.week.total == .init(value: 100, isPartial: false))
+
+        // Confirmed-empty Pi stays excluded and keeps Codex exact.
+        let emptyPub = SpendDashboardPublication(
+            revision: 2,
+            generation: 2,
+            configuration: config,
+            loadedAt: now,
+            isRefreshing: false,
+            inputs: [codexInput],
+            sources: [
+                SpendSourcePublication(
+                    id: "codex", provider: .codex, displayName: "Codex", role: .subscription, state: .available),
+                SpendSourcePublication(
+                    id: "pi", provider: .pi, displayName: "Pi", role: .localHistory, state: .confirmedEmpty),
+            ])
+        let emptyTrend = try #require(emptyPub.model(
+            requestedDays: 30,
+            now: now,
+            calendar: settings.costUsageBucketCalendar,
+            preferredCurrencyCode: settings.preferredCurrencyCode,
+            includeOverviewTrend: true,
+            providerScope: [.codex, .pi]).overviewTrend)
+        #expect(emptyTrend.providers == [.codex])
+        #expect(emptyTrend.week.total == .init(value: 100, isPartial: false))
+    }
+
+    @Test
+    func `overview shows cached token chart when visible quota rows are error-only`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.selectedMenuProvider = .codex
+        settings.mergedMenuLastSelectedWasOverview = true
+        settings.mergedOverviewSelectedProviders = [.claude]
+        settings.costSummaryDisplayStyle = .both
+        settings.costUsageEnabled = true
+        enableTestProviders([.codex, .claude], settings: settings)
+
+        let now = Date()
+        let components = settings.costUsageBucketCalendar.dateComponents([.year, .month, .day], from: now)
+        let day = try String(
+            format: "%04d-%02d-%02d",
+            #require(components.year),
+            #require(components.month),
+            #require(components.day))
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        store._setErrorForTesting("Claude unavailable", provider: .claude)
+        store._setTokenSnapshotForTesting(CostUsageTokenSnapshot(
+            sessionTokens: 300,
+            sessionCostUSD: 1.5,
+            last30DaysTokens: 300,
+            last30DaysCostUSD: 1.5,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                .init(
+                    date: day,
+                    inputTokens: 200,
+                    outputTokens: 100,
+                    totalTokens: 300,
+                    requestCount: 2,
+                    costUSD: 1.5,
+                    modelsUsed: ["gpt-5"],
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: now), provider: .codex)
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+
+        let menu = try #require(controller.mergedMenu)
+        controller.menuWillOpen(menu)
+        defer { controller.menuDidClose(menu) }
+
+        let ids = menu.items.compactMap { $0.representedObject as? String }
+        #expect(ids.contains("overviewTokenTrend"))
+        #expect(!menu.items.contains { $0.title == L("No overview data available.") })
+    }
+
+    @Test
+    func `cached overview menu and switcher tab refresh when reporting midnight crosses`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.selectedMenuProvider = .codex
+        settings.mergedMenuLastSelectedWasOverview = true
+        settings.costSummaryDisplayStyle = .both
+        settings.costUsageEnabled = true
+        settings.costUsageBucketTimeZoneIdentifier = "UTC"
+        enableTestProviders([.codex, .claude], settings: settings)
+
+        let iso = ISO8601DateFormatter()
+        let dec27 = try #require(iso.date(from: "2026-12-27T23:55:00Z"))
+        let dec28 = try #require(iso.date(from: "2026-12-28T00:05:00Z"))
+        var currentNow = dec27
+
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        // Only Dec 28 is covered (1-day scan), so on Dec 27 Overview renders with no token chart.
+        store._setTokenSnapshotForTesting(CostUsageTokenSnapshot(
+            sessionTokens: 200,
+            sessionCostUSD: 1,
+            last30DaysTokens: 200,
+            last30DaysCostUSD: 1,
+            historyDays: 1,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                .init(
+                    date: "2026-12-28",
+                    inputTokens: 120,
+                    outputTokens: 80,
+                    totalTokens: 200,
+                    requestCount: 1,
+                    costUSD: 1,
+                    modelsUsed: ["test-model"],
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: dec28), provider: .codex)
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+        controller.overviewNow = { currentNow }
+
+        let menu = try #require(controller.mergedMenu)
+        controller.menuWillOpen(menu)
+        #expect(!menu.items.contains { ($0.representedObject as? String) == "overviewTokenTrend" })
+        #expect(!controller.overviewReportingDayChanged(in: menu))
+
+        // Warm sibling tabs and switch to Codex so the chart-less Dec 27 Overview stays parked in cache.
+        controller.warmMergedSwitcherSiblingContent(in: menu)
+        let enabled = store.enabledFirstPartyProvidersForDisplay()
+        let codexContext = controller.menuUpdateContext(
+            selection: .provider(.codex),
+            enabledProviders: enabled,
+            liveMenu: menu)
+        controller.updateMenuContentPreservingSwitcher(menu, context: codexContext)
+        let cachedOverview = try #require(controller.mergedSwitcherContentCaches[ObjectIdentifier(menu)]?[.overview])
+
+        currentNow = dec28
+        #expect(controller.reusableMergedSwitcherContent(
+            for: .overview,
+            in: menu,
+            menuWidth: cachedOverview.menuWidth,
+            codexAccountDisplay: cachedOverview.codexAccountDisplay,
+            tokenAccountDisplay: cachedOverview.tokenAccountDisplay) == nil)
+
+        // Switching back to Overview on Dec 28 rebuilds and renders the Dec 28 chart.
+        let overviewContext = controller.menuUpdateContext(
+            selection: .overview,
+            enabledProviders: enabled,
+            liveMenu: menu)
+        controller.updateMenuContentPreservingSwitcher(menu, context: overviewContext)
+        #expect(menu.items.contains { ($0.representedObject as? String) == "overviewTokenTrend" })
+        controller.menuDidClose(menu)
+
+        // Closing on Dec 28 and reopening on Dec 29 refreshes the cached menu via reporting-day change.
+        currentNow = try #require(iso.date(from: "2026-12-29T00:05:00Z"))
+        #expect(!controller.menuNeedsRefresh(menu))
+        #expect(controller.overviewReportingDayChanged(in: menu))
+        controller.menuWillOpen(menu)
+        controller.menuDidClose(menu)
+        #expect(!controller.overviewReportingDayChanged(in: menu))
+
+        // Under Los Angeles reporting, crossing UTC midnight (16:00 PST, same LA date) also marks
+        // cached Overview stale so UTC-feed tooltips (e.g. OpenRouter) refresh cleanly.
+        settings.costUsageBucketTimeZoneIdentifier = "America/Los_Angeles"
+        currentNow = try #require(iso.date(from: "2026-12-29T23:55:00Z"))
+        controller.menuWillOpen(menu)
+        controller.menuDidClose(menu)
+        #expect(!controller.overviewReportingDayChanged(in: menu))
+
+        currentNow = try #require(iso.date(from: "2026-12-30T00:05:00Z"))
+        #expect(controller.overviewReportingDayChanged(in: menu))
     }
 
     private func overviewSpendSummaryIsPresent(

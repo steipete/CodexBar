@@ -77,6 +77,7 @@ public enum OpenRouterProviderDescriptor {
         noDataMessage: "\(Self.displayName) 30-day spend requires a management API key.",
         supportsTokenCost: true,
         chartCalendar: CostUsageBucketTimeZone.calendar(identifier: "UTC"),
+        isCostUsageUnavailable: { $0.costUsage == nil },
         settingsSection: .init(OpenRouterProviderSettingsKey.self, credentialSettings: { context in
             OpenRouterProviderSettings(
                 managementAPIKey: context.config?

@@ -278,6 +278,7 @@ struct SpendDashboardModel: Equatable, Sendable {
     private(set) var availableSources: [SourceFilterItem] = []
     private(set) var tokenActivity: [TokenActivityPoint] = []
     private(set) var selectedDay: Date?
+    private(set) var overviewTrend: OverviewTokenTrend?
 
     static let tokenActivityDayCount = 365
 
@@ -290,6 +291,9 @@ struct SpendDashboardModel: Equatable, Sendable {
         preferredCurrencyCode: String = "auto",
         hiddenSourceIDs: Set<String> = [],
         hideNativeCodexWhenOpenCodexPresent: Bool = false,
+        overviewMissingProviders: Set<ProviderInstanceID>? = nil,
+        overviewMissingProviderReasons: [ProviderInstanceID: String] = [:],
+        overviewVerifiedScanWindows: [ProviderInstanceID: OpenCodeGoUsageSnapshot.LocalDailyScan] = [:],
         selectedDay: Date? = nil) -> Self
     {
         var seenPlugins: Set<ProviderInstanceID> = []
@@ -367,7 +371,16 @@ struct SpendDashboardModel: Equatable, Sendable {
                 inputs: aggregateInputs,
                 now: now,
                 calendar: calculationCalendar),
-            selectedDay: selectedDay)
+            selectedDay: selectedDay,
+            overviewTrend: overviewMissingProviders.flatMap {
+                OverviewTokenTrend(
+                    inputs: aggregateInputs,
+                    missingProviders: $0,
+                    setupReasons: overviewMissingProviderReasons,
+                    verifiedScanWindows: overviewVerifiedScanWindows,
+                    now: now,
+                    calendar: calculationCalendar)
+            })
     }
 
     private struct ClassifiedInput {
@@ -398,6 +411,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         let totalCost: Double?
         let coveredInterval: ClosedRange<Date>?
         let coveredDayCount: Int
+        let hasValidTokenHistory: Bool
         let hasCompleteTokenHistory: Bool
         let hasCompleteRequestHistory: Bool
         let hasInvalidCostHistory: Bool
@@ -599,7 +613,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         }
     }
 
-    private static func inputSummary(
+    static func inputSummary(
         input: ProviderInput,
         costMultiplier: Double,
         bounds: ClosedRange<Date>,
@@ -679,6 +693,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             totalCost: totalCost,
             coveredInterval: coveredInterval,
             coveredDayCount: coveredDayCount,
+            hasValidTokenHistory: !hasInvalidTokenHistory && tokenAggregateIsConsistent,
             hasCompleteTokenHistory: hasCompleteTokenHistory,
             hasCompleteRequestHistory: requests != nil &&
                 (snapshot.last30DaysRequests == nil || snapshot.last30DaysRequests == requests),
@@ -1059,7 +1074,7 @@ struct SpendDashboardModel: Equatable, Sendable {
 
     private static let utcCalendar = Self.gregorianCalendar(timeZone: .gmt)
 
-    private static func gregorianCalendar(timeZone: TimeZone) -> Calendar {
+    static func gregorianCalendar(timeZone: TimeZone) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         return calendar
@@ -1143,7 +1158,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         return last - first + 1
     }
 
-    private static func day(
+    static func day(
         _ rawValue: String,
         provider: ProviderInstanceID,
         displayCalendar: Calendar) -> Date?
@@ -1212,7 +1227,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         return CheckedSum.integers(values)
     }
 
-    private static func completeIntSum(_ values: [Int?]) -> Int? {
+    static func completeIntSum(_ values: [Int?]) -> Int? {
         guard values.allSatisfy({ $0 != nil }) else { return nil }
         return self.safeIntSum(values.compactMap(\.self))
     }

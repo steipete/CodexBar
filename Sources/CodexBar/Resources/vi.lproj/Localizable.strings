@@ -2666,3 +2666,7 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ đã tính phí · %2$d yêu cầu (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ đã tính phí · %2$d yêu cầu (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Bạn đã đăng xuất khỏi Claude Code. Hãy chạy `claude auth login`.";
+"overview_trend_completed_utc_days" = "Báo cáo các ngày UTC đã hoàn tất";
+"overview_trend_openrouter_management_key" = "Thêm Management API key trong Settings → Providers → OpenRouter để hiển thị lịch sử hoạt động.";
+"overview_trend_openrouter_management_key_rejected" = "Xác minh Management API key của bạn trong Settings → Providers → OpenRouter để hiển thị lịch sử hoạt động.";
+"overview_trend_openrouter_activity_unavailable" = "Hoạt động OpenRouter tạm thời không khả dụng. Hãy thử Làm mới sau.";

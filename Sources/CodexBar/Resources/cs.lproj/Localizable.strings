@@ -2671,3 +2671,7 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: účtováno %@ · %d požadavek (%@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: účtováno %@ · požadavků: %d (%@)";
 "Claude Code is signed out. Run `claude auth login`." = "V Claude Code nejste přihlášeni. Spusťte `claude auth login`.";
+"overview_trend_completed_utc_days" = "Zobrazuje dokončené dny UTC";
+"overview_trend_openrouter_management_key" = "Přidejte Management API key v Settings → Providers → OpenRouter pro zobrazení historie aktivity.";
+"overview_trend_openrouter_management_key_rejected" = "Ověřte svůj Management API key v Settings → Providers → OpenRouter pro zobrazení historie aktivity.";
+"overview_trend_openrouter_activity_unavailable" = "Aktivita OpenRouter je dočasně nedostupná. Zkuste obnovit později.";

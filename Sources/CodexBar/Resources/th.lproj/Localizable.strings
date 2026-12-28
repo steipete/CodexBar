@@ -2667,3 +2667,7 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "คุณออกจากระบบ Claude Code แล้ว เรียกใช้ `claude auth login`";
+"overview_trend_completed_utc_days" = "รายงานเฉพาะวัน UTC ที่เสร็จสมบูรณ์";
+"overview_trend_openrouter_management_key" = "เพิ่ม Management API key ใน Settings → Providers → OpenRouter เพื่อแสดงประวัติกิจกรรม";
+"overview_trend_openrouter_management_key_rejected" = "ตรวจสอบ Management API key ของคุณใน Settings → Providers → OpenRouter เพื่อแสดงประวัติกิจกรรม";
+"overview_trend_openrouter_activity_unavailable" = "กิจกรรม OpenRouter ไม่พร้อมใช้งานชั่วคราว โปรดลองรีเฟรชภายหลัง";

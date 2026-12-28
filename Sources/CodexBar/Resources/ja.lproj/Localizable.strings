@@ -2665,3 +2665,7 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ 課金 · %2$d リクエスト (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ 課金 · %2$d リクエスト (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code からサインアウトしています。`claude auth login` を実行してください。";
+"overview_trend_completed_utc_days" = "完了済みのUTC日のみ報告します";
+"overview_trend_openrouter_management_key" = "アクティビティ履歴を表示するには、Settings → Providers → OpenRouter で Management API key を追加してください。";
+"overview_trend_openrouter_management_key_rejected" = "アクティビティ履歴を表示するには、Settings → Providers → OpenRouter で Management API key を確認してください。";
+"overview_trend_openrouter_activity_unavailable" = "OpenRouter アクティビティは一時的に利用できません。後で更新を試してください。";

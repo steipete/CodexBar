@@ -8,6 +8,7 @@ struct TokenSnapshotPublication: Sendable, Equatable {
     let scopeSignature: String
     let accounting: PiSnapshotAccounting?
     var isUnavailable = false
+    var localDailyScan: OpenCodeGoUsageSnapshot.LocalDailyScan?
 
     /// Only independent dashboard history has fixed content across configuration reads.
     var dashboardRevision: String?
@@ -273,14 +274,20 @@ extension UsageStore {
         _ snapshot: CostUsageTokenSnapshot?,
         for provider: UsageProvider,
         accounting: PiSnapshotAccounting? = nil,
-        isUnavailable: Bool = false)
+        isUnavailable: Bool = false,
+        localDailyScan: OpenCodeGoUsageSnapshot.LocalDailyScan? = nil)
     {
         if let snapshot, self.retainsEstablishedTokenHistory(snapshot, for: provider) { return }
         // A settled unavailable result is not evidence of recovered spend.
         if !isUnavailable {
             self.tokenSnapshotPublicationRevisions[provider.instanceID, default: 0] &+= 1
         }
-        self.installCachedTokenSnapshot(snapshot, for: provider, accounting: accounting, isUnavailable: isUnavailable)
+        self.installCachedTokenSnapshot(
+            snapshot,
+            for: provider,
+            accounting: accounting,
+            isUnavailable: isUnavailable,
+            localDailyScan: localDailyScan)
         self.synchronizeSharedSpendDashboardAfterTokenPublication(for: provider)
     }
 
@@ -298,7 +305,8 @@ extension UsageStore {
         _ snapshot: CostUsageTokenSnapshot?,
         for provider: UsageProvider,
         accounting: PiSnapshotAccounting? = nil,
-        isUnavailable: Bool = false)
+        isUnavailable: Bool = false,
+        localDailyScan: OpenCodeGoUsageSnapshot.LocalDailyScan? = nil)
     {
         self.tokenSnapshotPublications[provider.instanceID] = TokenSnapshotPublication(
             snapshot: snapshot?.reporting(self.settings.costReportingPeriod),
@@ -306,7 +314,8 @@ extension UsageStore {
             providerConfigRevision: self.settings.providerConfigRevision(for: provider),
             scopeSignature: self.tokenSnapshotScopeSignature(for: provider),
             accounting: accounting,
-            isUnavailable: isUnavailable)
+            isUnavailable: isUnavailable,
+            localDailyScan: localDailyScan)
         self.warmQuotaProjection(for: snapshot)
     }
 
@@ -338,10 +347,19 @@ extension UsageStore {
         let tokenSnapshot = self.tokenSnapshot(fromProviderSnapshot: snapshot, provider: provider)
         let unavailable = tokenSnapshot == nil && ProviderDescriptorRegistry.descriptor(for: provider)
             .tokenCost.isUsageUnavailable(snapshot)
+        let localDailyScan = snapshot.opencodegoUsage?.localDailyScan
         if publish {
-            self.publishTokenSnapshot(tokenSnapshot, for: provider, isUnavailable: unavailable)
-        } else if tokenSnapshot != nil || unavailable {
-            self.installCachedTokenSnapshot(tokenSnapshot, for: provider, isUnavailable: unavailable)
+            self.publishTokenSnapshot(
+                tokenSnapshot,
+                for: provider,
+                isUnavailable: unavailable,
+                localDailyScan: localDailyScan)
+        } else if tokenSnapshot != nil || unavailable || localDailyScan != nil {
+            self.installCachedTokenSnapshot(
+                tokenSnapshot,
+                for: provider,
+                isUnavailable: unavailable,
+                localDailyScan: localDailyScan)
         } else {
             self.clearTokenSnapshot(for: provider)
         }

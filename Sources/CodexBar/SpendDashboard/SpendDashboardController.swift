@@ -90,6 +90,7 @@ struct SpendDashboardLoadRequest: Sendable {
     let capturedInputs: [SpendDashboardModel.ProviderInput]
     let unavailableSourceIDs: Set<String>
     var confirmedEmptySourceIDs: Set<String> = []
+    var verifiedScanWindows: [String: OpenCodeGoUsageSnapshot.LocalDailyScan] = [:]
     let codexRequests: [CodexSpendScanRequest]
     let now: Date
     let force: Bool
@@ -283,6 +284,7 @@ enum SpendDashboardSource {
                 force: mode.forcesLoader)
         }
 
+        var verifiedScanWindows: [String: OpenCodeGoUsageSnapshot.LocalDailyScan] = [:]
         // A native projection is disjoint from the inclusive Claude/Codex publication while
         // Pi owns the same rows, even when the Pi input is hidden from the chart.
         let piBaseline = providerBaselines.first { $0.provider == .pi }
@@ -324,6 +326,9 @@ enum SpendDashboardSource {
                 unavailableSourceIDs.insert(provider.rawValue)
                 continue
             }
+            if let scan = currentPublication.localDailyScan {
+                verifiedScanWindows[provider.rawValue] = scan
+            }
             guard let snapshot = self.dashboardTokenSnapshot(
                 store: store,
                 provider: provider,
@@ -353,6 +358,7 @@ enum SpendDashboardSource {
             capturedInputs: inputs,
             unavailableSourceIDs: unavailableSourceIDs,
             confirmedEmptySourceIDs: confirmedEmptySourceIDs,
+            verifiedScanWindows: verifiedScanWindows,
             codexRequests: codexRequests,
             now: captureNow,
             force: mode.forcesLoader,
@@ -1015,9 +1021,11 @@ final class SpendDashboardController {
         let result: SpendDashboardLoadResult
         let invalidatedSourceIDs: Set<String>
         let observations: [String: ReconciliationObservation]
+        let verifiedScanWindows: [String: OpenCodeGoUsageSnapshot.LocalDailyScan]
 
         func incorporating(capture: SpendDashboardLoadRequest) -> Self {
             var observations = self.observations
+            var verifiedScanWindows = self.verifiedScanWindows
             for input in capture.capturedInputs {
                 let forcedRevision = Self.sourceRevision(for: input.id, in: self.request.configuration)
                 let captureRevision = Self.sourceRevision(for: input.id, in: capture.configuration)
@@ -1031,15 +1039,18 @@ final class SpendDashboardController {
                     continue
                 }
                 observations[input.id] = .confirmedNonempty(input)
+                verifiedScanWindows[input.id] = capture.verifiedScanWindows[input.id]
             }
             for sourceID in capture.confirmedEmptySourceIDs {
                 observations[sourceID] = .confirmedEmpty
+                verifiedScanWindows[sourceID] = capture.verifiedScanWindows[sourceID]
             }
             return Self(
                 request: self.request,
                 result: self.result,
                 invalidatedSourceIDs: self.invalidatedSourceIDs,
-                observations: observations)
+                observations: observations,
+                verifiedScanWindows: verifiedScanWindows)
         }
 
         private static func sourceRevision(
@@ -1223,6 +1234,7 @@ final class SpendDashboardController {
             self.confirmedEmptySourceIDs.subtract(invalidatedSourceIDs)
             for sourceID in invalidatedSourceIDs {
                 self.loadedInputScopes.removeValue(forKey: sourceID)
+                self.verifiedScanWindows.removeValue(forKey: sourceID)
             }
             self.failedSourceCount = 0
             self.invalidateModel()
@@ -1241,6 +1253,7 @@ final class SpendDashboardController {
             self.loadedInputScopes = [:]
             self.failedSourceIDs = []
             self.confirmedEmptySourceIDs = []
+            self.verifiedScanWindows = [:]
             self.openCodexObservation = .disabled
             self.failedSourceCount = 0
             self.isRefreshing = false
@@ -1325,6 +1338,12 @@ final class SpendDashboardController {
                 configuration: request.configuration,
                 input: input)
         }
+        for sourceID in result.invalidatedSourceIDs {
+            self.verifiedScanWindows.removeValue(forKey: sourceID)
+        }
+        for (sourceID, scan) in request.verifiedScanWindows where !result.invalidatedSourceIDs.contains(sourceID) {
+            self.verifiedScanWindows[sourceID] = scan
+        }
         self.loadedAt = request.now
         self.failedSourceCount = result.failedSourceCount
         self.failedSourceIDs = result.failedSourceIDs
@@ -1374,7 +1393,8 @@ final class SpendDashboardController {
                 request: request,
                 result: Self.merge(outcome: outcome, capture: request, emptyIDs: emptyIDs),
                 invalidatedSourceIDs: outcome.invalidatedSourceIDs,
-                confirmedEmptySourceIDs: emptyIDs)
+                confirmedEmptySourceIDs: emptyIDs,
+                verifiedScanWindows: outcome.verifiedScanWindows)
         case .ordinary, .forcing:
             let result = await self.loader(request)
             guard !Task.isCancelled, generation == self.generation,
@@ -1390,7 +1410,8 @@ final class SpendDashboardController {
                     invalidatedSourceIDs: invalidatedSourceIDs,
                     observations: Dictionary(uniqueKeysWithValues: request.confirmedEmptySourceIDs.map {
                         ($0, ReconciliationObservation.confirmedEmpty)
-                    }))
+                    }),
+                    verifiedScanWindows: request.verifiedScanWindows)
                 self.startLoad(configuration: latest, phase: .reconciling(outcome))
                 return
             }
@@ -1402,7 +1423,8 @@ final class SpendDashboardController {
                 request: request,
                 result: result,
                 invalidatedSourceIDs: invalidatedSourceIDs,
-                confirmedEmptySourceIDs: request.confirmedEmptySourceIDs)
+                confirmedEmptySourceIDs: request.confirmedEmptySourceIDs,
+                verifiedScanWindows: request.verifiedScanWindows)
         }
         // Configuration is captured after suspended scans. A newer regular publication in that
         // capture still needs one ordinary follow-up; it was not incorporated by the completed scan.
@@ -1429,7 +1451,8 @@ final class SpendDashboardController {
         request: SpendDashboardLoadRequest,
         result: SpendDashboardLoadResult,
         invalidatedSourceIDs: Set<String>,
-        confirmedEmptySourceIDs: Set<String>)
+        confirmedEmptySourceIDs: Set<String>,
+        verifiedScanWindows: [String: OpenCodeGoUsageSnapshot.LocalDailyScan])
     {
         let codexDisplayNames = request.configuration.codexAccountDisplayNames
         self.refreshRetainedCodexDisplayNames(codexDisplayNames)
@@ -1443,6 +1466,17 @@ final class SpendDashboardController {
             .union(result.failedSourceIDs.filter { $0.hasPrefix("plugin/") })
         nextInputs = self.retainingCompleteDetails(
             nextInputs, configuration: request.configuration, unsafeSourceIDs: unsafeSourceIDs)
+        var nextVerifiedScanWindows: [String: OpenCodeGoUsageSnapshot.LocalDailyScan] = [:]
+        for input in nextInputs {
+            if let scan = verifiedScanWindows[input.id] {
+                nextVerifiedScanWindows[input.id] = scan
+            }
+        }
+        for sourceID in confirmedEmptySourceIDs {
+            if let scan = verifiedScanWindows[sourceID] {
+                nextVerifiedScanWindows[sourceID] = scan
+            }
+        }
         if !result.failedSourceIDs.isEmpty {
             let freshIDs = Set(nextInputs.map(\.id))
             let retainedInputs = self.loadedInputs.filter {
@@ -1455,6 +1489,9 @@ final class SpendDashboardController {
             nextInputs.append(contentsOf: retainedInputs)
             for input in retainedInputs {
                 nextInputScopes[input.id] = self.loadedInputScopes[input.id]
+                if let scan = self.verifiedScanWindows[input.id] {
+                    nextVerifiedScanWindows[input.id] = scan
+                }
             }
         }
         self.configuration = request.configuration
@@ -1466,6 +1503,7 @@ final class SpendDashboardController {
         self.failedSourceCount = result.failedSourceCount
         self.failedSourceIDs = result.failedSourceIDs
         self.confirmedEmptySourceIDs = confirmedEmptySourceIDs
+        self.verifiedScanWindows = nextVerifiedScanWindows
         self.openCodexObservation = result.openCodexObservation
         self.isRefreshing = false
         self.phase = .ordinary
@@ -1595,6 +1633,7 @@ final class SpendDashboardController {
         self.loadedInputs = []
         self.failedSourceIDs = []
         self.confirmedEmptySourceIDs = []
+        self.verifiedScanWindows = [:]
         self.openCodexObservation = .disabled
         self.isRefreshing = false
         self.phase = .ordinary
@@ -1614,6 +1653,7 @@ final class SpendDashboardController {
 
     @ObservationIgnored private var failedSourceIDs: Set<String> = []
     @ObservationIgnored private var confirmedEmptySourceIDs: Set<String> = []
+    @ObservationIgnored private var verifiedScanWindows: [String: OpenCodeGoUsageSnapshot.LocalDailyScan] = [:]
     @ObservationIgnored private var openCodexObservation: SpendDashboardLoadResult.OpenCodexObservation = .disabled
     @ObservationIgnored private var publicationRevision: UInt64 = 0
 
@@ -1649,7 +1689,8 @@ final class SpendDashboardController {
                 provider: provider,
                 displayName: input?.displayName ?? self.displayName(for: sourceID, provider: provider),
                 role: role,
-                state: state)
+                state: state,
+                verifiedScanWindow: self.verifiedScanWindows[sourceID])
         }
         if self.configuration?.openCodexUsageLogsEnabled == true,
            !sources.contains(where: { $0.id == SpendDashboardModel.openCodexSourceID }),

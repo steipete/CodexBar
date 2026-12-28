@@ -2667,3 +2667,7 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ cobrats · %2$d sol·licitud (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ cobrats · %2$d sol·licituds (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "La sessió de Claude Code està tancada. Executa `claude auth login`.";
+"overview_trend_completed_utc_days" = "Informa de dies UTC completats";
+"overview_trend_openrouter_management_key" = "Afegeix una Management API key a Settings → Providers → OpenRouter per mostrar l'historial d'activitat.";
+"overview_trend_openrouter_management_key_rejected" = "Verifica la teva Management API key a Settings → Providers → OpenRouter per mostrar l'historial d'activitat.";
+"overview_trend_openrouter_activity_unavailable" = "L'activitat d'OpenRouter no està disponible temporalment. Prova d'actualitzar més tard.";

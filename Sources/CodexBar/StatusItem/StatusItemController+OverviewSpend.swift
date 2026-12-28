@@ -11,12 +11,14 @@ struct OverviewSpendSummary: Equatable {
     let pricingCoverageText: String
     let provenanceText: String
     let isPartial: Bool
+    let setupNotes: [String]
 
     init(
         model: SpendDashboardModel,
         providerCount: Int,
         knownCostProviderCount: Int? = nil,
-        knownTokenProviderCount: Int? = nil)
+        knownTokenProviderCount: Int? = nil,
+        setupNotes: [String] = [])
     {
         let includedProviders = model.groups.flatMap(\.providers)
         let subscriptionProviders = includedProviders.filter { $0.sourceKind != .localHistory }
@@ -78,6 +80,7 @@ struct OverviewSpendSummary: Equatable {
             }
             .map(spendDashboardProvenanceText)
             .joined(separator: " · ")
+        self.setupNotes = setupNotes
     }
 
     private static func safeTokenSum(_ values: [Int]) -> Int? {
@@ -131,6 +134,12 @@ struct OverviewSpendSummaryCardView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
+            ForEach(self.summary.setupNotes, id: \.self) { note in
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
         .padding(.vertical, 10)
@@ -255,8 +264,11 @@ extension StatusItemController {
 
     func overviewSpendDashboardModel(
         providers: [UsageProvider],
+        includeOverviewTrend: Bool = false,
         now: Date = Date()) -> SpendDashboardModel
     {
+        let displayCalendar = self.settings.costUsageBucketCalendar
+        let setupReasons = includeOverviewTrend ? self.overviewTrendSetupReasons(for: providers) : [:]
         let publication = self.store.spendDashboardPublication
         if let configuration = publication.configuration {
             guard configuration.menuOwnershipFingerprint == SpendDashboardSource.currentMenuOwnershipFingerprint(
@@ -268,36 +280,101 @@ extension StatusItemController {
                     requestedDays: self.settings.costUsageHistoryDays,
                     reportingPeriod: self.settings.costReportingPeriod,
                     now: now,
-                    calendar: self.settings.costUsageBucketCalendar,
+                    calendar: displayCalendar,
                     preferredCurrencyCode: self.settings.preferredCurrencyCode)
             }
             return publication.model(
                 requestedDays: self.settings.costUsageHistoryDays,
                 reportingPeriod: self.settings.costReportingPeriod,
                 now: now,
-                calendar: self.settings.costUsageBucketCalendar,
+                calendar: displayCalendar,
                 preferredCurrencyCode: self.settings.preferredCurrencyCode,
                 hiddenSourceIDs: Set(self.settings.spendDashboardHiddenSourceIDs),
                 hideNativeCodexWhenOpenCodexPresent: self.settings.hideNativeCodexCostWhenOpenCodexPresent,
+                includeOverviewTrend: includeOverviewTrend,
+                overviewMissingProviderReasons: setupReasons,
                 providerScope: Set(providers))
         }
-        let inputs = providers.compactMap { provider -> SpendDashboardModel.ProviderInput? in
-            // Provider-level snapshots cannot honor account-level source exclusions before publication.
-            guard self.settings.spendDashboardHiddenSourceIDs.isEmpty else { return nil }
-            guard let snapshot = self.store.tokenSnapshotForCurrentProviderConfig(for: provider)?.snapshot else {
-                return nil
+        var inputs: [SpendDashboardModel.ProviderInput] = []
+        var verifiedScanWindows: [ProviderInstanceID: OpenCodeGoUsageSnapshot.LocalDailyScan] = [:]
+        var confirmedEmptyProviders: Set<ProviderInstanceID> = []
+        // Provider-level snapshots cannot honor account-level source exclusions before publication.
+        if self.settings.spendDashboardHiddenSourceIDs.isEmpty {
+            for provider in providers {
+                guard let tokenPublication = self.store.tokenSnapshotPublicationForCurrentProviderConfig(for: provider),
+                      !tokenPublication.isUnavailable
+                else { continue }
+                if let scan = tokenPublication.localDailyScan {
+                    verifiedScanWindows[provider.instanceID] = scan
+                }
+                if let snapshot = tokenPublication.snapshot {
+                    inputs.append(SpendDashboardModel.ProviderInput(
+                        provider: provider,
+                        displayName: self.store.metadata(for: provider).displayName,
+                        snapshot: snapshot))
+                } else {
+                    confirmedEmptyProviders.insert(provider.instanceID)
+                }
             }
-            return SpendDashboardModel.ProviderInput(
-                provider: provider,
-                displayName: self.store.metadata(for: provider).displayName,
-                snapshot: snapshot)
         }
+        let expectedProviders = Set(providers.map(\.instanceID))
         return SpendDashboardModel.build(
             inputs: inputs,
             requestedDays: self.settings.costUsageHistoryDays,
             reportingPeriod: self.settings.costReportingPeriod,
             now: now,
-            calendar: self.settings.costUsageBucketCalendar,
-            preferredCurrencyCode: self.settings.preferredCurrencyCode)
+            calendar: displayCalendar,
+            preferredCurrencyCode: self.settings.preferredCurrencyCode,
+            overviewMissingProviders: includeOverviewTrend
+                ? expectedProviders.subtracting(inputs.map(\.provider))
+                .subtracting(confirmedEmptyProviders) : nil,
+            overviewMissingProviderReasons: setupReasons,
+            overviewVerifiedScanWindows: verifiedScanWindows)
+    }
+
+    func overviewSpendSetupNotes(
+        for providers: [UsageProvider],
+        model: SpendDashboardModel) -> [String]
+    {
+        guard model.overviewTrend == nil else { return [] }
+        let hidden = Set(self.settings.spendDashboardHiddenSourceIDs)
+        let presentProviders = Set(model.groups.flatMap(\.providers).map(\.provider))
+        let reasons = self.overviewTrendSetupReasons(for: providers)
+        return reasons.keys.sorted { $0.rawValue < $1.rawValue }.compactMap { provider in
+            guard !hidden.contains(provider.rawValue),
+                  !presentProviders.contains(provider),
+                  let reason = reasons[provider]
+            else { return nil }
+            let name = provider.firstPartyProvider.map { self.store.metadata(for: $0).displayName } ?? provider.rawValue
+            return "\(name) · \(reason)"
+        }
+    }
+
+    private func overviewTrendSetupReasons(for providers: [UsageProvider]) -> [ProviderInstanceID: String] {
+        // Provider-specific by design: OpenRouter Activity reports setup and service failures in Spend history.
+        let provider = UsageProvider.openrouter
+        let instanceID: ProviderInstanceID = .openrouter
+        guard providers.contains(provider),
+              let snapshot = self.store.snapshot(for: instanceID),
+              snapshot.costUsage == nil
+        else { return [:] }
+        let spendHistoryRows = snapshot.details
+            .filter { $0.title == "Spend history" }
+            .flatMap(\.rows)
+        if spendHistoryRows.contains(where: {
+            $0.secondaryValue == "Management API key required"
+                || $0.secondaryValue == "Request returned HTTP 401"
+        }) {
+            return [instanceID: L("overview_trend_openrouter_management_key_rejected")]
+        }
+        if spendHistoryRows.contains(where: { $0.secondaryValue == "Management API key not configured" }) {
+            return [instanceID: L("overview_trend_openrouter_management_key")]
+        }
+        if spendHistoryRows.contains(where: {
+            $0.value == "Unavailable right now" && !($0.secondaryValue ?? "").isEmpty
+        }) {
+            return [instanceID: L("overview_trend_openrouter_activity_unavailable")]
+        }
+        return [:]
     }
 }
