@@ -282,11 +282,16 @@ struct CostUsageStoreReadView: Sendable {
 }
 
 extension CostUsageCodexPreviousReport {
-    /// Only the retained report describes the original charges. Today's ledger can already contain
-    /// different requests, and an hour can already have the same rounding error as its day.
+    /// The ledger may already contain more rows than the retained report. Only the saved
+    /// timestamps describe the original charges. Verify them before publishing any extra rows.
     mutating func reconcileLegacyCosts(
         aggregates: [CostUsageStoreDayAggregate] = [],
-        readCharges: (String) -> CostUsageScanner.CodexRetainedCharges? = { _ in nil }) -> Bool
+        pendingScanAt: Int64? = nil,
+        pricingKey: String? = nil,
+        readCharges: ([String: Set<Int64>], Calendar) -> [String: CostUsageScanner.CodexRetainedCharges] = { _, _ in
+            [:]
+        })
+        -> Bool
     {
         guard let slices = self.quotaSlices, !slices.isEmpty,
               let identifier = self.timeZoneIdentifier, let zone = TimeZone(identifier: identifier)
@@ -304,18 +309,69 @@ extension CostUsageCodexPreviousReport {
 
         let billed = aggregates.filter { OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: $0.model) }
         let byDay = Dictionary(grouping: billed, by: \.day)
+        var targets: [String: Set<Int64>] = [:]
         var changed = false
         for index in self.data.indices {
             let entry = self.data[index]
-            guard let total = totals[entry.date],
-                  let cost = total.correctedCost(
-                      for: entry, aggregates: byDay[entry.date] ?? [], readCharges: readCharges)
+            guard let total = totals[entry.date] else { continue }
+            let rows = byDay[entry.date] ?? []
+            switch total.repair(for: entry, aggregates: rows, pending: pendingScanAt != nil) {
+            case .keep: continue
+            case .correct:
+                self.data[index].costUSD = total.cost.value
+                changed = true
+            case .verify:
+                targets[entry.date] = Set(total.slices.map(\.timestampUnixMs))
+            }
+        }
+
+        let charges = targets.isEmpty ? [:] : readCharges(targets, calendar)
+        var updates: [CostUsageDailyReport.Entry] = []
+        var buckets = CostUsageScanner.TemporalBuckets()
+        for index in self.data.indices {
+            let entry = self.data[index]
+            guard let evidence = charges[entry.date], let total = totals[entry.date],
+                  let rows = byDay[entry.date], total.matches(evidence, entry: entry, aggregates: rows)
             else { continue }
-            self.data[index].costUSD = cost
+            self.data[index].costUSD = total.cost.value
             changed = true
+            // Extra estimates have no retained price. Only extend them under the exact saved rates.
+            guard pendingScanAt != nil, evidence.byTimestamp.count > total.slices.count,
+                  !evidence.hasNewEstimate || pricingKey == CostUsageScanner.bundledCodexPricingKey,
+                  let models = CostUsageStore.days(from: rows)[entry.date],
+                  let day = CostUsageScanner.makeCodexBilledDayEntry(
+                      day: entry.date,
+                      models: models,
+                      unmetered: entry.unmeteredRequestCount ?? 0,
+                      sums: evidence.sums,
+                      pricing: evidence.pricing),
+                  (day.unpricedRequestCount ?? 0) == 0, day.totalTokens != nil, day.costUSD != nil
+            else { continue }
+            updates.append(day)
+            for timestamp in evidence.byTimestamp.keys.sorted() {
+                guard let amounts = evidence.byTimestamp[timestamp] else { continue }
+                let date = Date(timeIntervalSince1970: Double(timestamp) / 1000)
+                let hour = CostUsageScanner.hourStart(for: date, calendar: calendar)
+                buckets.hourly[hour, default: .init()].merge(amounts)
+                buckets.quotaSlices.append((date, amounts))
+            }
         }
         if changed, self.summary?.totalCostUSD != nil {
             self.summary?.totalCostUSD = Self.windowSummary(for: self.data.map(\.dailyReportValue))?.totalCostUSD
+        }
+        if let pendingScanAt, let first = updates.first, let last = updates.last,
+           let since = CostUsageScanner.parseDayKey(first.date, calendar: calendar),
+           let until = CostUsageScanner.parseDayKey(last.date, calendar: calendar)
+        {
+            let report = CostUsageDailyReport(
+                data: updates,
+                summary: nil,
+                hourly: CostUsageScanner.sortedHourlyEntries(buckets.hourly),
+                quotaSlices: CostUsageScanner.sortedQuotaSlices(buckets.quotaSlices))
+            self = self.advancing(
+                with: report,
+                range: .init(since: since, until: until, calendar: calendar),
+                updatedAt: max(self.updatedAtUnixMs, pendingScanAt))
         }
         return changed
     }
@@ -343,60 +399,79 @@ extension CostUsageCodexPreviousReport {
             self.sliceRoundoff += Double(max(0, count - 1)) * amount.ulp / 2
         }
 
-        func correctedCost(
-            for entry: Entry,
-            aggregates: [CostUsageStoreDayAggregate],
-            readCharges: (String) -> CostUsageScanner.CodexRetainedCharges?) -> Double?
-        {
+        enum Repair { case keep, correct, verify }
+
+        func repair(for entry: Entry, aggregates: [CostUsageStoreDayAggregate], pending: Bool) -> Repair {
             guard self.complete, self.slices.count > 1, let tokens = self.tokens.value, tokens == entry.totalTokens,
                   (entry.unpricedRequestCount ?? 0) == 0, let old = entry.costUSD, old > 0,
-                  self.cost.value > 0, self.cost.value != old else { return nil }
-            // A reparse can change the request count without changing the token mix. Use the
-            // ledger only to corroborate the original slices, never to supply a replacement price.
-            var additions = tokens
-            var confirmed = false
-            var estimatedRequests: Int?
-            if !aggregates.isEmpty,
-               CheckedSum.integers(aggregates.map { Int($0.inputTokens) }) == entry.inputTokens,
-               CheckedSum.integers(aggregates.map { Int($0.outputTokens) }) == entry.outputTokens,
-               CheckedSum.integers(aggregates.map { Int($0.cachedTokens) }) == (entry.cacheReadTokens ?? 0),
-               let requests = CheckedSum.integers(aggregates.map { Int($0.requestCount) }),
-               requests >= self.slices.count
-            {
-                additions = min(tokens, requests)
-                let authoritative = aggregates.allSatisfy {
-                    $0.standardInputTokens == 0 && $0.standardCachedTokens == 0 && $0.standardOutputTokens == 0 &&
-                        $0.priorityInputTokens == 0 && $0.priorityCachedTokens == 0 && $0.priorityOutputTokens == 0 &&
-                        $0.ultrafastInputTokens == 0 && $0.ultrafastCachedTokens == 0 && $0.ultrafastOutputTokens == 0
-                }
-                if authoritative, let nanos = CheckedSum.integers(aggregates.map { Int($0.authoritativeCostNanos) }),
-                   nanos > 0
-                {
-                    confirmed = Double(nanos) / CostUsageScanner.costScale == self.cost.value
-                } else if !authoritative {
-                    estimatedRequests = requests
-                }
+                  self.cost.value > 0 else { return .keep }
+            let input = CheckedSum.integers(aggregates.map { Int($0.inputTokens) })
+            let output = CheckedSum.integers(aggregates.map { Int($0.outputTokens) })
+            let cached = CheckedSum.integers(aggregates.map { Int($0.cachedTokens) })
+            let requests = CheckedSum.integers(aggregates.map { Int($0.requestCount) })
+            let sameMix = !aggregates.isEmpty && input == entry.inputTokens && output == entry.outputTokens &&
+                cached == (entry.cacheReadTokens ?? 0)
+            let covered = sameMix && (requests ?? 0) >= self.slices.count
+            let additions = covered ? min(tokens, requests ?? 0) : tokens
+            guard self.plausibleRoundoff(from: old, additions: additions) else { return .keep }
+
+            // Even a well-conditioned day needs its original timestamps checked before we can
+            // distinguish new usage from a replacement ledger.
+            if pending, let input, let output, let combined = CheckedSum.integers([input, output]), combined > tokens {
+                return .verify
             }
-            let bound = min(old * 1e-12, Double(additions) * old.ulp / 2)
-            guard abs(old - self.cost.value) <= bound else { return nil }
-            // Replaying the original addition order cannot recover precision lost inside a slice.
-            // Only independent price evidence can resolve that ambiguity.
+            guard self.cost.value != old else { return .keep }
             let uncertainty = self.sliceRoundoff + max(old.ulp, self.cost.value.ulp)
-            if uncertainty >= 0.5 / CostUsageScanner.costScale, !confirmed {
-                guard let estimatedRequests, var charges = readCharges(entry.date),
-                      charges.requests == estimatedRequests, charges.total.value == self.cost.value,
-                      charges.tokens.input == entry.inputTokens, charges.tokens.output == entry.outputTokens,
-                      charges.tokens.cached == (entry.cacheReadTokens ?? 0),
-                      charges.byTimestamp.count == self.slices.count else { return nil }
-                // A replacement ledger can preserve a day's totals while shifting tokens or prices
-                // between timestamps. Each saved slice must match exactly once.
-                for slice in self.slices {
-                    guard let amount = charges.byTimestamp.removeValue(forKey: slice.timestampUnixMs),
-                          amount.totalTokens == slice.totalTokens, amount.costUSD == slice.costUSD
-                    else { return nil }
+            if uncertainty < 0.5 / CostUsageScanner.costScale { return .correct }
+            guard covered else { return .keep }
+            let authoritative = aggregates.allSatisfy {
+                $0.standardInputTokens == 0 && $0.standardCachedTokens == 0 && $0.standardOutputTokens == 0 &&
+                    $0.priorityInputTokens == 0 && $0.priorityCachedTokens == 0 && $0.priorityOutputTokens == 0 &&
+                    $0.ultrafastInputTokens == 0 && $0.ultrafastCachedTokens == 0 && $0.ultrafastOutputTokens == 0
+            }
+            guard authoritative else { return .verify }
+            guard let nanos = CheckedSum.integers(aggregates.map { Int($0.authoritativeCostNanos) }), nanos > 0,
+                  Double(nanos) / CostUsageScanner.costScale == self.cost.value else { return .keep }
+            return .correct
+        }
+
+        private func plausibleRoundoff(from old: Double, to actual: Double? = nil, additions: Int) -> Bool {
+            abs(old - (actual ?? self.cost.value)) <= min(old * 1e-12, Double(additions) * old.ulp / 2)
+        }
+
+        func matches(
+            _ charges: CostUsageScanner.CodexRetainedCharges,
+            entry: Entry,
+            aggregates: [CostUsageStoreDayAggregate]) -> Bool
+        {
+            guard let old = entry.costUSD, self.plausibleRoundoff(from: old, additions: charges.requests),
+                  charges.total.value == self.cost.value, charges.saved.count == self.slices.count,
+                  charges.tokens.input == entry.inputTokens, charges.tokens.output == entry.outputTokens,
+                  charges.tokens.cached == (entry.cacheReadTokens ?? 0),
+                  charges.models.count == aggregates.count else { return false }
+            if let count = entry.requestCount, count != charges.requests { return false }
+            if let names = entry.modelsUsed, Set(names) != Set(charges.originalModels.keys) { return false }
+            for breakdown in entry.modelBreakdowns ?? [] {
+                guard let original = charges.originalModels[breakdown.modelName],
+                      breakdown.inputTokens.map({ $0 == original.input }) != false,
+                      breakdown.outputTokens.map({ $0 == original.output }) != false,
+                      original.cached == (breakdown.cacheReadTokens ?? 0) else { return false }
+                if let oldCost = breakdown.costUSD {
+                    guard let sum = charges.originalCosts[breakdown.modelName],
+                          self.plausibleRoundoff(from: oldCost, to: sum.value, additions: charges.requests)
+                    else { return false }
                 }
             }
-            return self.cost.value
+            for row in aggregates {
+                guard let mix = charges.models[row.model], mix.input == row.inputTokens,
+                      charges.vendorNanos[row.model] == row.authoritativeCostNanos,
+                      mix.output == row.outputTokens, mix.cached == row.cachedTokens,
+                      charges.counts[row.model] == Int(row.requestCount) else { return false }
+            }
+            return self.slices.allSatisfy { slice in
+                guard let amount = charges.byTimestamp[slice.timestampUnixMs] else { return false }
+                return amount.totalTokens == slice.totalTokens && amount.costUSD == slice.costUSD
+            }
         }
     }
 

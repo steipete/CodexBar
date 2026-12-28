@@ -347,6 +347,19 @@ extension CostUsageStore {
 // MARK: - Cache conversion
 
 extension CostUsageStore {
+    static func retainedPriorityTurns(
+        _ metadata: CostUsageStoreMetadata,
+        calendar: Calendar) -> [String: CostUsageScanner.CodexPriorityTurnMetadata]
+    {
+        guard let payload = metadata.priorityTurnStatePayload,
+              let state = try? JSONDecoder().decode(StoredPriorityState.self, from: payload) else { return [:] }
+        var cache = CostUsageCache()
+        cache.codexResolvedPriorityTurns = state.resolvedTurns
+        cache.codexPriorityTurnsCursor = state.turnsCursor
+        cache.codexPriorityTurnKeys = state.turnKeys
+        return CostUsageScanner.validatedPriorityTurns(cache: cache, calendar: calendar)
+    }
+
     private struct StoredPriorityState: Codable {
         var turnKeys: [String: String]?
         var turnIDsByDay: [String: [String]]?

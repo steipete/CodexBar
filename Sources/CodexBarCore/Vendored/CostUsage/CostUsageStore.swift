@@ -122,7 +122,8 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
-        "44e91865a734cc24", // Previous adoption could retain an uncorrected list-price estimate.
+        "1fad2ab4b93e4045", // Earlier adoption could miss tokens already in the ledger.
+        "44e91865a734cc24",
         "9f227640dd9e5692",
         "51c1ffae8e10465f",
         "f73e4ddd891a7e1f", // More stable subtotal sums and comparisons can reuse existing rows and reports.
@@ -245,6 +246,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "1fad2ab4b93e4045",
             "44e91865a734cc24",
             "9f227640dd9e5692",
             "51c1ffae8e10465f",
@@ -1014,7 +1016,7 @@ extension CostUsageStore {
         try Self.execute(database, Self.requestLedgersTableSQL)
         if storedHash != self.expectedParserHash {
             if Self.compatiblePredecessorParserHashes.contains(storedHash) {
-                try Self.migrateRetainedReports(database, storedHash: storedHash)
+                try self.migrateRetainedReports(database, storedHash: storedHash)
             } else {
                 try self.preserveArchivedRowsAfterParserChange(database)
             }
@@ -1027,15 +1029,15 @@ extension CostUsageStore {
         try Self.execute(database, "PRAGMA user_version = \(self.expectedSchemaVersion)")
     }
 
-    private static func migrateRetainedReports(_ database: OpaquePointer, storedHash: String) throws {
-        let discard = self.incompatibleRetainedReportPredecessorParserHashes.contains(storedHash)
-        let rows = try self.prepare(database, "SELECT home, payload FROM scan_metadata")
+    private func migrateRetainedReports(_ database: OpaquePointer, storedHash: String) throws {
+        let discard = Self.incompatibleRetainedReportPredecessorParserHashes.contains(storedHash)
+        let rows = try Self.prepare(database, "SELECT home, payload FROM scan_metadata")
         defer { sqlite3_finalize(rows) }
         var result = sqlite3_step(rows)
         while result == SQLITE_ROW {
             defer { result = sqlite3_step(rows) }
             // Failure to decode one home's optional report must not trigger a rebuild for all homes.
-            guard let home = self.columnText(rows, at: 0), let payload = self.columnData(rows, at: 1),
+            guard let home = Self.columnText(rows, at: 0), let payload = Self.columnData(rows, at: 1),
                   var metadata = try? JSONDecoder().decode(CostUsageStoreMetadata.self, from: payload),
                   let previous = metadata.previousReportPayload else { continue }
             if discard {
@@ -1043,52 +1045,97 @@ extension CostUsageStore {
             } else {
                 guard var report = try? JSONDecoder().decode(CostUsageCodexPreviousReport.self, from: previous),
                       report.quotaSlices?.isEmpty == false else { continue }
-                let aggregates = try self.readDayAggregates(
+                let aggregates = try Self.readDayAggregates(
                     database,
                     home: home,
                     sinceDay: report.scanSinceKey,
                     untilDay: report.scanUntilKey)
-                let changed = report.reconcileLegacyCosts(aggregates: aggregates) { day in
-                    try? self.readRetainedCharges(database, home: home, day: day)
+                let pending = metadata.catchUpPending && metadata.timeZoneIdentifier == report.timeZoneIdentifier &&
+                    metadata.rootMtimes == report.roots
+                let changed = report.reconcileLegacyCosts(
+                    aggregates: aggregates,
+                    pendingScanAt: pending ? metadata.lastScanUnixMs : nil,
+                    pricingKey: metadata.pricingKey)
+                { targets, calendar in
+                    let catalog = ModelsDevCatalog(providers: [:])
+                    let pricing = CostUsageScanner.CodexReportPricing(
+                        priorityTurns: Self.retainedPriorityTurns(metadata, calendar: calendar),
+                        modelsDevCatalog: catalog,
+                        modelsDevCacheRoot: nil,
+                        customPricing: .empty,
+                        pricingResolver: CostUsagePricing.CodexResolver(catalog: catalog))
+                    return (try? self.readRetainedCharges(
+                        database,
+                        home: home,
+                        calendar: calendar,
+                        targets: targets,
+                        pricing: pricing)) ?? [:]
                 }
                 guard changed else { continue }
                 metadata.previousReportPayload = try JSONEncoder().encode(report)
             }
-            try self.writeSingleton(metadata, database: database, table: "scan_metadata", home: home)
+            try Self.writeSingleton(metadata, database: database, table: "scan_metadata", home: home)
         }
         guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
     }
 
-    /// Consult native rows only for a retained day whose slices alone cannot rule out rounding
-    /// within a timestamp. Built-in rates can corroborate a saved amount, never replace it.
-    private static func readRetainedCharges(
+    /// A file can cover many candidate days. Collect the union before decoding any requests.
+    private func readRetainedCharges(
         _ database: OpaquePointer,
         home: String,
-        day: String) throws -> CostUsageScanner.CodexRetainedCharges?
+        calendar: Calendar,
+        targets: [String: Set<Int64>],
+        pricing: CostUsageScanner.CodexReportPricing) throws -> [String: CostUsageScanner.CodexRetainedCharges]
     {
-        let paths = try self.prepare(database, """
+        let query = try Self.prepare(database, """
         SELECT DISTINCT f.path FROM file_day_aggregates a JOIN files f ON f.id = a.file_id
         WHERE a.day = ? AND f.home = ?
         """)
-        defer { sqlite3_finalize(paths) }
-        self.bind(day, to: paths, at: 1)
-        self.bind(home, to: paths, at: 2)
-        var charges = CostUsageScanner.CodexRetainedCharges()
-        var result = sqlite3_step(paths)
-        while result == SQLITE_ROW {
-            guard let path = self.columnText(paths, at: 0) else { return nil }
-            var valid = true
-            try self.forEachCodexSession(database, home: home, recorder: nil, path: path) { session, rows in
-                valid = session.storedRowCount == rows.count && rows.allSatisfy { row in
-                    guard row.day == day, OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: row.model)
-                    else { return true }
-                    return charges.add(row)
+        defer { sqlite3_finalize(query) }
+        var daysByPath: [String: Set<String>] = [:]
+        for day in targets.keys {
+            sqlite3_reset(query)
+            Self.bind(day, to: query, at: 1)
+            Self.bind(home, to: query, at: 2)
+            var result = sqlite3_step(query)
+            while result == SQLITE_ROW {
+                guard let path = Self.columnText(query, at: 0) else { throw StoreError.invalidData }
+                daysByPath[path, default: []].insert(day)
+                result = sqlite3_step(query)
+            }
+            guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
+        }
+        var charges = targets.mapValues { CostUsageScanner.CodexRetainedCharges(saved: $0, pricing: pricing) }
+        var keys = CostUsageLocalDayKeyMemo(calendar: calendar)
+        for path in daysByPath.keys.sorted() {
+            guard let days = daysByPath[path] else { continue }
+            try Self.forEachCodexSession(
+                database,
+                home: home,
+                recorder: self.scopedReadWorkRecorderForTesting,
+                path: path,
+                strings: .init(includesMirrorKeys: false))
+            { session, rows in
+                guard session.storedRowCount == rows.count else {
+                    for day in days {
+                        charges[day] = nil
+                    }
+                    return
+                }
+                for row in rows where days.contains(row.day) &&
+                    OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: row.model)
+                {
+                    guard let date = CostUsageScanner.date(fromUnixMs: row.timestampUnixMs),
+                          keys.key(for: date, calendar: calendar) == row.day,
+                          charges[row.day]?.add(row) == true
+                    else {
+                        charges[row.day] = nil
+                        continue
+                    }
                 }
             }
-            guard valid else { return nil }
-            result = sqlite3_step(paths)
         }
-        return result == SQLITE_DONE ? charges : nil
+        return charges
     }
 
     private func preserveArchivedRowsAfterParserChange(_ database: OpaquePointer) throws {

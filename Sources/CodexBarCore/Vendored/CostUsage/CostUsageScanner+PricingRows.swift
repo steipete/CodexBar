@@ -101,35 +101,68 @@ extension CostUsageScanner {
             customPricing: customPricing ?? .empty))
     }
 
-    /// Independent evidence for ambiguous retained prices. A match must use the original token mix
-    /// and original amount. Never consult the user's current overlays or fetch a catalog on upgrade.
+    /// Keep the original requests separate from later rows already committed to the same day.
+    /// A request at a saved timestamp belongs to that entire group and cannot be peeled off it.
     struct CodexRetainedCharges {
-        private let catalog = ModelsDevCatalog(providers: [:])
-        private lazy var resolver = CostUsagePricing.CodexResolver(catalog: self.catalog)
+        let saved: Set<Int64>
+        let pricing: CodexReportPricing
         private(set) var total = CodexRowCostBreakdown.CostSum()
         private(set) var requests = 0
-        var byTimestamp: [Int64: CostUsageTemporalTotals] = [:]
         private(set) var tokens = CodexReportGroup.TokenSums()
+        private(set) var byTimestamp: [Int64: CostUsageTemporalTotals] = [:]
+        private(set) var models: [String: CodexReportGroup.TokenSums] = [:]
+        private(set) var originalCosts: [String: CodexRowCostBreakdown.CostSum] = [:]
+        private(set) var originalModels: [String: CodexReportGroup.TokenSums] = [:]
+        private(set) var counts: [String: Int] = [:]
+        private(set) var vendorNanos: [String: Int64] = [:]
+        private(set) var hasNewEstimate = false
+        private(set) var sums = CodexReportSums()
 
         mutating func add(_ row: CodexUsageRow) -> Bool {
             guard row.eventIndex != nil, let timestamp = row.timestampUnixMs, (row.unpricedTokens ?? 0) == 0,
                   row.input >= 0, row.output >= 0, row.cached >= 0, row.cached <= row.input,
-                  let sum = self.tokens.adding(.init(input: row.input, cached: row.cached, output: row.output))
-            else { return false }
+                  row.input > 0 || row.output > 0 else { return false }
             let rates = CostUsageScanner.codexRowRates(
                 for: row,
-                modelsDevCatalog: self.catalog,
+                priorityTurns: self.pricing.priorityTurns,
+                modelsDevCatalog: self.pricing.modelsDevCatalog,
                 modelsDevCacheRoot: nil,
                 customPricing: .empty,
-                pricingResolver: self.resolver)
-            guard let cost = CostUsageScanner.codexResolvedCostUSD(for: row, rates: rates), cost >= 0, cost.isFinite
-            else { return false }
-            self.requests += 1
-            self.tokens = sum
-            self.total.add(cost)
+                pricingResolver: self.pricing.pricingResolver)
+            let mix = CodexReportGroup.TokenSums(input: row.input, cached: row.cached, output: row.output)
+            guard let cost = CostUsageScanner.codexResolvedCostUSD(for: row, rates: rates), cost >= 0, cost.isFinite,
+                  let sum = (self.models[row.model] ?? .init()).adding(mix) else { return false }
+            if self.saved.contains(timestamp) {
+                guard let original = self.tokens.adding(mix),
+                      let model = (self.originalModels[row.model] ?? .init()).adding(mix) else { return false }
+                self.originalModels[row.model] = model
+                self.originalCosts[row.model, default: .init()].add(cost)
+                self.requests += 1
+                self.tokens = original
+                self.total.add(cost)
+            } else if row.knownCostNanos == nil {
+                // The session's creator account can make Auto-review free. Persisted request
+                // rows do not carry that decision, even when a Fast turn supplies a priced alias.
+                guard !CostUsageScanner.codexAutoReviewIsIncludedInPlan(
+                    model: row.model, timestampUnixMs: timestamp, hasCreatorAccount: true) else { return false }
+                self.hasNewEstimate = true
+            }
+            let (nanos, overflow) = self.vendorNanos[row.model, default: 0]
+                .addingReportingOverflow(row.knownCostNanos ?? 0)
+            guard !overflow else { return false }
+            self.vendorNanos[row.model] = nanos
+            self.models[row.model] = sum
+            self.counts[row.model, default: 0] += 1
             self.byTimestamp[timestamp, default: .init()].addTokens(row.input)
             self.byTimestamp[timestamp, default: .init()].addTokens(row.output)
             self.byTimestamp[timestamp, default: .init()].addCost(cost)
+            let key = CodexDayModelKey(day: row.day, model: row.model)
+            self.sums.groups[key, default: .init()].add(
+                row,
+                cost: cost,
+                savings: CostUsageScanner.codexCacheSavings(row: row, rates: rates),
+                isPriority: row.pricingMode == "priority" || row.turnID
+                    .flatMap { self.pricing.priorityTurns[$0] } != nil)
             return true
         }
     }

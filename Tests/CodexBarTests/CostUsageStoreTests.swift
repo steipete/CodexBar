@@ -977,6 +977,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "1fad2ab4b93e4045",
         "44e91865a734cc24",
         "9f227640dd9e5692",
         "51c1ffae8e10465f",
@@ -1282,6 +1283,172 @@ extension CostUsageStoreTests {
     }
 
     @Test
+    func `adoption cannot price new Auto-review rows from a Fast alias alone`() {
+        let catalog = ModelsDevCatalog(providers: [:])
+        let pricing = CostUsageScanner.CodexReportPricing(
+            priorityTurns: ["review": .init(turnID: "review", model: "gpt-5.4")],
+            modelsDevCatalog: catalog,
+            modelsDevCacheRoot: nil,
+            customPricing: .empty,
+            pricingResolver: CostUsagePricing.CodexResolver(catalog: catalog))
+        var charges = CostUsageScanner.CodexRetainedCharges(saved: [], pricing: pricing)
+        func review(at timestamp: Int64, cost: Int64? = nil) -> CostUsageScanner.CodexUsageRow {
+            .init(
+                day: "2026-10-06",
+                model: "codex-auto-review",
+                turnID: "review",
+                eventIndex: 1,
+                timestampUnixMs: timestamp,
+                input: 100,
+                cached: 0,
+                output: 0,
+                knownCostNanos: cost)
+        }
+        let cutoff: Int64 = 1_791_270_000_000
+        let beforeCutoff = charges.add(review(at: cutoff - 1))
+        let explicitCharge = charges.add(review(at: cutoff, cost: 1))
+        let ambiguous = charges.add(review(at: cutoff + 1))
+        #expect(beforeCutoff)
+        #expect(explicitCharge)
+        #expect(!ambiguous)
+    }
+
+    enum CommittedAppend: CaseIterable {
+        case valid, corrected, estimated, unknownRates, conflictingTimestamp, conflictingAmount, conflictingModelCost,
+             missingRow
+    }
+
+    @Test(arguments: CommittedAppend.allCases)
+    func `adoption verifies committed appends across days in one pass per session`(
+        example: CommittedAppend) async throws
+    {
+        let fixture = try StoreFixture()
+        defer { fixture.remove() }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 8, day: 3, hour: 12)))
+        let since = now.addingTimeInterval(-2 * 86400)
+        let range = CostUsageScanner.CostUsageDayRange(since: since, until: now, calendar: calendar)
+        let model = "gpt-5.4-pro"
+        let path = "/root/long.jsonl"
+        var metadata = Self.metadata()
+        metadata.timeZoneIdentifier = calendar.timeZone.identifier
+        metadata.lastScanUnixMs = 0
+        if example == .estimated { metadata.pricingKey = CostUsageScanner.bundledCodexPricingKey }
+        let estimate = example == .estimated || example == .unknownRates
+        let advances = example == .valid || example == .corrected || example == .estimated
+        let tokens = 337_000_000
+        let appended = 1000
+        let start = Int64(since.timeIntervalSince1970 * 1000)
+        var rows: [CostUsageScanner.CodexUsageRow] = []
+        var days: [String: [String: [Int]]] = [:]
+        for offset in 0..<3 {
+            let day = CostUsageScanner.CostUsageDayRange.dayKey(
+                from: since.addingTimeInterval(Double(offset * 86400)), calendar: calendar)
+            days[day] = [model: [tokens, 0, 0]]
+            for index in 0..<4670 {
+                rows.append(CostUsageScanner.CodexUsageRow(
+                    day: day,
+                    model: model,
+                    turnID: nil,
+                    eventIndex: rows.count,
+                    timestampUnixMs: start + Int64(offset * 86_400_000 + index),
+                    input: index < 1670 ? 200_000 : 1000,
+                    cached: 0,
+                    output: 0,
+                    pricingMode: "standard"))
+            }
+        }
+        func cache() -> CostUsageCache {
+            var cache = CostUsageCache(timeZoneIdentifier: calendar.timeZone.identifier, roots: metadata.rootMtimes)
+            cache.days = days
+            cache.files[path] = CostUsageScanner.makeFileUsage(
+                mtimeUnixMs: start,
+                size: 200,
+                days: days,
+                parsedBytes: 100,
+                sessionId: "long",
+                codexRows: rows,
+                codexScanComplete: false)
+            return cache
+        }
+        let original = cache()
+        let billed = CostUsageScanner.buildCodexReportFromCache(
+            cache: original, range: range, modelsDevCatalog: ModelsDevCatalog(providers: [:]), customPricing: .empty)
+        var retained = try #require(CostUsageCodexPreviousReport(
+            report: billed, cache: original, reportSinceKey: range.sinceKey, reportUntilKey: range.untilKey))
+        let old = 10110.000000001965
+        for index in retained.data.indices {
+            retained.data[index].costUSD = old
+            retained.data[index].modelBreakdowns?[0].costUSD = old
+        }
+        retained.summary?.totalCostUSD = 3 * old
+        retained.updatedAtUnixMs = 99
+        if example == .corrected { retained.data[2].costUSD = 10110 }
+        if example == .conflictingModelCost { retained.data[2].modelBreakdowns?[0].costUSD = old + 1 }
+        metadata.previousReportPayload = try JSONEncoder().encode(retained)
+        let timestamp = Int64(now.timeIntervalSince1970 * 1000)
+        rows.append(CostUsageScanner.CodexUsageRow(
+            day: range.untilKey,
+            model: model,
+            turnID: nil,
+            eventIndex: rows.count,
+            timestampUnixMs: timestamp + (example == .conflictingTimestamp ? 0 : 4670),
+            input: appended,
+            cached: 0,
+            output: 0,
+            knownCostNanos: estimate ? nil : 1,
+            pricingMode: "standard"))
+        days[range.untilKey] = [model: [tokens + appended, 0, 0]]
+        let hash = example == .corrected ? "1fad2ab4b93e4045" : "51b6e86bcd8ce341"
+        let predecessor = CostUsageStore(
+            cacheRoot: fixture.root,
+            schemaVersion: CostUsageStore.combinedSchemaVersion(
+                base: CostUsageStore.baseSchemaVersion, parserHash: hash),
+            parserHash: hash)
+        _ = predecessor.syncSaveCodexCache(
+            cache(), calendar: calendar, requestedScanWindow: (sinceKey: range.sinceKey, untilKey: range.untilKey))
+        #expect(await predecessor.setMetadata(metadata))
+
+        if example == .conflictingAmount {
+            try SQLiteTestConnection.execute(
+                at: fixture.databaseURL,
+                sql: "UPDATE day_aggregates SET authoritative_cost_nanos = 2 WHERE day = '2026-08-03'")
+        }
+        if example == .missingRow {
+            try SQLiteTestConnection.execute(
+                at: fixture.databaseURL, sql: "DELETE FROM usage_rows WHERE row_index = 13999")
+        }
+        let current = CostUsageStore(cacheRoot: fixture.root)
+        #if DEBUG
+        let recorder = CostUsageStoreReadWorkRecorder(databaseURL: fixture.databaseURL)
+        var hooks = CostUsageStoreTestHooks.current
+        hooks.readWorkRecorder = recorder
+        let adopted = await CostUsageStoreTestHooks.$current.withValue(hooks) { await current.fetchMetadata() }
+        #expect(recorder.snapshot().usageRowDecodeAttempts == rows.count - (example == .missingRow ? 1 : 0))
+        #else
+        let adopted = await current.fetchMetadata()
+        #endif
+        let result = try JSONDecoder().decode(
+            CostUsageCodexPreviousReport.self, from: #require(adopted.previousReportPayload))
+        #expect(adopted.catchUpPending)
+        #expect(adopted.processedBytes == metadata.processedBytes)
+        #expect(result.data.first?.costUSD == 10110)
+        #expect(result.data.first?.totalTokens == tokens)
+        #expect(result.data.last?.totalTokens == tokens + (advances ? appended : 0))
+        let expected = estimate ? 10110.03 : 10110.000000001
+        let unchanged = example == .unknownRates ? 10110.0 : old
+        #expect(result.data.last?.costUSD == (advances ? expected : unchanged))
+        #expect(result.updatedAtUnixMs == 99)
+        #expect(result.quotaSlices?.count == rows.count - (advances ? 0 : 1))
+        #expect(result.summary?.totalTokens == 3 * tokens + (advances ? appended : 0))
+        #expect(result.hourly?.last?.totalTokens == tokens + (advances ? appended : 0))
+        #expect((result.isPartial == true) == advances)
+        let reopened = CostUsageStore(cacheRoot: fixture.root)
+        #expect(await reopened.fetchMetadata().previousReportPayload == adopted.previousReportPayload)
+    }
+
+    @Test
     func `retained cost migration requires complete matching evidence from the original day`() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
@@ -1446,6 +1613,7 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "1fad2ab4b93e4045",
             "44e91865a734cc24",
             "9f227640dd9e5692",
             "51c1ffae8e10465f",
