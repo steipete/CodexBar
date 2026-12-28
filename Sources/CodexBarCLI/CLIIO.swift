@@ -59,6 +59,8 @@ extension CodexBarCLI {
             print(Self.sessionsHelp(version: version))
         case "dashboard":
             print(Self.dashboardHelp(version: version))
+        case "snapshot":
+            print(Self.snapshotHelp(version: version))
         case "serve":
             print(Self.serveHelp(version: version))
         case "config", "validate", "dump":

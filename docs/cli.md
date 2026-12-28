@@ -395,6 +395,14 @@ Provider subprocesses retain the caller's environment on both platforms.
     forwards the raw provider error.
   - Stops cleanly on `SIGINT`/`SIGTERM`/`SIGHUP`.
 
+### Export a usage snapshot PNG (macOS)
+
+```sh
+codexbar snapshot --output ./usage.png
+```
+
+Run this from the same macOS login session as the running CodexBar app. If both release and debug builds are running, the command uses the release build. It exports the app's Share Usage Snapshot card using the current Usage & Spend data and appearance. The parent directory must exist, and an existing file at that path is replaced on success. If no shareable data is available, refresh Usage & Spend in the app and retry.
+
 ### Token accounts
 The CLI reads multi-account tokens from the same resolved config file as the app.
 - Select a specific account: `--account <label>` (matches the label/email in the file).

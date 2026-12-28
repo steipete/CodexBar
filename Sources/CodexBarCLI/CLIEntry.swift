@@ -58,6 +58,8 @@ enum CodexBarCLI {
                 await self.runSessionsFocus(invocation.parsedValues)
             case ["dashboard"]:
                 await self.runDashboard(invocation.parsedValues)
+            case ["snapshot"]:
+                try await self.runSnapshot(invocation.parsedValues)
             case ["serve"]:
                 await self.runServe(invocation.parsedValues)
             case let path where path.first == "config":
@@ -225,6 +227,12 @@ enum CodexBarCLI {
                     "dashboard",
                     "Print a dashboard-v1 snapshot as JSON",
                     options: DashboardOptions())
+            }),
+            ("snapshot", {
+                Self.commandDescriptor(
+                    "snapshot",
+                    "Export the macOS usage share card as PNG",
+                    options: SnapshotOptions())
             }),
             ("config", Self.configCommandDescriptor),
             ("hooks", Self.hooksCommandDescriptor),
