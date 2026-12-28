@@ -1151,7 +1151,7 @@ extension CostUsageStoreTests {
         let published = cache(shouldKeepReport ? 1 : 2)
         let report = CostUsageScanner.buildCodexReportFromCache(
             cache: published, range: range, modelsDevCatalog: ModelsDevCatalog(providers: [:]), customPricing: .empty)
-        #expect(report.summary?.totalTokens == (shouldKeepReport ? 150010 : 300020))
+        #expect(report.summary?.totalTokens == (shouldKeepReport ? 150_010 : 300_020))
         let retained = try #require(CostUsageCodexPreviousReport(
             report: report, cache: published, reportSinceKey: day, reportUntilKey: day))
         let predecessor = CostUsageStore(
