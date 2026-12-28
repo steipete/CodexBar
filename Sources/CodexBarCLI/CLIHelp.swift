@@ -209,6 +209,20 @@ extension CodexBarCLI {
         """
     }
 
+    static func snapshotHelp(version: String) -> String {
+        """
+        CodexBar \(version)
+
+        Usage:
+          codexbar snapshot --output <path>
+
+        Description:
+          Write the running macOS app's Share Usage Snapshot card as a PNG.
+          The destination's parent directory must exist. An existing file is replaced.
+          If Usage & Spend has no shareable data, the command exits with an error.
+        """
+    }
+
     static func dashboardHelp(version: String) -> String {
         """
         CodexBar \(version)
@@ -560,6 +574,7 @@ extension CodexBarCLI {
           codexbar sessions focus <id>
           codexbar codex-accounts <list|promote> [--json] [--pretty]
           codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>] [--all-accounts] [--no-cost]
+          codexbar snapshot --output <path>
           codexbar serve [--host <host>] [--port <port>] [--refresh-interval <seconds>]
                        [--request-timeout <seconds>]
                        [--dashboard-token <token>] [--allow-plain-http]
