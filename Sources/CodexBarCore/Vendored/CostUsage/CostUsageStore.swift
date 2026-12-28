@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "249e94195990b546",
         "95029708477b4aab",
         "5e4a7bdf052638ae",
         "dfe84ab5a7150ece", // Replay rounded vendor charges and older hourly history.
@@ -251,6 +252,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "249e94195990b546",
             "95029708477b4aab",
             "5e4a7bdf052638ae",
             "dfe84ab5a7150ece",
@@ -1097,24 +1099,12 @@ extension CostUsageStore {
         targets: [String: CostUsageScanner.RetainedBuckets],
         pricing: CostUsageScanner.CodexReportPricing) throws -> [String: CostUsageScanner.CodexRetainedCharges]
     {
-        let query = try Self.prepare(database, """
-        SELECT DISTINCT f.path FROM file_day_aggregates a JOIN files f ON f.id = a.file_id
-        WHERE a.day = ? AND f.home = ?
-        """)
-        defer { sqlite3_finalize(query) }
-        var daysByPath: [String: Set<String>] = [:]
-        for day in targets.keys {
-            sqlite3_reset(query)
-            Self.bind(day, to: query, at: 1)
-            Self.bind(home, to: query, at: 2)
-            var result = sqlite3_step(query)
-            while result == SQLITE_ROW {
-                guard let path = Self.columnText(query, at: 0) else { throw StoreError.invalidData }
-                daysByPath[path, default: []].insert(day)
-                result = sqlite3_step(query)
-            }
-            guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
-        }
+        guard let first = targets.keys.min(), let last = targets.keys.max(),
+              let since = CostUsageScanner.parseDayKey(first, calendar: calendar),
+              let until = CostUsageScanner.parseDayKey(last, calendar: calendar) else { return [:] }
+        let range = CostUsageScanner.CostUsageDayRange(since: since, until: until, calendar: calendar)
+        let files = try Self.retainedFileTotals(database, home: home, days: Set(targets.keys))
+        let daysByPath = files.mapValues { Set($0.days.keys) }
         var charges = targets.mapValues {
             CostUsageScanner.CodexRetainedCharges(saved: $0.timestamps, pricing: pricing, hourly: $0.hourTokens != nil)
         }
@@ -1132,7 +1122,7 @@ extension CostUsageStore {
         }
         var keys = CostUsageLocalDayKeyMemo(calendar: calendar)
         for (source, path) in daysByPath.keys.sorted().enumerated() {
-            guard let days = daysByPath[path] else { continue }
+            guard let days = daysByPath[path], var usage = files[path] else { continue }
             try Self.forEachCodexSession(
                 database,
                 home: home,
@@ -1146,12 +1136,23 @@ extension CostUsageStore {
                     }
                     return
                 }
+                // A home-wide match can hide a copied prefix or an impossible pricing split in one file.
+                usage.codexRequests = .loaded(rows)
+                let canonical = CostUsageScanner.codexCanonicalPricingRows(usage)
+                let modes = CostUsageScanner.codexPricingModeEvidence(
+                    usage: usage, reconciledRows: canonical.rows, range: range, priorityTurns: pricing.priorityTurns)
+                for key in canonical.unresolvedGroups.union(modes.mismatchGroups)
+                    where OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: key.model)
+                {
+                    charges[key.day] = nil
+                }
                 let creator = rows.contains(where: { days.contains($0.day) && pricing.includesAutoReview($0) })
                     ? self.retainedCreatorAccount(database, path: path) : nil
                 for row in rows where days.contains(row.day) &&
                     OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: row.model)
                 {
-                    guard let date = CostUsageScanner.date(fromUnixMs: row.timestampUnixMs),
+                    guard canonical.acceptedGroups.contains(.init(day: row.day, model: row.model)),
+                          let date = CostUsageScanner.date(fromUnixMs: row.timestampUnixMs),
                           keys.key(for: date, calendar: calendar) == row.day,
                           charges[row.day]?
                               .add(row, source: source, calendar: calendar, hasCreatorAccount: creator) == true
@@ -1164,9 +1165,10 @@ extension CostUsageStore {
         }
         let replacements = Set(charges.filter(\.value.hasAppend).keys)
         if !replacements.isEmpty {
-            let counts = try self.retainedForkCoverage(database, home: home, calendar: calendar, days: replacements)
-            for (day, count) in counts {
-                charges[day]?.unmetered = count
+            // Unknown coverage can defer an append but must not discard verified baseline repairs.
+            let counts = try? self.retainedForkCoverage(database, home: home, calendar: calendar, days: replacements)
+            for day in replacements {
+                charges[day]?.unmetered = counts?[day]
             }
         }
         return charges
@@ -1186,7 +1188,7 @@ extension CostUsageStore {
         """)
         defer { sqlite3_finalize(query) }
         Self.bind(home, to: query, at: 1)
-        var counts: [String: Int] = [:]
+        var counts = Dictionary(uniqueKeysWithValues: days.map { ($0, 0) })
         var result = sqlite3_step(query)
         while result == SQLITE_ROW {
             defer { result = sqlite3_step(query) }
@@ -1198,9 +1200,9 @@ extension CostUsageStore {
             guard let details = try? JSONDecoder().decode(StoredFileDetails.self, from: payload),
                   let day = CostUsageScanner.codexForkDay(
                       session: details.session, mtimeUnixMs: file.mtimeUnixMs, calendar: calendar),
-                  days.contains(day) else { continue }
+                  counts[day] != nil else { continue }
             guard details.hasRows else {
-                counts[day, default: 0] += 1
+                counts[day]? += 1
                 continue
             }
             var billed: Bool? = false
@@ -1214,8 +1216,11 @@ extension CostUsageStore {
                 billed = session.storedRowCount == rows.count
                     ? rows.contains { $0.input > 0 || $0.output > 0 || $0.cached > 0 } : nil
             }
-            guard let billed else { throw StoreError.invalidData }
-            if !billed { counts[day, default: 0] += 1 }
+            guard let billed else {
+                counts[day] = nil
+                continue
+            }
+            if !billed { counts[day]? += 1 }
         }
         guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
         return counts

@@ -359,6 +359,42 @@ extension CostUsageStore {
         return values
     }
 
+    /// Restrict the ownership evidence to the same home and days as the retained report.
+    static func retainedFileTotals(
+        _ database: OpaquePointer, home: String, days: Set<String>) throws -> [String: CostUsageFileUsage]
+    {
+        let query = try Self.prepare(database, """
+        SELECT f.path, a.model, a.input_tokens, a.cached_tokens, a.output_tokens, a.standard_tokens, a.priority_tokens
+        FROM file_day_aggregates a JOIN files f ON f.id = a.file_id
+        WHERE a.day = ? AND f.home = ?
+        """)
+        defer { sqlite3_finalize(query) }
+        var files: [String: CostUsageFileUsage] = [:]
+        for day in days {
+            sqlite3_reset(query)
+            Self.bind(day, to: query, at: 1)
+            Self.bind(home, to: query, at: 2)
+            var result = sqlite3_step(query)
+            while result == SQLITE_ROW {
+                guard let path = Self.columnText(query, at: 0), let model = Self.columnText(query, at: 1)
+                else { throw StoreError.invalidData }
+                let packed = (2...4).map { Int(sqlite3_column_int64(query, Int32($0))) }
+                if files[path] == nil {
+                    files[path] = CostUsageFileUsage(
+                        mtimeUnixMs: 0, size: 0, days: [:], codexStandardTokens: [:], codexPriorityTokens: [:])
+                }
+                files[path]?.days[day, default: [:]][model] = packed
+                let standard = Int(sqlite3_column_int64(query, 5))
+                let priority = Int(sqlite3_column_int64(query, 6))
+                if standard > 0 { files[path]?.codexStandardTokens?[day, default: [:]][model] = standard }
+                if priority > 0 { files[path]?.codexPriorityTokens?[day, default: [:]][model] = priority }
+                result = sqlite3_step(query)
+            }
+            guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
+        }
+        return files
+    }
+
     /// Windowed file day aggregates for one registered source file. The adapter's
     /// read-side summary (#4752 point 2) must stay bounded by the reporting window —
     /// never a whole-history row array.

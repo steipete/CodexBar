@@ -361,11 +361,12 @@ extension CostUsageCodexPreviousReport {
             // Extra estimates have no retained price. Only extend them under the exact saved rates.
             guard pendingScanAt != nil, !evidence.hasUnpricedAppend, evidence.hasAppend,
                   !evidence.hasNewEstimate || pricingKey == CostUsageScanner.bundledCodexPricingKey,
+                  let unmetered = evidence.unmetered,
                   let models = CostUsageStore.days(from: rows)[entry.date],
                   var day = CostUsageScanner.makeCodexBilledDayEntry(
                       day: entry.date,
                       models: models,
-                      unmetered: evidence.unmetered,
+                      unmetered: unmetered,
                       sums: evidence.sums,
                       pricing: evidence.pricing),
                   (day.unpricedRequestCount ?? 0) == 0, day.totalTokens != nil, day.costUSD != nil

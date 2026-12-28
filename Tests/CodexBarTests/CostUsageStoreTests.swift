@@ -977,6 +977,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "249e94195990b546",
         "95029708477b4aab",
         "5e4a7bdf052638ae",
         "dfe84ab5a7150ece",
@@ -1826,9 +1827,96 @@ extension CostUsageStoreTests {
         #expect(sameCount.data.first?.cacheSavings == expected.cacheSavings)
     }
 
+    @Test(arguments: [true, false])
+    func `adoption checks the persisted mode split of each billed file`(staleSplit: Bool) async throws {
+        let fixture = try StoreFixture()
+        defer { fixture.remove() }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let date = try #require(calendar.date(from: DateComponents(year: 2026, month: 8, day: 3, hour: 12)))
+        let range = CostUsageScanner.CostUsageDayRange(since: date, until: date, calendar: calendar)
+        let day = range.sinceKey
+        let stamp = Int64(date.timeIntervalSince1970 * 1000)
+        let model = "gpt-5.5"
+        let path = "/synthetic/split.jsonl"
+        var metadata = Self.metadata()
+        metadata.timeZoneIdentifier = calendar.timeZone.identifier
+        metadata.pricingKey = CostUsageScanner.bundledCodexPricingKey
+        func cache(_ count: Int) -> CostUsageCache {
+            var cache = CostUsageCache(timeZoneIdentifier: metadata.timeZoneIdentifier, roots: metadata.rootMtimes)
+            let rows = (0..<count).map { index in
+                CostUsageScanner.CodexUsageRow(
+                    day: day,
+                    model: model,
+                    turnID: "turn-\(index)",
+                    eventIndex: index,
+                    timestampUnixMs: stamp + Int64(index),
+                    input: 150_000,
+                    cached: 0,
+                    output: 10,
+                    pricingModel: model,
+                    pricingMode: "standard")
+            }
+            cache.days = [day: [model: [150_000 * count, 0, 10 * count]]]
+            cache.files[path] = CostUsageScanner.makeFileUsage(
+                mtimeUnixMs: stamp,
+                size: 100,
+                days: cache.days,
+                parsedBytes: 50,
+                sessionId: "split",
+                codexRows: rows,
+                codexScanComplete: false)
+            return cache
+        }
+        let original = cache(1)
+        let report = CostUsageScanner.buildCodexReportFromCache(
+            cache: original, range: range, modelsDevCatalog: ModelsDevCatalog(providers: [:]), customPricing: .empty)
+        let retained = try #require(CostUsageCodexPreviousReport(
+            report: report, cache: original, reportSinceKey: day, reportUntilKey: day))
+        let hash = "95029708477b4aab"
+        let predecessor = CostUsageStore(
+            cacheRoot: fixture.root,
+            schemaVersion: CostUsageStore.combinedSchemaVersion(
+                base: CostUsageStore.baseSchemaVersion, parserHash: hash),
+            parserHash: hash)
+        _ = predecessor.syncSaveCodexCache(
+            cache(2), calendar: calendar, requestedScanWindow: (sinceKey: day, untilKey: day))
+        metadata.previousReportPayload = try JSONEncoder().encode(retained)
+        #expect(await predecessor.setMetadata(metadata))
+        if staleSplit {
+            // Keep the home aggregate unchanged. Only the individual file disagrees with the rows.
+            try SQLiteTestConnection.execute(
+                at: fixture.databaseURL,
+                sql: "UPDATE file_day_aggregates SET standard_tokens = 150010, priority_tokens = 150010")
+        }
+        let current = CostUsageStore(cacheRoot: fixture.root)
+        let adopted = await current.fetchMetadata()
+        let result = try JSONDecoder().decode(
+            CostUsageCodexPreviousReport.self, from: #require(adopted.previousReportPayload))
+        let entry = try #require(result.data.first)
+        #expect(entry.totalTokens == (staleSplit ? 150_010 : 300_020))
+        #expect(result.summary?.totalTokens == entry.totalTokens)
+        #expect(result.quotaSlices?.count == (staleSplit ? 1 : 2))
+        let unit = try #require(report.data.first?.costUSD)
+        #expect(entry.costUSD == (staleSplit ? unit : 2 * unit))
+    }
+
+    private static func emptyUnresolvedFork(start: Int64) -> CostUsageFileUsage {
+        CostUsageScanner.makeFileUsage(
+            mtimeUnixMs: start,
+            size: 10,
+            days: [:],
+            parsedBytes: 10,
+            sessionId: "fork",
+            forkedFromId: "missing",
+            codexSession: .init(startedAtUnixMs: start),
+            codexRows: [],
+            codexScanComplete: true)
+    }
+
     enum CommittedAppend: CaseIterable {
         case valid, corrected, estimated, unknownRates, conflictingTimestamp, conflictingAmount, conflictingModelCost,
-             missingRow
+             missingRow, damagedFork
     }
 
     @Test(arguments: CommittedAppend.allCases)
@@ -1849,7 +1937,7 @@ extension CostUsageStoreTests {
         metadata.lastScanUnixMs = 0
         if example == .estimated { metadata.pricingKey = CostUsageScanner.bundledCodexPricingKey }
         let estimate = example == .estimated || example == .unknownRates
-        let advances = example == .valid || example == .corrected || example == .estimated
+        let advances = [.valid, .corrected, .estimated, .damagedFork].contains(example)
         let tokens = 337_000_000
         let appended = 1000
         let start = Int64(since.timeIntervalSince1970 * 1000)
@@ -1913,16 +2001,40 @@ extension CostUsageStoreTests {
             knownCostNanos: estimate ? nil : 1,
             pricingMode: "standard"))
         days[range.untilKey] = [model: [tokens + appended, 0, 0]]
+        if example == .damagedFork {
+            rows.append(CostUsageScanner.CodexUsageRow(
+                day: range.sinceKey,
+                model: model,
+                turnID: nil,
+                eventIndex: rows.count,
+                timestampUnixMs: start + 4670,
+                input: appended,
+                cached: 0,
+                output: 0,
+                knownCostNanos: 1,
+                pricingMode: "standard"))
+            days[range.sinceKey] = [model: [tokens + appended, 0, 0]]
+        }
         let hash = example == .corrected ? "1fad2ab4b93e4045" : "51b6e86bcd8ce341"
         let predecessor = CostUsageStore(
             cacheRoot: fixture.root,
             schemaVersion: CostUsageStore.combinedSchemaVersion(
                 base: CostUsageStore.baseSchemaVersion, parserHash: hash),
             parserHash: hash)
+        var committed = cache()
+        let forkPath = "/root/damaged-fork.jsonl"
+        if example == .damagedFork {
+            committed.files[forkPath] = Self.emptyUnresolvedFork(start: start)
+        }
         _ = predecessor.syncSaveCodexCache(
-            cache(), calendar: calendar, requestedScanWindow: (sinceKey: range.sinceKey, untilKey: range.untilKey))
+            committed, calendar: calendar, requestedScanWindow: (sinceKey: range.sinceKey, untilKey: range.untilKey))
         #expect(await predecessor.setMetadata(metadata))
 
+        if example == .damagedFork {
+            #expect(await predecessor.replaceUsageRows(
+                path: forkPath,
+                rows: [.init(path: forkPath, rowIndex: 0, payload: Data([0xFF]))]))
+        }
         if example == .conflictingAmount {
             try SQLiteTestConnection.execute(
                 at: fixture.databaseURL,
@@ -1938,7 +2050,8 @@ extension CostUsageStoreTests {
         var hooks = CostUsageStoreTestHooks.current
         hooks.readWorkRecorder = recorder
         let adopted = await CostUsageStoreTestHooks.$current.withValue(hooks) { await current.fetchMetadata() }
-        #expect(recorder.snapshot().usageRowDecodeAttempts == rows.count - (example == .missingRow ? 1 : 0))
+        let attempts = rows.count - (example == .missingRow ? 1 : 0) + (example == .damagedFork ? 1 : 0)
+        #expect(recorder.snapshot().usageRowDecodeAttempts == attempts)
         #else
         let adopted = await current.fetchMetadata()
         #endif
@@ -1953,7 +2066,8 @@ extension CostUsageStoreTests {
         let unchanged = example == .unknownRates ? 10110.0 : old
         #expect(result.data.last?.costUSD == (advances ? expected : unchanged))
         #expect(result.updatedAtUnixMs == 99)
-        #expect(result.quotaSlices?.count == rows.count - (advances ? 0 : 1))
+        let originalCount = 3 * 4670
+        #expect(result.quotaSlices?.count == originalCount + (advances ? 1 : 0))
         #expect(result.summary?.totalTokens == 3 * tokens + (advances ? appended : 0))
         #expect(result.hourly?.last?.totalTokens == tokens + (advances ? appended : 0))
         #expect((result.isPartial == true) == advances)
@@ -2126,6 +2240,7 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "249e94195990b546",
             "95029708477b4aab",
             "5e4a7bdf052638ae",
             "dfe84ab5a7150ece",
