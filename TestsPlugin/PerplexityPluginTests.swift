@@ -1,3 +1,4 @@
+// not Bend: upstream CodexBar Swift plugin test harness.
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -156,6 +157,38 @@ struct PerplexityPluginTests {
         #expect(await unrelated.requests.count == 1)
     }
 
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `engineering free usage is independent of personal and organization credits`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let credits = """
+        {"balance_cents":95,"renewal_date_ts":1900000000,"current_period_purchased_cents":0,
+         "total_usage_cents":10,"credit_grants":[{"type":"recurring","amount_cents":100}],"org_pool_draws_cents":5}
+        """
+        let valid = """
+        {"allowances":[{"scope":"other","used_cents":1,"limit_cents":2},
+        {"scope":"perplexity_for_eng","used_cents":25.25,"limit_cents":200,"reset_date":null}]}
+        """
+        for body in [
+            valid,
+            "invalid",
+            #"{"allowances":[]}"#,
+            #"{"allowances":[{"scope":"perplexity_for_eng","used_cents":1,"limit_cents":0}]}"#,
+        ] {
+            let transport = ConsoleTransport(consumerBody: credits, allowance: body)
+            let usage = try await Self.fetch(engine: engine, transport: transport)
+            #expect(usage.primary?.usedPercent == 10)
+            let windows = try #require(usage.extraRateWindows)
+            #expect(windows.first?.title == "Organization")
+            #expect(windows.count == (body == valid ? 2 : 1))
+            if body == valid {
+                #expect(windows.last?.title == "Perplexity for Engineering")
+                #expect(windows.last?.window.usedPercent == 12.625)
+                #expect(windows.last?.window.resetDescription == "25/200 credits")
+            }
+        }
+    }
+
     private static func broker(staleConsole: Bool = false) -> ProviderPluginCookieBroker {
         ProviderPluginCookieBroker(
             provider: .perplexity,
@@ -214,6 +247,7 @@ struct PerplexityPluginTests {
         let groups: String
         let detail: String?
         let consumerBody: String
+        let allowance: String?
         let delay: Duration?
         let staleAtDetail: Bool
         var requests: [URLRequest] = []
@@ -224,12 +258,14 @@ struct PerplexityPluginTests {
             groups: String = PerplexityPluginTests.groups,
             detail: String? = nil,
             consumerBody: String = #"{"detail":{"error_code":"no_ubb_customer"}}"#,
+            allowance: String? = nil,
             delay: Duration? = nil,
             staleAtDetail: Bool = false)
         {
             self.groups = groups
             self.detail = detail
             self.consumerBody = consumerBody
+            self.allowance = allowance
             self.delay = delay
             self.staleAtDetail = staleAtDetail
         }
@@ -239,8 +275,12 @@ struct PerplexityPluginTests {
             self.requests.append(request)
             let status: Int
             let body: String
-            if url.host == "www.perplexity.ai" {
-                status = 404
+            if url.path == "/rest/billing/quota/transparent-allowances" {
+                #expect(url.host == "www.perplexity.ai")
+                status = 200
+                body = try #require(self.allowance)
+            } else if url.host == "www.perplexity.ai" {
+                status = self.allowance == nil ? 404 : 200
                 body = self.consumerBody
             } else if request
                 .value(forHTTPHeaderField: "Cookie") == "authjs.session-token=fixture-stale-console-session",

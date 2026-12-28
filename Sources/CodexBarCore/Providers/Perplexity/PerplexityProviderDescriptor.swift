@@ -1,4 +1,11 @@
+// not Bend: upstream CodexBar Swift provider descriptor.
+
 public enum PerplexityProviderDescriptor {
+    private static let creditLabels = [
+        "org-credits": "Organization",
+        "perplexity-for-eng": "Perplexity for Engineering",
+    ]
+
     public static let descriptor: ProviderDescriptor = Self.spec.makeDescriptor(credentials: Self.credentials)
     public static let spec = PluginProviderSpec(
         id: .perplexity,
@@ -16,10 +23,10 @@ public enum PerplexityProviderDescriptor {
         noDataMessage: "Perplexity cost tracking is not supported.",
         menuBarMetrics: ProviderMenuBarMetricCapabilities(
             supported: [.automatic, .primary, .secondary, .tertiary],
-            namedExtras: ["org-credits": "Organization"]),
+            namedExtras: Self.creditLabels),
         presentation: ProviderUsagePresentation(
             extraRateWindowSelector: { snapshot in
-                (snapshot.extraRateWindows ?? []).filter { $0.id == "org-credits" }
+                (snapshot.extraRateWindows ?? []).filter { Self.creditLabels[$0.id] != nil }
             },
             iconWindowResolver: { context in
                 let windows = context.snapshot.orderedPerplexityDisplayWindows()
@@ -40,7 +47,7 @@ public enum PerplexityProviderDescriptor {
                 return .resolved(context.snapshot.automaticPerplexityWindow())
             },
             menuCard: ProviderMenuCardPresentation(
-                extraRateWindowUsesResetDescriptionAsDetail: { $0.id == "org-credits" })),
+                extraRateWindowUsesResetDescriptionAsDetail: { Self.creditLabels[$0.id] != nil })),
         webSource: .init(
             settingsSection: .init(
                 PerplexityProviderSettingsKey.self,

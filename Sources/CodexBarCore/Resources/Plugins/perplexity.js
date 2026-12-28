@@ -1,3 +1,4 @@
+// not Bend: upstream CodexBar runs bundled providers in JavaScriptCore and QuickJS.
 defineProvider({
   id: "perplexity",
   name: "Perplexity",
@@ -200,19 +201,21 @@ defineProvider({
     };
     let rejected = false;
     let noUBBCustomer = false;
+    let consumerHeaders;
     const attempted = new Set();
     const attempt = async (header) => {
       for (const cookie of cookies(header)) {
         if (attempted.has(cookie)) continue;
         attempted.add(cookie);
+        const headers = {
+          Cookie: cookie,
+          Origin: `https://${domain}`,
+          Referer: `https://${domain}/account/usage`,
+          "User-Agent": userAgent,
+        };
         const response = await ctx.http.get(`https://${domain}/rest/billing/credits?version=2.18&source=default`, {
           timeoutSeconds: 15,
-          headers: {
-            Cookie: cookie,
-            Origin: `https://${domain}`,
-            Referer: `https://${domain}/account/usage`,
-            "User-Agent": userAgent,
-          },
+          headers,
         });
         if (response.status === 401 || response.status === 403) {
           rejected = true;
@@ -223,6 +226,7 @@ defineProvider({
           return undefined;
         }
         if (response.status !== 200) throw ctx.fail.apiFailure(`Perplexity API error: HTTP ${response.status}`);
+        consumerHeaders = headers;
         try {
           return JSON.parse(response.bodyText);
         } catch (error) {
@@ -316,6 +320,32 @@ defineProvider({
           },
         },
       ];
+    }
+    // Free usage does not consume any of the paid pools. Never delay those past the refresh budget.
+    const timeoutSeconds = Math.min(5, (refreshDeadline - Date.now()) / 1000);
+    if (timeoutSeconds >= 1) {
+      try {
+        const response = await ctx.http.get(
+          `https://${domain}/rest/billing/quota/transparent-allowances?version=2.18&source=default`,
+          { headers: consumerHeaders, timeoutSeconds },
+        );
+        const allowances = response.status === 200 ? JSON.parse(response.bodyText)?.allowances : undefined;
+        const engineering = Array.isArray(allowances)
+          ? allowances.find((entry) => entry?.scope === "perplexity_for_eng")
+          : undefined;
+        const used = engineering?.used_cents;
+        const limit = engineering?.limit_cents;
+        if (Number.isFinite(used) && used >= 0 && Number.isFinite(limit) && limit >= 1) {
+          extraWindows ??= [];
+          extraWindows.push({
+            id: "perplexity-for-eng",
+            title: "Perplexity for Engineering",
+            window: { usedPercent: percent(used, limit), resetDescription: description(used, limit, "credits") },
+          });
+        }
+      } catch {
+        // A missing or malformed optional response must not hide the account's credit balance.
+      }
     }
     return {
       primary:
