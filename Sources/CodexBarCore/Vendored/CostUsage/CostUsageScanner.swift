@@ -957,6 +957,7 @@ enum CostUsageScanner {
         var range: CostUsageDayRange
         let forceFullScan: Bool
         let sourceRowRecoveryPathKeys: Set<String>
+        var preserveUnavailableHistory = false
         let dropDeferredCodexRows: Bool
         let requiresTurnIDCache: Bool
         let changedPriorityTurnIDs: Set<String>
@@ -1615,6 +1616,15 @@ enum CostUsageScanner {
         private var resolvedDependencyKeys: [String: String] = [:]
         private var pendingParentFiles: [String: URL] = [:]
         private var resolvingSessionIDs: Set<String> = []
+        private lazy var savedForkCutoffs: [String: Set<String>] = {
+            var cutoffs: [String: Set<String>] = [:]
+            for usage in self.cachedFiles.values {
+                guard let fork = usage.codexForkAccountingState?.metadata, let id = fork.forkedFromId,
+                      let cutoff = fork.forkTimestamp else { continue }
+                cutoffs[id, default: []].insert(cutoff)
+            }
+            return cutoffs
+        }()
 
         init(
             fileIndex: CodexSessionFileIndex,
@@ -1667,6 +1677,12 @@ enum CostUsageScanner {
                 return .unresolved
             }
             if !resolution.isComplete {
+                // A second copy of an indexed fork must wait for the same baseline as the first.
+                // A first-time fork can still use a prefix that covers its cutoff.
+                if self.savedForkCutoffs[sessionId]?.contains(cutoffTimestamp) == true {
+                    self.resolvedDependencyKeys[sessionId] = nil
+                    return .unresolved
+                }
                 guard let lastTimestamp = resolution.indexedEvents?.last?.timestamp else { return .unresolved }
                 let lastDate = CostUsageScanner.dateFromTimestamp(lastTimestamp)
                 let coversCutoff: Bool = if let lastDate, let cutoffDate {
@@ -1767,6 +1783,49 @@ enum CostUsageScanner {
             }
         }
 
+        enum ForkRefresh {
+            case useExistingChecks
+            case waitForParent
+            case validated(String)
+        }
+
+        /// A growing parent changes its file key even when all new events are after this fork.
+        /// Only renew the child's dependency after the complete parent index proves the same baseline.
+        func refreshForkDependency(_ child: CostUsageFileUsage) throws -> ForkRefresh {
+            guard let parentID = child.forkedFromId, let childID = child.sessionId,
+                  let saved = child.codexForkAccountingState, !saved.metadata.isSubagentThread,
+                  saved.metadata.sessionId == childID, saved.metadata.forkedFromId == parentID,
+                  let cutoff = saved.metadata.forkTimestamp,
+                  let date = CostUsageScanner.dateFromTimestamp(cutoff),
+                  let oldKey = child.forkBaselineDependencyKey, oldKey.hasPrefix("file|"),
+                  case let .found(url) = try self.fileIndex.lookup(sessionId: parentID),
+                  let parent = self.cachedFiles[url.path] ?? self.cachedFiles[url.standardizedFileURL.path],
+                  parent.forkedFromId == nil, parent.codexArchived != true
+            else { return .useExistingChecks }
+
+            let metadata = self.parentMetadata(url)
+            guard let id = metadata.fileId, parent.codexScanFileId == id else { return .useExistingChecks }
+            let prefix = self.dependencyPrefix(for: parentID, fileURL: url, fileID: id)
+            let suffix = oldKey.dropFirst(prefix.count).split(separator: "|", omittingEmptySubsequences: false)
+            guard oldKey.hasPrefix(prefix), suffix.count == 2, Int64(suffix[0]) != nil,
+                  let size = Int64(suffix[1]), size < metadata.size,
+                  let index = try self.cachedSnapshotResolution(for: parentID, fileURL: url, metadata: metadata),
+                  index.indexedEvents != nil, !index.isFork
+            else { return .useExistingChecks }
+            // An unread tail could still include an event at or before the cutoff. Keep the
+            // child's checkpoint until the normal budgeted scan has covered that tail.
+            let key = self.dependencyKey(for: parentID, fileURL: url, metadata: metadata)
+            guard index.isComplete, parent.mtimeUnixMs == metadata.mtimeUnixMs, parent.size == metadata.size,
+                  index.dependencyKey == key, try self.currentDependencyKey(for: parentID) == key
+            else {
+                self.pendingParentFiles[url.standardizedFileURL.path] = url
+                return .waitForParent
+            }
+            guard self.inheritedTotals(from: index, cutoffTimestamp: cutoff, cutoffDate: date) == saved.inheritedTotals
+            else { return .useExistingChecks }
+            return .validated(key)
+        }
+
         func dependencyKeyUsed(for sessionId: String) -> String? {
             self.resolvedDependencyKeys[sessionId]
         }
@@ -1784,16 +1843,16 @@ enum CostUsageScanner {
             return CostUsageScanner.codexFileMetadata(fileURL: file)
         }
 
-        private func dependencyKey(for sessionId: String, fileURL: URL) -> String {
-            let metadata = self.parentMetadata(fileURL)
-            return [
-                "file",
-                sessionId,
-                fileURL.standardizedFileURL.path,
-                metadata.fileId ?? "unknown",
-                String(metadata.mtimeUnixMs),
-                String(metadata.size),
-            ].joined(separator: "|")
+        private func dependencyPrefix(for sessionId: String, fileURL: URL, fileID: String) -> String {
+            ["file", sessionId, fileURL.standardizedFileURL.path, fileID, ""].joined(separator: "|")
+        }
+
+        private func dependencyKey(
+            for sessionId: String, fileURL: URL, metadata: CodexFileMetadata? = nil) -> String
+        {
+            let file = metadata ?? self.parentMetadata(fileURL)
+            return self.dependencyPrefix(for: sessionId, fileURL: fileURL, fileID: file.fileId ?? "unknown")
+                + String(file.mtimeUnixMs) + "|" + String(file.size)
         }
 
         private func snapshotResolution(for sessionId: String) throws -> SnapshotResolution {
@@ -5224,6 +5283,7 @@ enum CostUsageScanner {
 
     private enum CodexFileScanOutcome {
         case processed
+        case waitForParent
         case deferred
     }
 
@@ -5241,6 +5301,37 @@ enum CostUsageScanner {
                 usage: cache.files[path])
         }
         return context.resources.scanHistoryHydrator.isHydrated(for: [fileURL], cache: cache)
+    }
+
+    private static func prepareCodexScan(
+        input: CodexFileScanInput,
+        context: CodexFileScanContext,
+        cache: inout CostUsageCache,
+        state: inout CodexScanState,
+        loadHistoryBeforeFreshness: Bool) throws -> CodexFileScanOutcome?
+    {
+        let history = context.resources.scanHistoryHydrator
+        let lostCopy = input.metadata.fileId != nil && !history.pruneDeletedForkCopies(
+            beside: input.metadata.path, cache: &cache, context: context).isEmpty
+        if !loadHistoryBeforeFreshness, !lostCopy,
+           try Self.keepCachedCodexFileIfFresh(input: input, context: context, cache: &cache, state: &state)
+        {
+            return .processed
+        }
+        guard self.hydrateCodexScanHistory(for: input.fileURL, context: context, cache: &cache) else {
+            state.deferredCachePaths.insert(input.metadata.path)
+            return .deferred
+        }
+        if !lostCopy, let child = cache.files[input.metadata.path], child.hasCurrentCodexParser,
+           !context.forceFullScan
+        {
+            switch try context.resources.inheritedResolver.refreshForkDependency(child) {
+            case .useExistingChecks: break
+            case .waitForParent: return .waitForParent
+            case let .validated(key): cache.files[input.metadata.path]?.forkBaselineDependencyKey = key
+            }
+        }
+        return nil
     }
 
     private static func scanCodexFile(
@@ -5283,32 +5374,19 @@ enum CostUsageScanner {
             return .deferred
         }
 
-        if loadHistoryBeforeFreshness,
-           !Self.hydrateCodexScanHistory(for: fileURL, context: context, cache: &cache)
+        if let outcome = try Self.prepareCodexScan(
+            input: CodexFileScanInput(fileURL: fileURL, metadata: metadata, cached: cache.files[metadata.path]),
+            context: context,
+            cache: &cache,
+            state: &state,
+            loadHistoryBeforeFreshness: loadHistoryBeforeFreshness)
         {
-            state.deferredCachePaths.insert(metadata.path)
-            return .deferred
+            return outcome
         }
-        var cached = cache.files[metadata.path]
-        var input = CodexFileScanInput(fileURL: fileURL, metadata: metadata, cached: cached)
+        let cached = cache.files[metadata.path]
+        let input = CodexFileScanInput(fileURL: fileURL, metadata: metadata, cached: cached)
         if try Self.keepCachedCodexFileIfFresh(input: input, context: context, cache: &cache, state: &state) {
             return .processed
-        }
-        if !loadHistoryBeforeFreshness {
-            guard Self.hydrateCodexScanHistory(for: fileURL, context: context, cache: &cache) else {
-                state.deferredCachePaths.insert(metadata.path)
-                return .deferred
-            }
-            cached = cache.files[metadata.path]
-            input = CodexFileScanInput(fileURL: fileURL, metadata: metadata, cached: cached)
-            if try Self.keepCachedCodexFileIfFresh(
-                input: input,
-                context: context,
-                cache: &cache,
-                state: &state)
-            {
-                return .processed
-            }
         }
 
         let pendingWorkBytes = Self.pendingCodexScanWorkBytes(metadata: metadata, cached: cached)
@@ -5597,6 +5675,89 @@ enum CostUsageScanner {
                       let rows = usage.codexRequests?.requiredRows else { continue }
                 CostUsageScanner.rememberCodexRows(rows, sessionId: sessionID, fileIdentity: path, state: &state)
             }
+        }
+
+        /// During paged discovery a deleted owner can outlive many passes. Remove it once,
+        /// invalidating all surviving copies together so they can recover any filtered prefix.
+        func pruneDeletedForkCopies(
+            beside livePath: String, cache: inout CostUsageCache, context: CodexFileScanContext) -> Set<String>
+        {
+            guard !context.preserveUnavailableHistory, let usage = cache.files[livePath],
+                  usage.codexForkAccountingState != nil, let id = usage.sessionId,
+                  let copies = self.pathsBySessionID[id], copies.count > 1 else { return [] }
+            let deleted = copies.filter { path in
+                guard path != livePath, let file = cache.files[path], file.hasCurrentCodexParser,
+                      file.codexArchived != true, !CostUsageScanner.isArchivedCodexRollout(path) else { return false }
+                do {
+                    _ = try FileManager.default.attributesOfItem(atPath: path)
+                    return false
+                } catch {
+                    return (error as? CocoaError)?.code == .fileReadNoSuchFile
+                }
+            }
+            guard !deleted.isEmpty else { return [] }
+            for path in deleted {
+                CostUsageScanner.dropCachedCodexFile(path: path, cached: cache.files[path], cache: &cache)
+                self.removeHistory(path: path)
+                context.resources.cachePathAliasIndex.remove(path: path)
+                context.resources.inheritedResolver.updateCachedUsage(fileURL: URL(fileURLWithPath: path), usage: nil)
+            }
+            for path in copies.subtracting(deleted) where cache.files[path]?.codexArchived != true {
+                cache.files[path]?.forkBaselineDependencyKey = nil
+            }
+            return deleted
+        }
+
+        /// Copies can finish in different passes or be replayed in separate batches.
+        /// Include siblings outside this pass when a resolved fork makes progress.
+        func reconcileForkCopies(
+            _ paths: Set<String>, cache: inout CostUsageCache, context: CodexFileScanContext) throws -> Set<String>
+        {
+            var checked: Set<String> = []
+            var removed: Set<String> = []
+            for path in paths {
+                guard let file = cache.files[path], file.codexForkAccountingState != nil,
+                      let session = file.sessionId, checked.insert(session).inserted,
+                      let siblings = self.pathsBySessionID[session], siblings.count > 1 else { continue }
+                // A newly discovered file had no session ID before parsing. An absent
+                // former owner must not win the tie-break and discard its replacement.
+                let deleted = self.pruneDeletedForkCopies(beside: path, cache: &cache, context: context)
+                if !deleted.isEmpty {
+                    removed.formUnion(deleted)
+                    cache.files[path]?.forkBaselineDependencyKey = file.forkBaselineDependencyKey
+                }
+                let copies = siblings.subtracting(deleted)
+                guard copies.count > 1 else { continue }
+                try self.loadRows(copies, cache: &cache)
+                var seen = CodexScanState()
+                // Use the longest available prefix first so a partial copy cannot mask
+                // the corresponding rows in an already complete file.
+                for copy in copies.sorted(by: { lhs, rhs in
+                    let archived = cache.files[lhs]?.codexArchived == true
+                    if archived != (cache.files[rhs]?.codexArchived == true) { return archived }
+                    let left = cache.files[lhs]?.parsedBytes ?? 0
+                    let right = cache.files[rhs]?.parsedBytes ?? 0
+                    return left == right ? lhs < rhs : left > right
+                }) {
+                    guard let usage = cache.files[copy], usage.hasCurrentCodexParser,
+                          let rows = usage.codexRequests?.requiredRows else { continue }
+                    let unique = CostUsageScanner.uniqueCodexRows(
+                        rows: rows, sessionId: session, fileIdentity: copy, state: &seen)
+                    guard usage.codexArchived != true, unique.count < rows.count else { continue }
+                    let filtered = CostUsageScanner.codexFileUsageByFilteringRows(usage, rows: unique, context: context)
+                    if unique.isEmpty, filtered.days.isEmpty, usage.codexScanComplete == true {
+                        // An empty, complete cache would hide this copy if its sibling disappeared.
+                        CostUsageScanner.dropCachedCodexFile(path: copy, cached: usage, cache: &cache)
+                        self.removeHistory(path: copy)
+                        removed.insert(copy)
+                    } else {
+                        CostUsageScanner.applyFileDays(cache: &cache, fileDays: usage.days, sign: -1)
+                        cache.files[copy] = filtered
+                        CostUsageScanner.applyFileDays(cache: &cache, fileDays: filtered.days, sign: 1)
+                    }
+                }
+            }
+            return removed
         }
 
         func loadRows(_ paths: Set<String>, cache: inout CostUsageCache) throws {
@@ -6255,6 +6416,7 @@ enum CostUsageScanner {
                 forceFullScan: options.forceRescan || plan.windowExpanded
                     || plan.priorityMetadataChanged || plan.needsProjectMetadataMigration,
                 sourceRowRecoveryPathKeys: plan.sourceRowRecoveryPathKeys,
+                preserveUnavailableHistory: plan.preserveUnavailableHistoryDuringRecovery,
                 dropDeferredCodexRows: options.forceRescan || plan.needsTurnIDCacheMigration,
                 requiresTurnIDCache: plan.needsTurnIDCacheMigration,
                 changedPriorityTurnIDs: plan.changedPriorityTurnIDs,
@@ -6284,7 +6446,7 @@ enum CostUsageScanner {
                 return Self.codexPathKey(URL(fileURLWithPath: path))
             })
             filePathsInScan.subtract(processedWithoutCachePathKeys)
-            let hasDeferredWork = scanBudget.resumedPartialFileCount > 0
+            let hasDeferredWork = scanResult.hasWaitingForks || scanBudget.resumedPartialFileCount > 0
                 || scanBudget.deferredByBudgetFileCount > 0
                 || scanBudget.deferredByTimeBudgetFileCount > 0
             if !shouldBoundCatchUp, !options.forceRescan, scanBudget.hasTimeLimit,
@@ -6647,6 +6809,7 @@ enum CostUsageScanner {
     }
 
     private struct CodexFileScanResult {
+        let hasWaitingForks: Bool
         let scannedPaths: Set<String>
         let attemptedPaths: Set<String>
         let processedPaths: Set<String>
@@ -6662,6 +6825,7 @@ enum CostUsageScanner {
     {
         var scanState = CodexScanState()
         var bufferedForkRetries: [URL] = []
+        var waitingForParent: [(url: URL, dependency: Bool)] = []
         var visitedPaths = Set(files.map(\.standardizedFileURL.path))
         var scannedPaths = Set(files.map(\.path))
         var attemptedPaths: Set<String> = []
@@ -6681,6 +6845,7 @@ enum CostUsageScanner {
             if case .processed = outcome { processedPaths.insert(fileURL.path) }
             let usage = cache.files[fileURL.path]
             inheritedResolver.updateCachedUsage(fileURL: fileURL, usage: usage)
+            if case .waitForParent = outcome { waitingForParent.append((fileURL, dependency)) }
             if usage?.hasBufferedCodexForkRetryLines == true { bufferedForkRetries.append(fileURL) }
         }
 
@@ -6726,6 +6891,18 @@ enum CostUsageScanner {
             }
         }
 
+        // A waiting child has contributed no rows yet. Retry in the same deduplication
+        // scope and keep its queue position if the parent still has an unread tail.
+        let retries = waitingForParent
+        waitingForParent.removeAll()
+        for (url, dependency) in retries {
+            if dependency {
+                try scan(url, state: &dependencyState, dependency: true)
+            } else {
+                try scan(url, state: &scanState)
+            }
+            if !processedPaths.contains(url.path) { attemptedPaths.remove(url.path) }
+        }
         // Newest-first ordering commonly encounters a child before its parent. Once this
         // refresh has indexed the parent, replay the child's compact parsed events in memory;
         // do not reread the JSONL or wait for another refresh.
@@ -6751,8 +6928,14 @@ enum CostUsageScanner {
                 fileURL: fileURL,
                 usage: cache.files[fileURL.path])
         }
+        let redundant = try context.resources.scanHistoryHydrator.reconcileForkCopies(
+            attemptedPaths.union(retries.map(\.url.path)), cache: &cache, context: context)
+        processedPaths.formUnion(redundant)
+        attemptedPaths.formUnion(redundant)
+        waitingForParent.removeAll { redundant.contains($0.url.path) }
         try Self.reconcileCodexRequestMirrors(cache: &cache, context: context)
         return CodexFileScanResult(
+            hasWaitingForks: !waitingForParent.isEmpty,
             scannedPaths: scannedPaths,
             attemptedPaths: attemptedPaths,
             processedPaths: processedPaths,
