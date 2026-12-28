@@ -103,17 +103,33 @@ extension CostUsageScanner {
     }
 
     static func codexRescanSessionMetadata(
-        cached: CostUsageFileUsage?,
+        cachedSession: CostUsageCodexSessionMetadata?,
+        cachedSessionID: String?,
+        cachedForkedFromID: String?,
         parsed: CostUsageCodexSessionMetadata) -> CostUsageCodexSessionMetadata
     {
-        let metadata = cached?.codexSession ?? CostUsageCodexSessionMetadata(
-            sessionId: cached?.sessionId,
-            forkedFromId: cached?.forkedFromId,
+        let metadata = cachedSession ?? CostUsageCodexSessionMetadata(
+            sessionId: cachedSessionID,
+            forkedFromId: cachedForkedFromID,
             cwd: nil,
             title: nil,
             startedAtUnixMs: nil,
             latestActivityUnixMs: nil)
         return metadata.merging(parsed)
+    }
+
+    static func codexArchivePendingPricing(
+        cached: CostUsageFileUsage?,
+        metadata: CodexFileMetadata,
+        sessionId: String?,
+        preserveCachedRows: Bool) -> [String: CodexPricingEvidence]
+    {
+        guard let sessionId, cached?.sessionId == sessionId else { return [:] }
+        return Self.codexRescanPendingPricing(
+            migratedCached: cached,
+            metadata: metadata,
+            sessionId: sessionId,
+            preserveCachedRows: preserveCachedRows)
     }
 
     static func codexRescanPendingPricing(

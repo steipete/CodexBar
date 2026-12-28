@@ -406,9 +406,11 @@ extension CostUsageScanner {
             // A verified archive frame may contain an already priced tail. Retain exact matching
             // request prices without retaining the former parser checkpoint or row ownership.
             try context.resources.scanHistoryHydrator.loadRows([path], cache: &cache)
-            let retainedPricing = cache.files[path].flatMap { usage in
-                usage.sessionId != nil && usage.sessionId == parsed.sessionId ? usage : nil
-            }
+            let retainedPricing = CostUsageScanner.codexArchivePendingPricing(
+                cached: cache.files[path],
+                metadata: metadata,
+                sessionId: parsed.sessionId,
+                preserveCachedRows: !context.dropDeferredCodexRows)
             CostUsageScanner.dropCachedCodexFile(path: path, cached: cache.files[path], cache: &cache)
             context.resources.scanHistoryHydrator.removeHistory(path: path)
             try CostUsageScanner.rescanCodexFile(

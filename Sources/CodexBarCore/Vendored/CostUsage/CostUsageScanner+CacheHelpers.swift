@@ -415,10 +415,18 @@ extension CostUsageScanner {
         let fileId: String?
     }
 
-    struct CodexFileScanInput {
+    /// File usage contains a large value-type parser checkpoint. Keep scan inputs
+    /// on the heap so nested archive and fork recovery fit on a worker's stack.
+    final class CodexFileScanInput {
         let fileURL: URL
         let metadata: CodexFileMetadata
         let cached: CostUsageFileUsage?
+
+        init(fileURL: URL, metadata: CodexFileMetadata, cached: CostUsageFileUsage?) {
+            self.fileURL = fileURL
+            self.metadata = metadata
+            self.cached = cached
+        }
     }
 
     static func codexFileMetadata(fileURL: URL) -> CodexFileMetadata {
@@ -866,7 +874,7 @@ extension CostUsageScanner {
         cache: inout CostUsageCache,
         state: inout CodexScanState,
         archiveResult: CodexParseResult? = nil,
-        retainedArchivePricing: CostUsageFileUsage? = nil,
+        retainedArchivePricing: [String: CodexPricingEvidence] = [:],
         maxBytesToRead: Int64? = nil) throws
     {
         try context.checkCancellation?()
@@ -905,12 +913,26 @@ extension CostUsageScanner {
             state: &state)
     }
 
-    private struct CodexRescanSource {
+    private final class CodexRescanSource {
         let parsed: CodexParseResult
         let pricing: [CodexSourcePricingKey: CodexPricingEvidence]?
         let anchor: CostUsageCodexTokenIndexAnchor?
         let archived: Bool
-        let retainedArchivePricing: CostUsageFileUsage?
+        let retainedArchivePricing: [String: CodexPricingEvidence]
+
+        init(
+            parsed: CodexParseResult,
+            pricing: [CodexSourcePricingKey: CodexPricingEvidence]?,
+            anchor: CostUsageCodexTokenIndexAnchor?,
+            archived: Bool,
+            retainedArchivePricing: [String: CodexPricingEvidence])
+        {
+            self.parsed = parsed
+            self.pricing = pricing
+            self.anchor = anchor
+            self.archived = archived
+            self.retainedArchivePricing = retainedArchivePricing
+        }
     }
 
     /// Detach already billed requests outside this refresh's window when the
@@ -967,6 +989,55 @@ extension CostUsageScanner {
         Self.rememberCodexRows(rows, sessionId: session, fileIdentity: retainedPath, state: &state)
     }
 
+    // Resolve displaced-file ownership before constructing the replacement
+    // usage. Separating this phase avoids keeping large temporary cache values
+    // live during archive publication on a small cooperative worker stack.
+    // swiftlint:disable:next function_parameter_count
+    private static func prepareCodexRescanInput(
+        _ input: CodexFileScanInput,
+        source: CodexRescanSource,
+        sourcePricing: inout [CodexSourcePricingKey: CodexPricingEvidence]?,
+        context: CodexFileScanContext,
+        cache: inout CostUsageCache,
+        state: inout CodexScanState) throws -> CodexFileScanInput
+    {
+        // A path can be reused by an unrelated session. Never merge its former
+        // fork metadata, pricing, or out-of-window rows into the replacement.
+        let parsedSessionID = source.parsed.sessionId
+        let parsedHasRows = !source.parsed.rows.isEmpty
+        let replaceCachedRows = context.dropDeferredCodexRows || input.cached?.hasCurrentCodexParser != true
+        var current = input
+        if let previousID = input.cached?.sessionId, let parsedID = parsedSessionID, previousID != parsedID {
+            if let cached = input.cached, !replaceCachedRows {
+                try Self.retainDisplacedCodexHistory(
+                    cached, path: input.metadata.path, context: context, cache: &cache, state: &state)
+            }
+            if input.cached?.days.isEmpty == false {
+                context.resources.scanHistoryHydrator.invalidateForkCopies(
+                    of: previousID, replacing: input.metadata.path, cache: &cache)
+            }
+            current = CodexFileScanInput(fileURL: input.fileURL, metadata: input.metadata, cached: nil)
+            // An empty recovery map marks unknown historical prices. New requests
+            // belong to a different session and should use normal pricing.
+            sourcePricing = nil
+        } else if let cached = input.cached, let session = parsedSessionID, cached.sessionId == session,
+                  cached.days.isEmpty == false,
+                  input.metadata.size < cached.size || (cached.codexScanFileId != nil
+                      && input.metadata.fileId != nil && cached.codexScanFileId != input.metadata.fileId)
+        {
+            // A shorter/replaced owner can retain its session ID but lose request ownership.
+            context.resources.scanHistoryHydrator.invalidateForkCopies(
+                of: session, replacing: input.metadata.path, cache: &cache)
+        }
+        if sourcePricing != nil,
+           (parsedSessionID != nil && parsedSessionID != input.cached?.sessionId)
+           || (parsedSessionID == nil && parsedHasRows)
+        {
+            sourcePricing = [:]
+        }
+        return current
+    }
+
     /// Keep the cache update's large file values off the stack while parsing
     /// a fork, which can resolve its parent synchronously on the same worker.
     private static func applyCodexRescan(
@@ -984,37 +1055,13 @@ extension CostUsageScanner {
         if let cached = input.cached {
             self.applyFileDays(cache: &cache, fileDays: cached.days, sign: -1)
         }
-        // A path can be reused by an unrelated session. Never merge its former
-        // fork metadata, pricing, or out-of-window rows into the replacement.
-        var current = input
-        if let previousID = input.cached?.sessionId, let parsedID = parsed.sessionId, previousID != parsedID {
-            if let cached = input.cached, !replaceCachedRows {
-                try Self.retainDisplacedCodexHistory(
-                    cached, path: input.metadata.path, context: context, cache: &cache, state: &state)
-            }
-            if input.cached?.days.isEmpty == false {
-                context.resources.scanHistoryHydrator.invalidateForkCopies(
-                    of: previousID, replacing: input.metadata.path, cache: &cache)
-            }
-            current = CodexFileScanInput(fileURL: input.fileURL, metadata: input.metadata, cached: nil)
-            // An empty recovery map marks unknown historical prices. New requests
-            // belong to a different session and should use normal pricing.
-            sourcePricing = nil
-        } else if let cached = input.cached, let session = parsed.sessionId, cached.sessionId == session,
-                  cached.days.isEmpty == false,
-                  input.metadata.size < cached.size || (cached.codexScanFileId != nil
-                      && input.metadata.fileId != nil && cached.codexScanFileId != input.metadata.fileId)
-        {
-            // A shorter/replaced owner can retain its session ID but lose request ownership.
-            context.resources.scanHistoryHydrator.invalidateForkCopies(
-                of: session, replacing: input.metadata.path, cache: &cache)
-        }
-        if sourcePricing != nil,
-           (parsed.sessionId != nil && parsed.sessionId != input.cached?.sessionId)
-           || (parsed.sessionId == nil && !parsed.rows.isEmpty)
-        {
-            sourcePricing = [:]
-        }
+        let current = try Self.prepareCodexRescanInput(
+            input,
+            source: source,
+            sourcePricing: &sourcePricing,
+            context: context,
+            cache: &cache,
+            state: &state)
         let migratedCached = replaceCachedRows ? nil : current.cached.map {
             sourcePricing == nil ? Self.codexFileUsageWithPricingMetadata($0, context: context) : $0
         }
@@ -1022,8 +1069,8 @@ extension CostUsageScanner {
 
         var fileUsage = Self.codexParsedFile(parsed, input: current, context: context)
         let sessionId = fileUsage.sessionId
-        var pendingPricing = Self.codexRescanPendingPricing(
-            migratedCached: migratedCached ?? source.retainedArchivePricing,
+        var pendingPricing = source.archived ? source.retainedArchivePricing : Self.codexRescanPendingPricing(
+            migratedCached: migratedCached,
             metadata: input.metadata,
             sessionId: sessionId,
             preserveCachedRows: sourcePricing == nil && !context.dropDeferredCodexRows)
@@ -1130,7 +1177,11 @@ extension CostUsageScanner {
             parentSessionId: parsed.forkedFromId,
             dependsOnParentTotals: parsed.dependsOnParentTotals,
             inheritedResolver: context.resources.inheritedResolver)
-        let parsedCodexSession = Self.codexRescanSessionMetadata(cached: input.cached, parsed: parsed.codexSession)
+        let parsedCodexSession = Self.codexRescanSessionMetadata(
+            cachedSession: input.cached?.codexSession,
+            cachedSessionID: input.cached?.sessionId,
+            cachedForkedFromID: input.cached?.forkedFromId,
+            parsed: parsed.codexSession)
         let sessionId = parsedCodexSession.sessionId ?? parsed.sessionId ?? input.cached?.sessionId
         let projectPath = parsed.projectPath ?? input.cached?.projectPath
         let canonicalProjectPath = parsed.projectPath.map {
