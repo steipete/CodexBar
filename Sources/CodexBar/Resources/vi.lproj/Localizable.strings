@@ -364,6 +364,8 @@
 "cost_auto_refresh_info" = "Tự động làm mới: khoảng thời gian chung (tối thiểu 5 phút) · Thời gian chờ: 10 phút";
 "cost_comparison_periods_title" = "Hiển thị các khoảng so sánh ngắn hơn";
 "cost_comparison_periods_subtitle" = "Thêm tổng 7, 30 và 90 ngày khi nằm trong cửa sổ lịch sử đã chọn. Các tổng này dùng lại cùng một lần quét cục bộ.";
+"cost_chart_spike_cap_title" = "Giới hạn các đỉnh bất thường";
+"cost_chart_spike_cap_subtitle" = "Rút ngắn những ngày cao bất thường hiếm gặp trong các cột hằng ngày và đánh dấu bằng đỉnh màu vàng để các ngày khác vẫn dễ đọc. Số tiền không thay đổi.";
 "claude_cli_refresh_caption" = "Khi làm mới trong nền, ứng dụng có thể dùng lại dữ liệu CLI trong tối đa 15 phút, ngay cả khi bạn chọn khoảng thời gian ngắn hơn. Nhấp vào Làm mới để kiểm tra ngay.";
 "refresh_interval_title" = "Khoảng thời gian làm mới";
 "manual_refresh_hint" = "Tính năng tự động làm mới bị tắt; sử dụng lệnh Làm mới của menu.";

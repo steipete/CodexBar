@@ -65,6 +65,8 @@ struct InlineUsageDashboardModel: Equatable {
     /// Nil for token/points dashboards.
     var currencyCode: String?
     var chartTitle: String?
+    /// Shortens rare spikes in the daily bars so ordinary days stay readable.
+    var capsSpikes = false
 }
 
 extension UsageMenuCardView.Model {
@@ -126,6 +128,7 @@ extension UsageMenuCardView.Model {
         }
         var model = Self.costHistoryInlineDashboard(input: input, snapshot: snapshot)
         model.barColor = Self.inlineDashboardBarColor(for: input.provider)
+        model.capsSpikes = input.costChartSpikeCapEnabled
         return model
     }
 
@@ -738,6 +741,7 @@ struct InlineUsageDashboardContent: View {
                 MenuUsageBarStrip(
                     points: self.model.points.map(\.menuUsageBarPoint),
                     baseColor: self.model.chartColor,
+                    capsSpikes: self.model.capsSpikes,
                     selection: selection)
             }
         }

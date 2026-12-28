@@ -353,6 +353,8 @@
 "cost_history_days_title" = "Jendela riwayat: %d hari";
 "cost_comparison_periods_title" = "Tampilkan periode perbandingan yang lebih singkat";
 "cost_comparison_periods_subtitle" = "Tambahkan total 7, 30, dan 90 hari jika termasuk dalam rentang riwayat yang dipilih. Total ini menggunakan kembali pemindaian lokal yang sama.";
+"cost_chart_spike_cap_title" = "Batasi lonjakan tak biasa";
+"cost_chart_spike_cap_subtitle" = "Memendekkan hari ekstrem yang jarang terjadi pada batang harian dan menandainya dengan ujung kuning agar hari lain tetap terbaca. Jumlah tidak berubah.";
 "cost_auto_refresh_info" = "Penyegaran otomatis: interval global (minimum 5 menit) · Batas waktu: 10 menit";
 "claude_cli_refresh_caption" = "Penyegaran di latar belakang dapat menggunakan kembali data CLI hingga 15 menit, meski intervalnya lebih singkat. Klik Segarkan untuk memeriksa sekarang.";
 "refresh_interval_title" = "Interval penyegaran";

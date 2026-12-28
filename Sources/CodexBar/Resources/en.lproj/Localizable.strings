@@ -338,6 +338,8 @@
 "cost_history_days_title" = "History window: %d days";
 "cost_comparison_periods_title" = "Show shorter comparison periods";
 "cost_comparison_periods_subtitle" = "Add 7, 30, and 90-day totals when they fit inside the selected history window. These totals reuse the same local scan.";
+"cost_chart_spike_cap_title" = "Cap unusual spikes";
+"cost_chart_spike_cap_subtitle" = "Shorten rare, extreme days in the daily bars and mark them with a yellow tip, so other days stay readable. Amounts don't change.";
 "cost_auto_refresh_info" = "Auto-refresh: global interval (minimum 5m) · Timeout: 10m";
 "claude_cli_refresh_caption" = "Background refreshes can reuse CLI readings for up to 15 minutes, even with a shorter interval. Click Refresh to check now.";
 "refresh_interval_title" = "Refresh interval";

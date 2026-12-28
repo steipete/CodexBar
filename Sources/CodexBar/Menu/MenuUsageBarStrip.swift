@@ -31,8 +31,12 @@ extension InlineUsageDashboardModel.Point: MenuUsageBarHoverPoint {
 
 /// Shared geometry and alpha math for native menu graphs and SwiftUI strips.
 enum MenuUsageBarMetrics {
-    static func scale(values: [Double], roundedHeadroom: Bool = false) -> UsageChartScale {
-        let scale = UsageChartScale(values: values)
+    static func scale(
+        values: [Double],
+        roundedHeadroom: Bool = false,
+        capsSpikes: Bool = false) -> UsageChartScale
+    {
+        let scale = UsageChartScale(values: values, capsSpikes: capsSpikes && !roundedHeadroom)
         guard roundedHeadroom, scale.maximum > 0 else { return scale }
         let magnitude = pow(10, floor(log10(scale.maximum)))
         guard magnitude.isFinite, magnitude > 0 else { return scale }
@@ -66,6 +70,20 @@ enum MenuUsageBarMetrics {
         // Preserve the daily chart's geometry: the 0.18 floor belongs to alpha, not height.
         return max(3, CGFloat(ratio) * available)
     }
+
+    static let spikeTipGap: CGFloat = 2.5
+
+    /// Height of the detached tip that marks a capped bar, kept above every ordinary bar.
+    static func spikeTipHeight(
+        value: Double?,
+        isPending: Bool = false,
+        scale: UsageChartScale,
+        available: CGFloat) -> CGFloat?
+    {
+        guard !isPending, let value, let ordinary = scale.ordinaryMaximum, scale.isCapped(value) else { return nil }
+        let room = CGFloat(scale.fraction(for: value) - scale.fraction(for: ordinary)) * available
+        return min(7, max(2, room - self.spikeTipGap))
+    }
 }
 
 extension EnvironmentValues {
@@ -77,6 +95,7 @@ struct MenuUsageBarStrip: View {
     let points: [MenuUsageBarPoint]
     let baseColor: Color
     var roundedHeadroom = false
+    var capsSpikes = false
     var selection: Binding<String?>?
     @Environment(\.menuItemHighlighted) private var isHighlighted
     @Environment(\.layoutDirection) private var layoutDirection
@@ -91,7 +110,8 @@ struct MenuUsageBarStrip: View {
             let layout = InlineUsageBarLayout(width: geometry.size.width, count: self.points.count)
             let scale = MenuUsageBarMetrics.scale(
                 values: self.points.filter { !$0.isPending }.compactMap(\.value),
-                roundedHeadroom: self.roundedHeadroom)
+                roundedHeadroom: self.roundedHeadroom,
+                capsSpikes: self.capsSpikes)
             HStack(alignment: .bottom, spacing: layout.spacing) {
                 ForEach(self.points) { point in
                     let height = MenuUsageBarMetrics.height(
@@ -99,8 +119,12 @@ struct MenuUsageBarStrip: View {
                         isPending: point.isPending,
                         scale: scale,
                         available: geometry.size.height)
-                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                        .fill(self.fill(point, scale: scale))
+                    let tipHeight = MenuUsageBarMetrics.spikeTipHeight(
+                        value: point.value,
+                        isPending: point.isPending,
+                        scale: scale,
+                        available: geometry.size.height)
+                    self.bar(fill: self.fill(point, scale: scale), tipHeight: tipHeight)
                         .frame(width: layout.barWidth, height: height)
                         .overlay {
                             if point.id == self.selectedPointID.wrappedValue {
@@ -138,6 +162,19 @@ struct MenuUsageBarStrip: View {
                     current: self.selectedPointID.wrappedValue, previousPoints: previous, points: points))
             }
             .onChange(of: self.layoutDirection) { _, _ in self.select(nil) }
+        }
+    }
+
+    /// A capped bar gets a detached yellow tip, matching the peak cap in the cost history chart.
+    private func bar(fill: Color, tipHeight: CGFloat?) -> some View {
+        VStack(spacing: MenuUsageBarMetrics.spikeTipGap) {
+            if let tipHeight {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(self.isHighlighted ? MenuHighlightStyle.selectionText : Color(nsColor: .systemYellow))
+                    .frame(height: tipHeight)
+            }
+            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                .fill(fill)
         }
     }
 

@@ -126,6 +126,7 @@ struct ProviderMenuChartContent: View {
                 points: mode == .live ? self.throughput.points : self.dashboard.points.map(\.menuUsageBarPoint),
                 baseColor: mode == .live ? self.color : self.dashboard.chartColor,
                 roundedHeadroom: mode == .live,
+                capsSpikes: mode == .spend && self.dashboard.capsSpikes,
                 selection: selection)
                 .frame(height: 44)
                 .contentShape(Rectangle())

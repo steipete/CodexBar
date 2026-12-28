@@ -168,6 +168,11 @@ struct CostSummarySettingsSection: View {
                     L("cost_comparison_periods_title"),
                     subtitle: L("cost_comparison_periods_subtitle"),
                     isOn: self.$settings.costComparisonPeriodsEnabled)
+
+                Toggle(
+                    L("cost_chart_spike_cap_title"),
+                    subtitle: L("cost_chart_spike_cap_subtitle"),
+                    isOn: self.$settings.costChartSpikeCapEnabled)
             }
         } header: {
             Text(L("section_cost_summary"))

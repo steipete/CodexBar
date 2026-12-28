@@ -107,4 +107,33 @@ struct InlineUsageBarStripTests {
             previousPoints: points,
             points: Array(points.dropFirst())) == nil)
     }
+
+    @Test
+    func `spike capping never changes the live throughput scale`() {
+        let values = Array(repeating: 10.0, count: 20) + [500]
+
+        #expect(MenuUsageBarMetrics.scale(values: values, capsSpikes: true).ordinaryMaximum == 10)
+        #expect(MenuUsageBarMetrics.scale(values: values, roundedHeadroom: true, capsSpikes: true)
+            == MenuUsageBarMetrics.scale(values: values, roundedHeadroom: true))
+    }
+
+    @Test
+    func `only capped bars get a tip and it clears every ordinary bar`() throws {
+        let scale = MenuUsageBarMetrics.scale(
+            values: Array(repeating: 100, count: 20) + [1200, 2400],
+            capsSpikes: true)
+        let ordinary = try #require(scale.ordinaryMaximum)
+        let ordinaryHeight = MenuUsageBarMetrics.height(value: ordinary, scale: scale, available: 44)
+
+        for value in [1200.0, 2400] {
+            let tip = try #require(MenuUsageBarMetrics.spikeTipHeight(value: value, scale: scale, available: 44))
+            let height = MenuUsageBarMetrics.height(value: value, scale: scale, available: 44)
+            #expect(tip >= 2)
+            #expect(height - tip - MenuUsageBarMetrics.spikeTipGap >= ordinaryHeight - 0.001)
+        }
+        #expect(MenuUsageBarMetrics.spikeTipHeight(value: ordinary, scale: scale, available: 44) == nil)
+        #expect(MenuUsageBarMetrics.spikeTipHeight(value: nil, scale: scale, available: 44) == nil)
+        #expect(MenuUsageBarMetrics.spikeTipHeight(
+            value: 2400, isPending: true, scale: scale, available: 44) == nil)
+    }
 }

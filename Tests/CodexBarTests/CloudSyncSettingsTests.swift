@@ -51,6 +51,24 @@ struct CloudSyncSettingsTests {
     }
 
     @Test
+    func `spike capping stays on this Mac`() throws {
+        let store = try self.makeFixture("spike-cap-local").store
+        let synced = try CanonicalSyncJSON.string(PreferencesSyncPayload(preferences: store.syncedPreferences))
+        let exported = try store.exportPreferences().encoded()
+
+        store.costChartSpikeCapEnabled = true
+
+        #expect(try CanonicalSyncJSON.string(
+            PreferencesSyncPayload(preferences: store.syncedPreferences)) == synced)
+        #expect(try store.exportPreferences().encoded() == exported)
+        #expect(exported.range(of: Data("costChartSpikeCapEnabled".utf8)) == nil)
+
+        store.applySyncedPreferences(store.syncedPreferences)
+        try store.importPreferences(PreferencesDocument(data: exported))
+        #expect(store.costChartSpikeCapEnabled)
+    }
+
+    @Test
     func `legacy synced preferences without workday appearance decode compatibly`() throws {
         let fixture = try self.makeFixture("legacy-workday-appearance")
         let payload = PreferencesSyncPayload(preferences: fixture.store.syncedPreferences)

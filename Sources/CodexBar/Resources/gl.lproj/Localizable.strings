@@ -348,6 +348,8 @@
 "cost_auto_refresh_info" = "Actualización automática: intervalo global (mínimo 5 min) · Tempo de espera: 10 min";
 "cost_comparison_periods_title" = "Mostrar períodos de comparación máis curtos";
 "cost_comparison_periods_subtitle" = "Engade totais de 7, 30 e 90 días cando caiban na xanela de historial seleccionada. Estes totais reutilizan a mesma análise local.";
+"cost_chart_spike_cap_title" = "Limitar picos pouco habituais";
+"cost_chart_spike_cap_subtitle" = "Acurta os días extremos pouco frecuentes nas barras diarias e márcaos cunha punta amarela para que os demais días sigan sendo lexibles. Os importes non cambian.";
 "claude_cli_refresh_caption" = "As actualizacións en segundo plano poden reutilizar as lecturas da CLI ata 15 minutos, mesmo cun intervalo máis curto. Preme en Actualizar para comprobar o uso agora.";
 "refresh_interval_title" = "Intervalo de actualización";
 "manual_refresh_hint" = "A actualización automática está desactivada; usa a orde Actualizar do menú.";

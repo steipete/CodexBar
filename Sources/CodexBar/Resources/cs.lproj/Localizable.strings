@@ -338,6 +338,8 @@
 "cost_history_days_title" = "Období historie: %d dní";
 "cost_comparison_periods_title" = "Zobrazit kratší srovnávací období";
 "cost_comparison_periods_subtitle" = "Přidá součty za 7, 30 a 90 dní, pokud spadají do vybraného období. Data se načítají jen jednou.";
+"cost_chart_spike_cap_title" = "Omezit neobvyklé výkyvy";
+"cost_chart_spike_cap_subtitle" = "Zkrátí vzácné extrémní dny v denních sloupcích a označí je žlutou špičkou, aby ostatní dny zůstaly čitelné. Částky se nemění.";
 "cost_auto_refresh_info" = "Automatické obnovení: globální interval (minimálně 5 min) · Časový limit: 10 min";
 "claude_cli_refresh_caption" = "Obnovení na pozadí může znovu použít údaje z CLI až po dobu 15 minut, i když je nastaven kratší interval. Pro okamžitou kontrolu klikněte na Obnovit.";
 "refresh_interval_title" = "Interval obnovení";

@@ -32,6 +32,7 @@ extension UsageMenuCardView.Model {
         let costSummaryInlineEnabled: Bool
         let tokenCostMenuSectionEnabled: Bool
         let costComparisonPeriodsEnabled: Bool
+        let costChartSpikeCapEnabled: Bool
         let showOptionalCreditsAndExtraUsage: Bool
         let claudeDailyRoutinesUsageVisible: Bool
         let codexSparkUsageVisible: Bool
@@ -85,6 +86,7 @@ extension UsageMenuCardView.Model {
             costSummaryInlineEnabled: Bool? = nil,
             tokenCostMenuSectionEnabled: Bool? = nil,
             costComparisonPeriodsEnabled: Bool = false,
+            costChartSpikeCapEnabled: Bool = false,
             showOptionalCreditsAndExtraUsage: Bool,
             claudeDailyRoutinesUsageVisible: Bool = true,
             codexSparkUsageVisible: Bool = true,
@@ -135,6 +137,7 @@ extension UsageMenuCardView.Model {
             self.costSummaryInlineEnabled = costSummaryInlineEnabled ?? tokenCostUsageEnabled
             self.tokenCostMenuSectionEnabled = tokenCostMenuSectionEnabled ?? tokenCostUsageEnabled
             self.costComparisonPeriodsEnabled = costComparisonPeriodsEnabled
+            self.costChartSpikeCapEnabled = costChartSpikeCapEnabled
             self.showOptionalCreditsAndExtraUsage = showOptionalCreditsAndExtraUsage
             self.claudeDailyRoutinesUsageVisible = claudeDailyRoutinesUsageVisible
             self.codexSparkUsageVisible = codexSparkUsageVisible
