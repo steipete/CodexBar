@@ -1409,6 +1409,38 @@ extension UserProviderPluginTests {
 
 @MainActor
 extension UserProviderPluginTests {
+    @Test(arguments: ["aside", "asidecli"])
+    func `existing Aside plugins stay approved without enabling the native CLI`(pluginID: String) async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try fixture.write(name: "\(pluginID).js", source: Self.javaScriptPlugin(id: pluginID))
+        let transport = RecordingTransport(responseJSON: #"{"used":17}"#)
+        let loader = fixture.loader(transport: transport)
+        let original = try #require(UserProviderPluginRegistry.refresh(loader: loader).first?.plugin)
+        try fixture.approvals.record(original.approvalBinding(settings: [:]))
+
+        let saved = #"""
+        {"version":1,"providers":[{"id":"\#(pluginID)","enabled":true,"pluginSecrets":{"TOKEN":"saved-fixture"}}]}
+        """#
+        let config = try CodexBarConfig.decode(from: Data(saved.utf8))
+        let settings = testSettingsStore(suiteName: "AsidePluginUpgrade-\(pluginID)", config: config)
+        let plugin = try #require(UserProviderPluginRegistry.refresh(loader: loader).first?.plugin)
+        let id = plugin.manifest.id
+        let native = AsideProviderDescriptor.descriptor
+        #expect(settings.isPluginEnabled(id))
+        #expect(!settings.isProviderEnabled(provider: native.id, metadata: native.metadata))
+        settings.setProviderEnabled(provider: native.id, metadata: native.metadata, enabled: true)
+        #expect(settings.isProviderEnabled(provider: native.id, metadata: native.metadata))
+        #expect(settings.isPluginEnabled(id))
+        let entry = try #require(settings.pluginConfig(id))
+        let snapshot = try await plugin.fetchUsage(
+            settings: entry.pluginSettings ?? [:],
+            secrets: entry.pluginSecrets ?? [:],
+            approvalStore: fixture.approvals)
+        #expect(snapshot.primary?.usedPercent == 17)
+        #expect(transport.lastRequest?.value(forHTTPHeaderField: "Authorization") == "Bearer saved-fixture")
+    }
+
     @Test
     func `top level plugin becomes a stable provider switcher segment`() throws {
         let fixture = try Fixture()

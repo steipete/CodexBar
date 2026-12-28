@@ -8,7 +8,8 @@ public struct ProviderInstanceID: RawRepresentable, Hashable, Codable, Sendable,
     }
 
     public init?(rawValue: String) {
-        guard Self.isValid(rawValue) else { return nil }
+        // A built-in ID may live outside the plugin grammar so upgrades cannot inherit plugin consent.
+        guard Self.isValidPluginID(rawValue) || UsageProvider(rawValue: rawValue) != nil else { return nil }
         self.rawValue = rawValue
     }
 
@@ -26,7 +27,7 @@ public struct ProviderInstanceID: RawRepresentable, Hashable, Codable, Sendable,
         guard let instanceID = Self(rawValue: rawValue) else {
             throw DecodingError.dataCorruptedError(
                 in: container,
-                debugDescription: "Provider instance ID must contain 1-64 lowercase ASCII letters, digits, or hyphens")
+                debugDescription: "Expected a built-in provider ID or 1-64 lowercase ASCII letters, digits, or hyphens")
         }
         self = instanceID
     }
@@ -36,7 +37,7 @@ public struct ProviderInstanceID: RawRepresentable, Hashable, Codable, Sendable,
         try container.encode(self.rawValue)
     }
 
-    private static func isValid(_ rawValue: String) -> Bool {
+    private static func isValidPluginID(_ rawValue: String) -> Bool {
         guard (1...64).contains(rawValue.utf8.count) else { return false }
         return rawValue.utf8.allSatisfy { byte in
             (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte) ||

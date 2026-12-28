@@ -125,6 +125,7 @@ enum BurnProviderChoice: String, AppEnum {
     case higgsfield
     case googleaiultra
     case lumo
+    case aside_cli
 
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Provider")
 
@@ -252,6 +253,8 @@ enum BurnProviderChoice: String, AppEnum {
         .higgsfield: DisplayRepresentation(title: "Higgsfield"),
         .googleaiultra: DisplayRepresentation(title: "Google AI Ultra"),
         .lumo: DisplayRepresentation(title: "Proton Lumo"),
+        // Provider-specific by design: AppIntents requires literal catalog titles; snapshot data gates eligibility.
+        .aside_cli: DisplayRepresentation(title: "Aside"),
     ]
 
     var provider: UsageProvider {
