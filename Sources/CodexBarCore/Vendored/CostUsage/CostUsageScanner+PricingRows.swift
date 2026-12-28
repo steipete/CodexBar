@@ -116,10 +116,11 @@ extension CostUsageScanner {
         private(set) var counts: [String: Int] = [:]
         private(set) var vendorNanos: [String: Int64] = [:]
         private(set) var hasNewEstimate = false
+        private(set) var hasUnpricedAppend = false
         private(set) var sums = CodexReportSums()
 
         mutating func add(_ row: CodexUsageRow) -> Bool {
-            guard row.eventIndex != nil, let timestamp = row.timestampUnixMs, (row.unpricedTokens ?? 0) == 0,
+            guard row.eventIndex != nil, let timestamp = row.timestampUnixMs, (row.unpricedTokens ?? 0) >= 0,
                   row.input >= 0, row.output >= 0, row.cached >= 0, row.cached <= row.input,
                   row.input > 0 || row.output > 0 else { return false }
             let rates = CostUsageScanner.codexRowRates(
@@ -130,21 +131,27 @@ extension CostUsageScanner {
                 customPricing: .empty,
                 pricingResolver: self.pricing.pricingResolver)
             let mix = CodexReportGroup.TokenSums(input: row.input, cached: row.cached, output: row.output)
-            guard let cost = CostUsageScanner.codexResolvedCostUSD(for: row, rates: rates), cost >= 0, cost.isFinite,
-                  let sum = (self.models[row.model] ?? .init()).adding(mix) else { return false }
-            if self.saved.contains(timestamp) {
-                guard let original = self.tokens.adding(mix),
+            guard let sum = (self.models[row.model] ?? .init()).adding(mix) else { return false }
+            let originalGroup = self.saved.contains(timestamp)
+            // Only the original groups need complete prices to verify a saved subtotal. A later
+            // estimate may also depend on a creator account that the request row does not carry.
+            let needsAccount = !originalGroup && row.knownCostNanos == nil &&
+                CostUsageScanner.codexAutoReviewIsIncludedInPlan(
+                    model: row.model, timestampUnixMs: timestamp, hasCreatorAccount: true)
+            let cost = needsAccount || (row.unpricedTokens ?? 0) > 0
+                ? nil : CostUsageScanner.codexResolvedCostUSD(for: row, rates: rates)
+            if let cost, !cost.isFinite || cost < 0 { return false }
+            if originalGroup {
+                guard let cost, let original = self.tokens.adding(mix),
                       let model = (self.originalModels[row.model] ?? .init()).adding(mix) else { return false }
                 self.originalModels[row.model] = model
                 self.originalCosts[row.model, default: .init()].add(cost)
                 self.requests += 1
                 self.tokens = original
                 self.total.add(cost)
+            } else if cost == nil {
+                self.hasUnpricedAppend = true
             } else if row.knownCostNanos == nil {
-                // The session's creator account can make Auto-review free. Persisted request
-                // rows do not carry that decision, even when a Fast turn supplies a priced alias.
-                guard !CostUsageScanner.codexAutoReviewIsIncludedInPlan(
-                    model: row.model, timestampUnixMs: timestamp, hasCreatorAccount: true) else { return false }
                 self.hasNewEstimate = true
             }
             let (nanos, overflow) = self.vendorNanos[row.model, default: 0]

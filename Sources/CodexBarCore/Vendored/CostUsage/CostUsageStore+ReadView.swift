@@ -333,10 +333,12 @@ extension CostUsageCodexPreviousReport {
             guard let evidence = charges[entry.date], let total = totals[entry.date],
                   let rows = byDay[entry.date], total.matches(evidence, entry: entry, aggregates: rows)
             else { continue }
-            self.data[index].costUSD = total.cost.value
+            // Each saved millisecond already rounded its own subtotal. Once every group
+            // matches, use the replayed requests to avoid summing those rounded values again.
+            self.data[index].costUSD = evidence.total.value
             changed = true
             // Extra estimates have no retained price. Only extend them under the exact saved rates.
-            guard pendingScanAt != nil, evidence.byTimestamp.count > total.slices.count,
+            guard pendingScanAt != nil, !evidence.hasUnpricedAppend, evidence.byTimestamp.count > total.slices.count,
                   !evidence.hasNewEstimate || pricingKey == CostUsageScanner.bundledCodexPricingKey,
                   let models = CostUsageStore.days(from: rows)[entry.date],
                   let day = CostUsageScanner.makeCodexBilledDayEntry(
@@ -445,7 +447,8 @@ extension CostUsageCodexPreviousReport {
             aggregates: [CostUsageStoreDayAggregate]) -> Bool
         {
             guard let old = entry.costUSD, self.plausibleRoundoff(from: old, additions: charges.requests),
-                  charges.total.value == self.cost.value, charges.saved.count == self.slices.count,
+                  self.plausibleRoundoff(from: old, to: charges.total.value, additions: charges.requests),
+                  charges.saved.count == self.slices.count,
                   charges.tokens.input == entry.inputTokens, charges.tokens.output == entry.outputTokens,
                   charges.tokens.cached == (entry.cacheReadTokens ?? 0),
                   charges.models.count == aggregates.count else { return false }
