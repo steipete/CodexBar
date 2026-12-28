@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "65f8a18c9c961e44", // Preserve rows and checkpoints from the earlier fork recovery build.
         "f88ad83764f8683e",
         "550c0db6b1684353",
         "cc3d8d0e8ae2e448",
@@ -967,7 +968,10 @@ extension CostUsageStore {
         let knownParser = Self.compatiblePredecessorParserHashes.contains(storedHash)
             || storedHash == self.expectedParserHash
         let preservesArchives = try !isCurrent && versionMatches && !knownParser
-            && Self.readFiles(database).contains { CostUsageScanner.isArchivedCodexRollout($0.path) }
+            && Self.readFiles(database).contains {
+                CostUsageScanner.isArchivedCodexRollout($0.path)
+                    || $0.scanState.fileIdentity == CostUsageFileUsage.retainedCodexHistoryIdentity
+            }
         let canAdoptPredecessor = self.expectedParserHash == CodexParserHash.value
             && self.expectedSchemaVersion == Self.schemaVersion
             && versionMatches && (knownParser || preservesArchives)
@@ -1047,6 +1051,7 @@ extension CostUsageStore {
         var changedHomes: Set<String> = []
         for file in try Self.readFiles(database)
             where !file.belongsToOpenCodeLocalHistory && !CostUsageScanner.isArchivedCodexRollout(file.path)
+            && file.scanState.fileIdentity != CostUsageFileUsage.retainedCodexHistoryIdentity
         {
             sqlite3_reset(owner)
             Self.bind(file.path, to: owner, at: 1)

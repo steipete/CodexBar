@@ -866,6 +866,7 @@ extension CostUsageScanner {
         cache: inout CostUsageCache,
         state: inout CodexScanState,
         archiveResult: CodexParseResult? = nil,
+        retainedArchivePricing: CostUsageFileUsage? = nil,
         maxBytesToRead: Int64? = nil) throws
     {
         try context.checkCancellation?()
@@ -892,7 +893,12 @@ extension CostUsageScanner {
             return
         }
         try Self.applyCodexRescan(
-            .init(parsed: parsed, pricing: sourcePricing, anchor: sourceAnchor, archived: archiveResult != nil),
+            .init(
+                parsed: parsed,
+                pricing: sourcePricing,
+                anchor: sourceAnchor,
+                archived: archiveResult != nil,
+                retainedArchivePricing: retainedArchivePricing),
             input: input,
             context: context,
             cache: &cache,
@@ -904,6 +910,61 @@ extension CostUsageScanner {
         let pricing: [CodexSourcePricingKey: CodexPricingEvidence]?
         let anchor: CostUsageCodexTokenIndexAnchor?
         let archived: Bool
+        let retainedArchivePricing: CostUsageFileUsage?
+    }
+
+    /// Detach already billed requests outside this refresh's window when the
+    /// physical path starts describing a different session. Never copy scan
+    /// checkpoints or inherited counters: these requests are only ledger history.
+    private static func retainDisplacedCodexHistory(
+        _ usage: CostUsageFileUsage,
+        path: String,
+        context: CodexFileScanContext,
+        cache: inout CostUsageCache,
+        state: inout CodexScanState) throws
+    {
+        let days = Self.fileDaysOutsideScanWindow(usage.days, range: context.range)
+        guard !days.isEmpty, let session = usage.sessionId else { return }
+        let history = context.resources.scanHistoryHydrator
+        try history.loadRows([path], cache: &cache)
+        let hydrated = cache.files[path] ?? usage
+        let rows = hydrated.codexRequests?.requiredRows.filter { !context.range.scans($0.day) } ?? []
+        // The identity is unique for the displaced generation, and is persisted
+        // in the same transaction as the replacement. It cannot be enumerated
+        // as a real JSONL or compressed file.
+        var retainedPath: String
+        repeat {
+            retainedPath = path + ".codexbar-retained-" + UUID().uuidString
+        } while cache.files[retainedPath] != nil
+        var retained = CostUsageFileUsage(
+            mtimeUnixMs: usage.mtimeUnixMs,
+            size: 0,
+            days: days,
+            parsedBytes: 0,
+            sessionId: session,
+            projectPath: usage.projectPath,
+            canonicalProjectPath: usage.canonicalProjectPath,
+            codexCostCacheComplete: usage.codexCostCacheComplete,
+            codexSession: usage.codexSession,
+            codexCostNanos: Self.mapOutsideScanWindow(usage.codexCostNanos, range: context.range),
+            codexPrioritySurchargeNanos: Self.mapOutsideScanWindow(
+                usage.codexPrioritySurchargeNanos, range: context.range),
+            codexStandardCostNanos: Self.mapOutsideScanWindow(usage.codexStandardCostNanos, range: context.range),
+            codexPriorityCostNanos: Self.mapOutsideScanWindow(usage.codexPriorityCostNanos, range: context.range),
+            codexStandardTokens: Self.mapOutsideScanWindow(usage.codexStandardTokens, range: context.range),
+            codexPriorityTokens: Self.mapOutsideScanWindow(usage.codexPriorityTokens, range: context.range),
+            codexTurnIDs: Self.codexTurnIDs(rows: rows),
+            codexRequests: .loaded(rows),
+            codexNextUsageRowIndex: Self.nextCodexUsageRowIndex(rows),
+            codexScanFileId: CostUsageFileUsage.retainedCodexHistoryIdentity,
+            codexScanTargetSize: 0,
+            codexScanComplete: true,
+            codexArchived: true)
+        retained = retained.refreshingCodexWorkspaceUsageFingerprint()
+        cache.files[retainedPath] = retained
+        Self.applyFileDays(cache: &cache, fileDays: days, sign: 1)
+        history.update(path: retainedPath, usage: retained)
+        Self.rememberCodexRows(rows, sessionId: session, fileIdentity: retainedPath, state: &state)
     }
 
     /// Keep the cache update's large file values off the stack while parsing
@@ -927,6 +988,10 @@ extension CostUsageScanner {
         // fork metadata, pricing, or out-of-window rows into the replacement.
         var current = input
         if let previousID = input.cached?.sessionId, let parsedID = parsed.sessionId, previousID != parsedID {
+            if let cached = input.cached, !replaceCachedRows {
+                try Self.retainDisplacedCodexHistory(
+                    cached, path: input.metadata.path, context: context, cache: &cache, state: &state)
+            }
             if input.cached?.days.isEmpty == false {
                 context.resources.scanHistoryHydrator.invalidateForkCopies(
                     of: previousID, replacing: input.metadata.path, cache: &cache)
@@ -935,9 +1000,18 @@ extension CostUsageScanner {
             // An empty recovery map marks unknown historical prices. New requests
             // belong to a different session and should use normal pricing.
             sourcePricing = nil
-        } else if sourcePricing != nil,
-                  (parsed.sessionId != nil && parsed.sessionId != input.cached?.sessionId)
-                  || (parsed.sessionId == nil && !parsed.rows.isEmpty)
+        } else if let cached = input.cached, let session = parsed.sessionId, cached.sessionId == session,
+                  cached.days.isEmpty == false,
+                  input.metadata.size < cached.size || (cached.codexScanFileId != nil
+                      && input.metadata.fileId != nil && cached.codexScanFileId != input.metadata.fileId)
+        {
+            // A shorter/replaced owner can retain its session ID but lose request ownership.
+            context.resources.scanHistoryHydrator.invalidateForkCopies(
+                of: session, replacing: input.metadata.path, cache: &cache)
+        }
+        if sourcePricing != nil,
+           (parsed.sessionId != nil && parsed.sessionId != input.cached?.sessionId)
+           || (parsed.sessionId == nil && !parsed.rows.isEmpty)
         {
             sourcePricing = [:]
         }
@@ -949,10 +1023,10 @@ extension CostUsageScanner {
         var fileUsage = Self.codexParsedFile(parsed, input: current, context: context)
         let sessionId = fileUsage.sessionId
         var pendingPricing = Self.codexRescanPendingPricing(
-            migratedCached: migratedCached,
+            migratedCached: migratedCached ?? source.retainedArchivePricing,
             metadata: input.metadata,
             sessionId: sessionId,
-            preserveCachedRows: sourcePricing == nil)
+            preserveCachedRows: sourcePricing == nil && !context.dropDeferredCodexRows)
         let history = context.resources.scanHistoryHydrator
         let parsedUniqueRows: [CodexUsageRow]
         if source.archived, fileUsage.codexForkAccountingState != nil {

@@ -563,6 +563,7 @@ extension CostUsageStore {
                 codexBufferedUnresolvedForkLines: Self.bufferedLines(buffers, kind: .unresolvedFork, decoder: decoder),
                 codexReadRetryBufferPresence: retryPresence.map { $0[file.path] ?? .init() },
                 codexParserRevision: details.parserRevision)
+            if usage.isRetainedCodexHistory { usage.codexArchived = true }
             Self.restoreRequestLedger(
                 embedded: embeddedLedger, payload: snapshot.requestLedgers[file.path], decoder: decoder, to: &usage)
             cache.files[file.path] = usage
@@ -613,7 +614,8 @@ extension CostUsageStore {
 
         for file in persistence.files where !file.belongsToOpenCodeLocalHistory {
             guard var usage = cache.files[file.path] else { continue }
-            let archived: Bool? = CostUsageScanner.isArchivedCodexRollout(file.path) ? true : nil
+            let archived: Bool? = usage.isRetainedCodexHistory || CostUsageScanner.isArchivedCodexRollout(file.path)
+                ? true : nil
             if usage.codexArchived != archived {
                 usage.codexArchived = archived
                 cache.files[file.path] = usage

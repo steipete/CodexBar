@@ -2228,6 +2228,14 @@ enum CostUsageScanner {
         }
     }
 
+    static func isRetainedCodexHistoryPath(_ path: String) -> Bool {
+        let marker = ".codexbar-retained-"
+        guard let range = path.range(of: marker, options: .backwards),
+              path[..<range.lowerBound].hasSuffix(".jsonl")
+        else { return false }
+        return UUID(uuidString: String(path[range.upperBound...])) != nil
+    }
+
     static func isArchivedCodexRollout(_ path: String) -> Bool {
         guard path.lowercased().hasSuffix(".jsonl"), !FileManager.default.fileExists(atPath: path) else {
             return false
@@ -2879,16 +2887,19 @@ enum CostUsageScanner {
         let excludedPendingPathKeys: Set<String>
         let workRecorder: CodexScanWorkRecorder?
         let listingMetadata: CodexListingMetadataReader
+        let noteListed: ([URL]) -> Void
 
         func hasTail(_ url: URL, usage: CostUsageFileUsage) -> Bool {
             guard usage.codexArchived != true, !usage.hasPendingCodexForkRetry else { return false }
             let metadata = self.listingMetadata(url)
+            if metadata.fileId != nil { self.noteListed([url]) }
             return usage.codexScanFileId == metadata.fileId &&
                 CostUsageScanner.codexLogicalTargetHasUnconsumedTail(metadata: metadata, cached: usage)
         }
 
         func candidates(_ files: [URL]) -> [URL] {
-            files.compactMap { file in
+            self.noteListed(files)
+            return files.compactMap { file in
                 let url = URL(fileURLWithPath: CostUsageScanner.codexSessionPath(file))
                 return self.excludedPendingPathKeys.contains(CostUsageScanner.codexPathKey(url)) ? nil : url
             }
@@ -2982,6 +2993,7 @@ enum CostUsageScanner {
                     visitLimit: 64,
                     filter: { !$0.hasPrefix(".") && $0.lowercased().hasSuffix(".jsonl") },
                     workRecorder: discovery.workRecorder)
+                discovery.noteListed(page.files)
                 for url in page.files {
                     enqueue(url, age: age)
                 }
@@ -5694,6 +5706,7 @@ enum CostUsageScanner {
         private var displacedCopies: [String: String] = [:]
         private var displacedSessions: Set<String> = []
         private(set) var needsArchiveReplay = false
+        private(set) var awaitingRolloutMovePaths: Set<String> = []
         private var indexedForkOwners: [String: String] = [:]
         private var keyByPath: [String: String] = [:]
         private var sessionIDByPath: [String: String] = [:]
@@ -5833,7 +5846,11 @@ enum CostUsageScanner {
                 } catch {
                     // Leave the one-pass handoff for a listed rollout to ordinary cleanup.
                     if context.listedRolloutPaths.contains(CostUsageScanner.codexPathKey(standardizedPath: path)),
-                       CostUsageScanner.canAwaitRolloutMove(path, usage: file) { return false }
+                       CostUsageScanner.canAwaitRolloutMove(path, usage: file)
+                    {
+                        self.awaitingRolloutMovePaths.insert(path)
+                        return false
+                    }
                     return (error as? CocoaError)?.code == .fileReadNoSuchFile
                         && !CostUsageScanner.isArchivedCodexRollout(path)
                 }
@@ -5881,6 +5898,8 @@ enum CostUsageScanner {
                 // An indexed owner can move to .zst even after this pass. Keep its
                 // requests there, then prefer the longest prefix among new copies.
                 for copy in copies.sorted(by: { lhs, rhs in
+                    let retained = cache.files[lhs]?.isRetainedCodexHistory == true
+                    if retained != (cache.files[rhs]?.isRetainedCodexHistory == true) { return retained }
                     let fixed = cache.files[lhs]?.codexArchived == true
                     if fixed != (cache.files[rhs]?.codexArchived == true) { return fixed }
                     if archived.contains(lhs) != archived.contains(rhs) { return archived.contains(lhs) }
@@ -6144,8 +6163,14 @@ enum CostUsageScanner {
         if cache.roots != rootsFingerprint {
             let unchangedRoots = rootsFingerprint.keys.filter { cache.roots?[$0] != nil }
                 .map { URL(fileURLWithPath: $0, isDirectory: true) }
-            for (path, usage) in cache.files where usage.codexArchived != true {
+            for (path, usage) in cache.files where usage.codexArchived != true || usage.isRetainedCodexHistory {
                 let fileURL = URL(fileURLWithPath: path)
+                if usage.isRetainedCodexHistory {
+                    if Self.isWithinCodexRoots(fileURL: fileURL, roots: roots) { continue }
+                    Self.dropCachedCodexFile(path: path, cached: usage, cache: &cache)
+                    history.removeHistory(path: path)
+                    continue
+                }
                 if Self.isWithinCodexRoots(fileURL: fileURL, roots: unchangedRoots),
                    Self.codexPathKey(fileURL) == Self.codexSessionPath(fileURL)
                    || (usage.codexScanFileId != nil
@@ -6314,12 +6339,17 @@ enum CostUsageScanner {
             var seenPaths: Set<String> = []
             var fileURLsByPathKey: [String: URL] = [:]
             var files: [URL] = []
+            var pagedListedPaths: Set<String> = []
             let discovery = CodexPageDiscovery(
                 range: range,
                 preferNewest: options.preferNewestCodexSessionsFirst,
                 excludedPendingPathKeys: discoveryExcludedPathKeys,
                 workRecorder: options.codexScanWorkRecorderForTesting,
-                listingMetadata: listingMetadata)
+                listingMetadata: listingMetadata,
+                noteListed: { urls in
+                    pagedListedPaths
+                        .formUnion(urls.map { Self.codexPathKey(standardizedPath: Self.codexSessionPath($0)) })
+                })
             var remainingDiscoveryVisits = Self.codexCatchUpScanCandidateLimit
             for root in plan.roots {
                 if shouldPageDiscovery {
@@ -6550,7 +6580,7 @@ enum CostUsageScanner {
                 headParseObserver: self.codexSessionHeadParseObserverStore?.observer,
                 checkCancellation: checkCancellation)
             var archiveRoots = CodexSessionFolders(roots: plan.roots)
-            for (path, usage) in cache.files where usage.codexArchived == true {
+            for (path, usage) in cache.files where usage.codexArchived == true && !usage.isRetainedCodexHistory {
                 guard let id = usage.sessionId, archiveRoots.contain(session: path) else { continue }
                 fileIndex.rememberArchive(path: path, sessionId: id)
             }
@@ -6574,7 +6604,8 @@ enum CostUsageScanner {
                 forceFullScan: options.forceRescan || plan.windowExpanded
                     || plan.priorityMetadataChanged || plan.needsProjectMetadataMigration,
                 sourceRowRecoveryPathKeys: plan.sourceRowRecoveryPathKeys,
-                listedRolloutPaths: options.forceRescan || plan.rootsChanged || shouldPageDiscovery ? [] : seenPaths,
+                listedRolloutPaths: options.forceRescan || plan.rootsChanged
+                    ? [] : (shouldPageDiscovery ? pagedListedPaths : seenPaths),
                 preserveUnavailableHistory: plan.preserveUnavailableHistoryDuringRecovery,
                 dropDeferredCodexRows: options.forceRescan || plan.needsTurnIDCacheMigration,
                 requiresTurnIDCache: plan.needsTurnIDCacheMigration,
@@ -6610,7 +6641,18 @@ enum CostUsageScanner {
             let displaced = scanContext.resources.scanHistoryHydrator.pendingForkCopies(in: cache)
             Self.appendCodexActiveLookbackPaths(displaced, state: &activeLookbackState)
             filePathsInScan.formUnion(displaced.map { Self.codexPathKey($0) })
-            let hasDeferredWork = !displaced.isEmpty || history.needsArchiveReplay || scanResult.hasWaitingForks
+            // Paged scans omit ordinary missing-file cleanup. Preserve only physically listed
+            // rollouts observed missing during reconciliation, using the existing one-pass handoff.
+            var pagedMoveHandoff = false
+            if shouldPageDiscovery {
+                for path in history.awaitingRolloutMovePaths where !FileManager.default.fileExists(atPath: path) {
+                    guard let usage = cache.files[path], Self.canAwaitRolloutMove(path, usage: usage) else { continue }
+                    cache.files[path]?.codexScanFileId = "zstd:missing"
+                    pagedMoveHandoff = true
+                }
+            }
+            let hasDeferredWork = !displaced.isEmpty || history.needsArchiveReplay || pagedMoveHandoff
+                || scanResult.hasWaitingForks
                 || scanBudget.resumedPartialFileCount > 0
                 || scanBudget.deferredByBudgetFileCount > 0
                 || scanBudget.deferredByTimeBudgetFileCount > 0
@@ -6751,7 +6793,7 @@ enum CostUsageScanner {
                 context: CodexScanProgressUpdateContext(
                     inventoryPaths: filePathsInScan,
                     hasDeferredWork: hasDeferredWork || hasExhaustedVisitBudget
-                        || archives.pending || awaitingCompression || history.needsArchiveReplay,
+                        || archives.pending || awaitingCompression || pagedMoveHandoff || history.needsArchiveReplay,
                     canReuseApproximateProgress: canReuseApproximateProgress,
                     isDiscoveryComplete: !fileIndex.hasPendingDiscovery,
                     completionStatesBeforeScan: completionStatesBeforeScan,

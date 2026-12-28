@@ -527,6 +527,14 @@ struct CostUsageFileUsage: Codable, Equatable {
 
     var codexArchived: Bool?
 
+    /// An immutable ledger left by a former session at a reused path.
+    /// It is retained like an archive, but is not an input or a fork parent.
+    static let retainedCodexHistoryIdentity = "retained-history"
+
+    var isRetainedCodexHistory: Bool {
+        self.codexScanFileId == Self.retainedCodexHistoryIdentity
+    }
+
     /// Reports need the turn performance of every file, so it stays outside the rest of the request ledger.
     var codexRequestLedgerState: CostUsageScanner.CodexRequestLedgerState? {
         get {

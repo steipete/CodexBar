@@ -403,6 +403,12 @@ extension CostUsageScanner {
                 mtimeUnixMs: modified,
                 size: parsed.parsedBytes,
                 fileId: "zstd:complete")
+            // A verified archive frame may contain an already priced tail. Retain exact matching
+            // request prices without retaining the former parser checkpoint or row ownership.
+            try context.resources.scanHistoryHydrator.loadRows([path], cache: &cache)
+            let retainedPricing = cache.files[path].flatMap { usage in
+                usage.sessionId != nil && usage.sessionId == parsed.sessionId ? usage : nil
+            }
             CostUsageScanner.dropCachedCodexFile(path: path, cached: cache.files[path], cache: &cache)
             context.resources.scanHistoryHydrator.removeHistory(path: path)
             try CostUsageScanner.rescanCodexFile(
@@ -410,7 +416,8 @@ extension CostUsageScanner {
                 context: context,
                 cache: &cache,
                 state: &state,
-                archiveResult: parsed)
+                archiveResult: parsed,
+                retainedArchivePricing: retainedPricing)
             let usage = cache.files[path]
             context.resources.inheritedResolver.updateCachedUsage(fileURL: file, usage: usage)
             context.resources.scanHistoryHydrator.update(path: path, usage: usage)

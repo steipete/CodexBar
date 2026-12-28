@@ -210,7 +210,7 @@ extension CostUsageStore {
         strippedFile.scanState.resumePayload = nil
         strippedFile.scanState.detailsPayload = nil
         var decodedUsage = usage
-        decodedUsage.codexArchived = nil
+        decodedUsage.codexArchived = usage.isRetainedCodexHistory ? true : nil
         // Match the SQLite decoder's canonical fields.
         decodedUsage.codexPrioritySurchargeNanos = nil
         decodedUsage.codexStandardCostNanos = nil
