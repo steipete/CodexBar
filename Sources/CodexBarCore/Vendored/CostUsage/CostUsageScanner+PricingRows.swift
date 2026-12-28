@@ -101,6 +101,39 @@ extension CostUsageScanner {
             customPricing: customPricing ?? .empty))
     }
 
+    /// Independent evidence for ambiguous retained prices. A match must use the original token mix
+    /// and original amount. Never consult the user's current overlays or fetch a catalog on upgrade.
+    struct CodexRetainedCharges {
+        private let catalog = ModelsDevCatalog(providers: [:])
+        private lazy var resolver = CostUsagePricing.CodexResolver(catalog: self.catalog)
+        private(set) var total = CodexRowCostBreakdown.CostSum()
+        private(set) var requests = 0
+        var byTimestamp: [Int64: CostUsageTemporalTotals] = [:]
+        private(set) var tokens = CodexReportGroup.TokenSums()
+
+        mutating func add(_ row: CodexUsageRow) -> Bool {
+            guard row.eventIndex != nil, let timestamp = row.timestampUnixMs, (row.unpricedTokens ?? 0) == 0,
+                  row.input >= 0, row.output >= 0, row.cached >= 0, row.cached <= row.input,
+                  let sum = self.tokens.adding(.init(input: row.input, cached: row.cached, output: row.output))
+            else { return false }
+            let rates = CostUsageScanner.codexRowRates(
+                for: row,
+                modelsDevCatalog: self.catalog,
+                modelsDevCacheRoot: nil,
+                customPricing: .empty,
+                pricingResolver: self.resolver)
+            guard let cost = CostUsageScanner.codexResolvedCostUSD(for: row, rates: rates), cost >= 0, cost.isFinite
+            else { return false }
+            self.requests += 1
+            self.tokens = sum
+            self.total.add(cost)
+            self.byTimestamp[timestamp, default: .init()].addTokens(row.input)
+            self.byTimestamp[timestamp, default: .init()].addTokens(row.output)
+            self.byTimestamp[timestamp, default: .init()].addCost(cost)
+            return true
+        }
+    }
+
     static func codexResolvedCostNanos(
         for row: CodexUsageRow,
         priorityTurns: [String: CodexPriorityTurnMetadata] = [:],

@@ -977,6 +977,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "44e91865a734cc24",
         "9f227640dd9e5692",
         "51c1ffae8e10465f",
         "f73e4ddd891a7e1f",
@@ -1178,6 +1179,108 @@ extension CostUsageStoreTests {
         #expect(snapshot(next).advancesCodexSubtotal(from: snapshot(prior)))
     }
 
+    enum RetainedEstimateCase: CaseIterable {
+        case matching, matchingGroup, offsettingPrices, shiftedTimestamp, duplicateTimestamp
+    }
+
+    @Test(arguments: ["51b6e86bcd8ce341", "44e91865a734cc24"], RetainedEstimateCase.allCases)
+    func `adoption verifies native estimates before publishing a one nanodollar append`(
+        hash: String,
+        evidence: RetainedEstimateCase) async throws
+    {
+        let fixture = try StoreFixture()
+        defer { fixture.remove() }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 8, day: 3, hour: 12)))
+        let range = CostUsageScanner.CostUsageDayRange(since: now, until: now, calendar: calendar)
+        let day = range.sinceKey
+        let model = "gpt-5.4-pro"
+        let start = Int64(now.timeIntervalSince1970 * 1000)
+        let tokens = 1670 * 200_000 + 3000 * 1000
+        func cache(appending: Bool) -> CostUsageCache {
+            let count = 4670 + (appending ? 1 : 0)
+            let rows = (0..<count).map { index in
+                CostUsageScanner.CodexUsageRow(
+                    day: day,
+                    model: model,
+                    turnID: nil,
+                    eventIndex: index,
+                    timestampUnixMs: start + Int64(evidence == .matchingGroup && index == 1 ? 0 : index),
+                    input: index < 1670 ? 200_000 : 1000,
+                    cached: 0,
+                    output: 0,
+                    knownCostNanos: index == 4670 ? 1 : nil,
+                    pricingMode: "standard")
+            }
+            let days = [day: [model: [tokens + (appending ? 1000 : 0), 0, 0]]]
+            var cache = CostUsageCache(timeZoneIdentifier: calendar.timeZone.identifier)
+            cache.days = days
+            cache.files["/synthetic/estimates.jsonl"] = CostUsageScanner.makeFileUsage(
+                mtimeUnixMs: start,
+                size: 100,
+                days: days,
+                parsedBytes: 50,
+                sessionId: "estimates",
+                codexRows: rows,
+                codexScanComplete: false)
+            return cache
+        }
+        func report(_ cache: CostUsageCache) -> CostUsageDailyReport {
+            CostUsageScanner.buildCodexReportFromCache(
+                cache: cache, range: range, modelsDevCatalog: ModelsDevCatalog(providers: [:]), customPricing: .empty)
+        }
+        let original = cache(appending: false)
+        let billed = report(original)
+        #expect(billed.quotaSlices.count == (evidence == .matchingGroup ? 4669 : 4670))
+        let old = billed.quotaSlices.compactMap(\.costUSD).reduce(0, +) // v0.88.3 summed in row order.
+        let updated = report(cache(appending: true))
+        #expect(try old - #require(updated.data.first?.costUSD) > 0.5e-9)
+        var retained = try #require(CostUsageCodexPreviousReport(
+            report: billed, cache: original, reportSinceKey: day, reportUntilKey: day))
+        retained.data[0].costUSD = old
+        retained.data[0].modelBreakdowns?[0].costUSD = old
+        retained.summary?.totalCostUSD = old
+        switch evidence {
+        case .matching, .matchingGroup: break
+        case .offsettingPrices:
+            // The daily cost still matches even though the individual prices do not.
+            retained.quotaSlices?[0].costUSD = 6 - 1e-9
+            retained.quotaSlices?[1].costUSD = 6 + 1e-9
+        case .shiftedTimestamp:
+            retained.quotaSlices?[0].timestampUnixMs -= 1
+        case .duplicateTimestamp:
+            retained.quotaSlices?[0].timestampUnixMs += 1
+        }
+
+        let predecessor = CostUsageStore(
+            cacheRoot: fixture.root,
+            schemaVersion: CostUsageStore.combinedSchemaVersion(
+                base: CostUsageStore.baseSchemaVersion, parserHash: hash),
+            parserHash: hash)
+        _ = predecessor.syncSaveCodexCache(
+            original, calendar: calendar, requestedScanWindow: (sinceKey: day, untilKey: day))
+        var metadata = Self.metadata()
+        metadata.previousReportPayload = try JSONEncoder().encode(retained)
+        #expect(await predecessor.setMetadata(metadata))
+        let current = CostUsageStore(cacheRoot: fixture.root)
+        let adopted = await current.fetchMetadata()
+        let prior = try JSONDecoder().decode(
+            CostUsageCodexPreviousReport.self, from: #require(adopted.previousReportPayload))
+        #expect(adopted.catchUpPending)
+        if evidence != .matching, evidence != .matchingGroup {
+            #expect(prior.data.first?.costUSD == old)
+            return
+        }
+        #expect(prior.data.first?.costUSD == 10110)
+        let next = prior.advancing(with: updated, range: range, updatedAt: 200)
+        #expect(next.data.first?.totalTokens == tokens + 1000)
+        #expect(next.isPartial == true)
+        let decrease = Self.billedDay(date: day, tokens: tokens + 1000, cost: 10110 - 1e-9)
+        let loss = CostUsageDailyReport(data: [decrease], summary: nil)
+        #expect(prior.advancing(with: loss, range: range, updatedAt: 200) == prior)
+    }
+
     @Test
     func `retained cost migration requires complete matching evidence from the original day`() throws {
         var calendar = Calendar(identifier: .gregorian)
@@ -1343,6 +1446,7 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "44e91865a734cc24",
             "9f227640dd9e5692",
             "51c1ffae8e10465f",
             "f73e4ddd891a7e1f",

@@ -284,7 +284,10 @@ struct CostUsageStoreReadView: Sendable {
 extension CostUsageCodexPreviousReport {
     /// Only the retained report describes the original charges. Today's ledger can already contain
     /// different requests, and an hour can already have the same rounding error as its day.
-    mutating func reconcileLegacyCosts(aggregates: [CostUsageStoreDayAggregate] = []) -> Bool {
+    mutating func reconcileLegacyCosts(
+        aggregates: [CostUsageStoreDayAggregate] = [],
+        readCharges: (String) -> CostUsageScanner.CodexRetainedCharges? = { _ in nil }) -> Bool
+    {
         guard let slices = self.quotaSlices, !slices.isEmpty,
               let identifier = self.timeZoneIdentifier, let zone = TimeZone(identifier: identifier)
         else { return false }
@@ -296,7 +299,7 @@ extension CostUsageCodexPreviousReport {
             let day = keys.key(
                 for: Date(timeIntervalSince1970: Double(slice.timestampUnixMs) / 1000),
                 calendar: calendar)
-            totals[day, default: RetainedDay()].add(slice.timedValue)
+            totals[day, default: RetainedDay()].add(slice)
         }
 
         let billed = aggregates.filter { OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: $0.model) }
@@ -305,7 +308,9 @@ extension CostUsageCodexPreviousReport {
         for index in self.data.indices {
             let entry = self.data[index]
             guard let total = totals[entry.date],
-                  let cost = total.correctedCost(for: entry, aggregates: byDay[entry.date] ?? []) else { continue }
+                  let cost = total.correctedCost(
+                      for: entry, aggregates: byDay[entry.date] ?? [], readCharges: readCharges)
+            else { continue }
             self.data[index].costUSD = cost
             changed = true
         }
@@ -318,11 +323,12 @@ extension CostUsageCodexPreviousReport {
     private struct RetainedDay {
         var tokens = CostUsageDailyReport.OptionalCountAccumulator()
         var cost = CostUsageScanner.CodexRowCostBreakdown.CostSum()
-        var sliceCount = 0
+        var slices: [QuotaSlice] = []
         var sliceRoundoff = 0.0
         var complete = true
 
-        mutating func add(_ slice: CostUsageTimedEntry) {
+        mutating func add(_ saved: QuotaSlice) {
+            let slice = saved.timedValue
             guard slice.tokensAreComplete, slice.costIsComplete, let count = slice.totalTokens,
                   let amount = slice.costUSD, count > 0 || amount == 0
             else {
@@ -331,26 +337,31 @@ extension CostUsageCodexPreviousReport {
             }
             self.tokens.add(count)
             self.cost.add(amount)
-            if count > 0 { self.sliceCount += 1 }
+            if count > 0 { self.slices.append(saved) }
             // Requests at the same millisecond were already summed. Each billable request uses
             // at least one token, so a slice can hide at most count - 1 additions.
             self.sliceRoundoff += Double(max(0, count - 1)) * amount.ulp / 2
         }
 
-        func correctedCost(for entry: Entry, aggregates: [CostUsageStoreDayAggregate]) -> Double? {
-            guard self.complete, self.sliceCount > 1, let tokens = self.tokens.value, tokens == entry.totalTokens,
+        func correctedCost(
+            for entry: Entry,
+            aggregates: [CostUsageStoreDayAggregate],
+            readCharges: (String) -> CostUsageScanner.CodexRetainedCharges?) -> Double?
+        {
+            guard self.complete, self.slices.count > 1, let tokens = self.tokens.value, tokens == entry.totalTokens,
                   (entry.unpricedRequestCount ?? 0) == 0, let old = entry.costUSD, old > 0,
                   self.cost.value > 0, self.cost.value != old else { return nil }
             // A reparse can change the request count without changing the token mix. Use the
             // ledger only to corroborate the original slices, never to supply a replacement price.
             var additions = tokens
             var confirmed = false
+            var estimatedRequests: Int?
             if !aggregates.isEmpty,
                CheckedSum.integers(aggregates.map { Int($0.inputTokens) }) == entry.inputTokens,
                CheckedSum.integers(aggregates.map { Int($0.outputTokens) }) == entry.outputTokens,
                CheckedSum.integers(aggregates.map { Int($0.cachedTokens) }) == (entry.cacheReadTokens ?? 0),
                let requests = CheckedSum.integers(aggregates.map { Int($0.requestCount) }),
-               requests >= self.sliceCount
+               requests >= self.slices.count
             {
                 additions = min(tokens, requests)
                 let authoritative = aggregates.allSatisfy {
@@ -362,6 +373,8 @@ extension CostUsageCodexPreviousReport {
                    nanos > 0
                 {
                     confirmed = Double(nanos) / CostUsageScanner.costScale == self.cost.value
+                } else if !authoritative {
+                    estimatedRequests = requests
                 }
             }
             let bound = min(old * 1e-12, Double(additions) * old.ulp / 2)
@@ -369,7 +382,20 @@ extension CostUsageCodexPreviousReport {
             // Replaying the original addition order cannot recover precision lost inside a slice.
             // Only independent price evidence can resolve that ambiguity.
             let uncertainty = self.sliceRoundoff + max(old.ulp, self.cost.value.ulp)
-            guard uncertainty < 0.5 / CostUsageScanner.costScale || confirmed else { return nil }
+            if uncertainty >= 0.5 / CostUsageScanner.costScale, !confirmed {
+                guard let estimatedRequests, var charges = readCharges(entry.date),
+                      charges.requests == estimatedRequests, charges.total.value == self.cost.value,
+                      charges.tokens.input == entry.inputTokens, charges.tokens.output == entry.outputTokens,
+                      charges.tokens.cached == (entry.cacheReadTokens ?? 0),
+                      charges.byTimestamp.count == self.slices.count else { return nil }
+                // A replacement ledger can preserve a day's totals while shifting tokens or prices
+                // between timestamps. Each saved slice must match exactly once.
+                for slice in self.slices {
+                    guard let amount = charges.byTimestamp.removeValue(forKey: slice.timestampUnixMs),
+                          amount.totalTokens == slice.totalTokens, amount.costUSD == slice.costUSD
+                    else { return nil }
+                }
+            }
             return self.cost.value
         }
     }
