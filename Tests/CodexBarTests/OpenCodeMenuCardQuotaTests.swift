@@ -1,0 +1,83 @@
+import Foundation
+import Testing
+@testable import CodexBar
+@testable import CodexBarCore
+
+struct OpenCodeMenuCardQuotaTests {
+    private static let now = Date(timeIntervalSince1970: 1_700_000_000)
+    private static let monthlyReset = 29 * 24 * 60 * 60 + 3 * 60 * 60
+
+    private func makeModel(_ snapshot: UsageSnapshot) throws -> UsageMenuCardView.Model {
+        let metadata = try #require(ProviderDefaults.metadata[.opencode])
+        return ProviderMenuCardTestFixture.make(
+            provider: .opencode,
+            metadata: metadata,
+            snapshot: snapshot,
+            hidePersonalInfo: false,
+            now: Self.now)
+    }
+
+    private func makeConsoleQuota(
+        monthlyUsagePercent: Double,
+        monthlyResetInSec: Int = Self.monthlyReset) -> OpenCodeUsageSnapshot
+    {
+        OpenCodeUsageSnapshot(quota: .init(
+            hasWeeklyUsage: true,
+            hasMonthlyUsage: true,
+            rollingUsagePercent: 5,
+            weeklyUsagePercent: 16,
+            monthlyUsagePercent: monthlyUsagePercent,
+            rollingResetInSec: 5940,
+            weeklyResetInSec: 361_440,
+            monthlyResetInSec: monthlyResetInSec,
+            renewsAt: Self.now.addingTimeInterval(TimeInterval(monthlyResetInSec)),
+            updatedAt: Self.now))
+    }
+
+    @Test
+    func `Console monthly quota renders as Monthly without a duplicate Renews row`() throws {
+        let model = try self.makeModel(self.makeConsoleQuota(monthlyUsagePercent: 8).toUsageSnapshot())
+
+        #expect(model.metrics.map(\.title) == ["5-hour", "Weekly", "Monthly"])
+        let monthly = try #require(model.metrics.first { $0.id == "tertiary" })
+        #expect(monthly.percentLabel == "92% left")
+        #expect(monthly.resetText == "Resets in 29d 3h")
+    }
+
+    @Test
+    func `monthly quota ahead of pace shows deficit and projected run out`() throws {
+        let model = try self.makeModel(
+            self.makeConsoleQuota(monthlyUsagePercent: 30, monthlyResetInSec: 24 * 24 * 60 * 60).toUsageSnapshot())
+
+        let monthly = try #require(model.metrics.first { $0.id == "tertiary" })
+        #expect(monthly.detailLeftText == "10% in deficit")
+        #expect(monthly.detailRightText?.hasPrefix("Runs out in") == true)
+    }
+
+    @Test
+    func `monthly quota below pace shows reserve and lasts to reset`() throws {
+        let model = try self.makeModel(
+            self.makeConsoleQuota(monthlyUsagePercent: 10, monthlyResetInSec: 24 * 24 * 60 * 60).toUsageSnapshot())
+
+        let monthly = try #require(model.metrics.first { $0.id == "tertiary" })
+        #expect(monthly.detailLeftText == "10% in reserve")
+        #expect(monthly.detailRightText == "Lasts until reset")
+    }
+
+    @Test
+    func `legacy quota without Monthly keeps the Renews row`() throws {
+        let snapshot = OpenCodeUsageSnapshot(
+            rollingUsagePercent: 5,
+            weeklyUsagePercent: 16,
+            rollingResetInSec: 5940,
+            weeklyResetInSec: 361_440,
+            renewsAt: Self.now.addingTimeInterval(TimeInterval(Self.monthlyReset)),
+            updatedAt: Self.now)
+        let model = try self.makeModel(snapshot.toUsageSnapshot())
+
+        #expect(model.metrics.map(\.title) == ["5-hour", "Weekly", "Renews"])
+        let renewal = try #require(model.metrics.first { $0.id == "renewal" })
+        #expect(renewal.percentLabel == "100% left")
+        #expect(renewal.resetText == "Resets in 29d 3h")
+    }
+}

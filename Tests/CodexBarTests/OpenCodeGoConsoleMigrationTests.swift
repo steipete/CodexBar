@@ -122,8 +122,10 @@ struct OpenCodeGoConsoleMigrationTests {
             of: #""month":{"#,
             with: #""month":{"resetsAt":null,"#)
         let snapshot = try OpenCodeGoUsageFetcher.parseSubscription(text: text, now: Self.now)
+        let usage = snapshot.toUsageSnapshot()
         #expect(snapshot.monthlyResetInSec == 2_505_600)
-        #expect(snapshot.toUsageSnapshot().tertiary?.resetsAt == snapshot.renewsAt)
+        #expect(usage.tertiary?.resetsAt == snapshot.renewsAt)
+        #expect(usage.extraRateWindows == nil)
     }
 
     @Test
@@ -132,9 +134,12 @@ struct OpenCodeGoConsoleMigrationTests {
             text: Self.goStatusJSON(includeMonth: false),
             now: Self.now)
 
+        let usage = snapshot.toUsageSnapshot()
         #expect(snapshot.hasMonthlyUsage == false)
         #expect(snapshot.monthlyUsagePercent == 0)
         #expect(snapshot.weeklyUsagePercent == 40)
+        #expect(usage.tertiary == nil)
+        #expect(usage.extraRateWindows?.map(\.id) == ["renewal"])
     }
 
     @Test

@@ -19,7 +19,8 @@ struct OpenCodeConsoleUsageFetcherTests {
       "fiveHour":{"limitMicroCents":"1200000000","usedMicroCents":"300000000",
         "resetsAt":"2026-09-20T03:00:00Z"},
       "week":{"limitMicroCents":"3000000000","usedMicroCents":"1200000000",
-        "resetsAt":"2026-09-21T00:00:00Z"}}}}
+        "resetsAt":"2026-09-21T00:00:00Z"},
+      "month":{"limitMicroCents":"6000000000","usedMicroCents":"480000000"}}}}
     """
     private static let legacyQuota = """
     {"rollingUsage":{"usagePercent":17,"resetInSec":600},
@@ -41,9 +42,15 @@ struct OpenCodeConsoleUsageFetcherTests {
 
         #expect(snapshot.rollingUsagePercent == 25)
         #expect(snapshot.weeklyUsagePercent == 40)
+        #expect(snapshot.hasMonthlyUsage == true)
+        #expect(snapshot.monthlyUsagePercent == 8)
         #expect(snapshot.rollingResetInSec == 10800)
         #expect(snapshot.weeklyResetInSec == 86400)
         #expect(snapshot.updatedAt == Self.now)
+        let usage = snapshot.toUsageSnapshot()
+        #expect(usage.tertiary?.usedPercent == 8)
+        #expect(usage.tertiary?.resetsAt == snapshot.renewsAt)
+        #expect(usage.extraRateWindows == nil)
         let requests = await transport.requests()
         #expect(requests.map { $0.url?.path } == ["/console/api/orgs", Self.goPath])
         #expect(requests.first?.value(forHTTPHeaderField: "x-org-id") == nil)

@@ -74,14 +74,10 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
         }
 
         let quota = OpenCodeUsageSnapshot(quota: self)
-        let monthly = self.hasMonthlyUsage ? quota.window(
-            used: self.monthlyUsagePercent,
-            minutes: 30 * 24 * 60,
-            reset: self.monthlyResetInSec) : nil
         return UsageSnapshot(
             primary: quota.rollingWindow,
             secondary: quota.weeklyWindow,
-            tertiary: monthly,
+            tertiary: quota.monthlyWindow,
             extraRateWindows: quota.renewalWindows,
             providerCost: self.providerCostSnapshot,
             opencodegoUsage: self,

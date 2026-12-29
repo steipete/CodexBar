@@ -82,6 +82,71 @@ struct OpenCodeConsoleSnapshotTests {
     }
 
     @Test
+    func `Console monthly meter supplies Monthly and replaces the matching renewal marker`() {
+        let monthlyReset = 29 * 24 * 60 * 60 + 3 * 60 * 60
+        let snapshot = OpenCodeUsageSnapshot(quota: .init(
+            hasWeeklyUsage: true,
+            hasMonthlyUsage: true,
+            rollingUsagePercent: 5,
+            weeklyUsagePercent: 16,
+            monthlyUsagePercent: 8,
+            rollingResetInSec: 5940,
+            weeklyResetInSec: 361_440,
+            monthlyResetInSec: monthlyReset,
+            renewsAt: Self.now.addingTimeInterval(TimeInterval(monthlyReset) + 0.5),
+            updatedAt: Self.now))
+
+        let usage = snapshot.toUsageSnapshot()
+
+        #expect(usage.tertiary?.usedPercent == 8)
+        #expect(usage.tertiary?.windowMinutes == 30 * 24 * 60)
+        #expect(usage.tertiary?.resetsAt == Self.now.addingTimeInterval(TimeInterval(monthlyReset)))
+        #expect(usage.extraRateWindows == nil)
+    }
+
+    @Test
+    func `monthly reset that differs from the renewal date keeps the renewal marker`() {
+        let snapshot = OpenCodeUsageSnapshot(quota: .init(
+            hasWeeklyUsage: true,
+            hasMonthlyUsage: true,
+            rollingUsagePercent: 5,
+            weeklyUsagePercent: 16,
+            monthlyUsagePercent: 8,
+            rollingResetInSec: 5940,
+            weeklyResetInSec: 361_440,
+            monthlyResetInSec: 7200,
+            renewsAt: Self.now.addingTimeInterval(2_592_000),
+            updatedAt: Self.now))
+
+        let usage = snapshot.toUsageSnapshot()
+
+        #expect(usage.tertiary?.usedPercent == 8)
+        #expect(usage.extraRateWindows?.map(\.id) == ["renewal"])
+    }
+
+    @Test
+    func `missing monthly meter keeps the renewal marker`() {
+        let renewsAt = Self.now.addingTimeInterval(2_592_000)
+        let snapshot = OpenCodeUsageSnapshot(quota: .init(
+            hasWeeklyUsage: true,
+            hasMonthlyUsage: false,
+            rollingUsagePercent: 5,
+            weeklyUsagePercent: 16,
+            monthlyUsagePercent: 0,
+            rollingResetInSec: 5940,
+            weeklyResetInSec: 361_440,
+            monthlyResetInSec: nil,
+            renewsAt: renewsAt,
+            updatedAt: Self.now))
+
+        let usage = snapshot.toUsageSnapshot()
+
+        #expect(usage.tertiary == nil)
+        #expect(usage.extraRateWindows?.map(\.id) == ["renewal"])
+        #expect(usage.extraRateWindows?.first?.window.resetsAt == renewsAt)
+    }
+
+    @Test
     func `Console spend keeps its rolling thirty day period`() {
         let snapshot = OpenCodeUsageSnapshot.payAsYouGo(
             .init(monthlyUsageUSD: 3.25, monthlyLimitUSD: nil, balanceUSD: 12.5, period: .last30Days),

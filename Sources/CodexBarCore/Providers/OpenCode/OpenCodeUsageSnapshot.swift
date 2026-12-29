@@ -1,6 +1,9 @@
 import Foundation
 
 public struct OpenCodeUsageSnapshot: Sendable {
+    /// Console reset countdowns truncate to whole seconds; treat that rounding as the same instant.
+    private static let renewalCoverageTolerance: TimeInterval = 1
+
     /// Spend of a pay-as-you-go Zen workspace, which bills per request instead of
     /// exposing the rolling/weekly quota windows subscription workspaces report.
     public struct PayAsYouGoUsage: Equatable, Sendable {
@@ -38,8 +41,10 @@ public struct OpenCodeUsageSnapshot: Sendable {
     }
 
     public let hasWeeklyUsage: Bool
+    public let hasMonthlyUsage: Bool
     public let rollingUsagePercent: Double
     public let weeklyUsagePercent: Double
+    public let monthlyUsagePercent: Double
     /// Keep the existing integer API while preserving unknown Console resets when rendering windows.
     public var rollingResetInSec: Int {
         self.rollingReset ?? 0
@@ -51,6 +56,7 @@ public struct OpenCodeUsageSnapshot: Sendable {
 
     private let rollingReset: Int?
     private let weeklyReset: Int?
+    private let monthlyReset: Int?
     public let renewsAt: Date?
     public let payAsYouGo: PayAsYouGoUsage?
     public let updatedAt: Date
@@ -65,10 +71,13 @@ public struct OpenCodeUsageSnapshot: Sendable {
         updatedAt: Date)
     {
         self.hasWeeklyUsage = true
+        self.hasMonthlyUsage = false
         self.rollingUsagePercent = rollingUsagePercent
         self.weeklyUsagePercent = weeklyUsagePercent
+        self.monthlyUsagePercent = 0
         self.rollingReset = rollingResetInSec
         self.weeklyReset = weeklyResetInSec
+        self.monthlyReset = nil
         self.renewsAt = renewsAt
         self.payAsYouGo = payAsYouGo
         self.updatedAt = updatedAt
@@ -76,10 +85,13 @@ public struct OpenCodeUsageSnapshot: Sendable {
 
     init(quota: OpenCodeGoUsageSnapshot) {
         self.hasWeeklyUsage = quota.hasWeeklyUsage
+        self.hasMonthlyUsage = quota.hasMonthlyUsage
         self.rollingUsagePercent = quota.rollingUsagePercent
         self.weeklyUsagePercent = quota.weeklyUsagePercent
+        self.monthlyUsagePercent = quota.monthlyUsagePercent
         self.rollingReset = quota.rollingResetInSec
         self.weeklyReset = quota.weeklyResetInSec
+        self.monthlyReset = quota.monthlyResetInSec
         self.renewsAt = quota.renewsAt
         self.payAsYouGo = nil
         self.updatedAt = quota.updatedAt
@@ -107,6 +119,14 @@ public struct OpenCodeUsageSnapshot: Sendable {
         return self.window(used: self.weeklyUsagePercent, minutes: 7 * 24 * 60, reset: self.weeklyReset)
     }
 
+    var monthlyWindow: RateWindow? {
+        guard self.hasMonthlyUsage else { return nil }
+        return self.window(
+            used: self.monthlyUsagePercent,
+            minutes: ProviderPaceCapability.monthlyWindowSentinelMinutes,
+            reset: self.monthlyReset)
+    }
+
     func window(used: Double, minutes: Int, reset: Int?) -> RateWindow {
         RateWindow(
             usedPercent: used,
@@ -117,6 +137,11 @@ public struct OpenCodeUsageSnapshot: Sendable {
 
     var renewalWindows: [NamedRateWindow]? {
         guard let renewsAt = self.renewsAt else { return nil }
+        if let monthlyReset = self.monthlyWindow?.resetsAt,
+           abs(monthlyReset.timeIntervalSince(renewsAt)) < Self.renewalCoverageTolerance
+        {
+            return nil
+        }
         let window = RateWindow(usedPercent: 0, windowMinutes: nil, resetsAt: renewsAt, resetDescription: nil)
         return [NamedRateWindow(id: "renewal", title: "Renews", window: window)]
     }
@@ -129,6 +154,7 @@ public struct OpenCodeUsageSnapshot: Sendable {
         return UsageSnapshot(
             primary: self.rollingWindow,
             secondary: self.weeklyWindow,
+            tertiary: self.monthlyWindow,
             extraRateWindows: self.renewalWindows,
             updatedAt: self.updatedAt,
             identity: nil)

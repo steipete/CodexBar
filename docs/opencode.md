@@ -22,8 +22,8 @@ read_when:
     with the same `x-org-id` header. Convert its signed `balanceMicroCents` string to USD by dividing by 100,000,000;
     `availableMicroCents` is a separate credit value and is not substituted for the balance.
 - The base OpenCode provider also uses these Console endpoints when the cookie header contains
-  `__Host-console_session`. It maps Go's five-hour/week meters and subscription end into its existing quota
-  windows. Legacy-only cookies retain the existing server-function path.
+  `__Host-console_session`. It maps the five-hour, week, and month meters into its quota windows and keeps the
+  subscription end for renewal metadata. Legacy-only cookies retain the existing server-function path.
 - For base OpenCode workspaces without Go quota, `GET /console/api/orgs/current` must confirm
   `hasGoSubscription: false` and billing status must confirm `mode: "pay-as-you-go"` before
   `GET /console/api/usage/summary?range=30d` supplies spend. Its
@@ -44,7 +44,12 @@ read_when:
   uses the billing period end (`access.endsAt`). Other missing reset timestamps stay unknown, without a countdown.
 - Primary window: rolling 5-hour usage (`rollingUsage.usagePercent`, `rollingUsage.resetInSec`).
 - Secondary window: optional weekly usage (`weeklyUsage.usagePercent`, `weeklyUsage.resetInSec`).
+- Tertiary window: optional monthly usage when the source reports it. The base OpenCode provider renders the
+  Console month meter as **Monthly**; a missing month meter leaves the tertiary window absent.
 - Resets computed as `now + resetInSec`.
+- The synthetic **Renews** row stays for sources without a monthly window. When the monthly reset and renewal
+  instant match (within Console's whole-second reset rounding), the Monthly row carries that reset and the duplicate
+  renewal row is omitted. A monthly reset on a different date keeps both rows.
 - OpenCode Go's automatic menu-bar percentage and merged switcher show the least remaining of its reported
   five-hour, weekly, and monthly quotas, with the selected window's reset metadata. Explicit window selections
   retain their existing behavior, and the separate Zen balance is not ranked against subscription quota.
