@@ -1,9 +1,6 @@
 import Foundation
 
 public struct OpenCodeUsageSnapshot: Sendable {
-    /// Console reset countdowns truncate to whole seconds; treat that rounding as the same instant.
-    private static let renewalCoverageTolerance: TimeInterval = 1
-
     /// Spend of a pay-as-you-go Zen workspace, which bills per request instead of
     /// exposing the rolling/weekly quota windows subscription workspaces report.
     public struct PayAsYouGoUsage: Equatable, Sendable {
@@ -135,13 +132,10 @@ public struct OpenCodeUsageSnapshot: Sendable {
             resetDescription: nil)
     }
 
+    /// Keep the billing renewal in snapshots and CLI JSON; the menu card hides it only when Monthly carries the same
+    /// reset.
     var renewalWindows: [NamedRateWindow]? {
         guard let renewsAt = self.renewsAt else { return nil }
-        if let monthlyReset = self.monthlyWindow?.resetsAt,
-           abs(monthlyReset.timeIntervalSince(renewsAt)) < Self.renewalCoverageTolerance
-        {
-            return nil
-        }
         let window = RateWindow(usedPercent: 0, windowMinutes: nil, resetsAt: renewsAt, resetDescription: nil)
         return [NamedRateWindow(id: "renewal", title: "Renews", window: window)]
     }

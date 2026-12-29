@@ -690,12 +690,36 @@ extension UsageMenuCardView.Model {
         return metrics + extra
     }
 
+    private static let renewalCoverageTolerance: TimeInterval = 1
+
+    private static func extraRateWindowsForDisplay(
+        _ windows: [NamedRateWindow],
+        provider: UsageProvider,
+        snapshot: UsageSnapshot) -> [NamedRateWindow]
+    {
+        guard provider == .opencode || provider == .opencodego,
+              let monthly = snapshot.tertiary,
+              monthly.windowMinutes == ProviderPaceCapability.monthlyWindowSentinelMinutes,
+              let monthlyReset = monthly.resetsAt
+        else {
+            return windows
+        }
+        return windows.filter { window in
+            guard window.id == "renewal", let renewalReset = window.window.resetsAt else { return true }
+            // Console reset countdowns truncate to whole seconds; treat that rounding as the same instant.
+            return abs(renewalReset.timeIntervalSince(monthlyReset)) >= Self.renewalCoverageTolerance
+        }
+    }
+
     static func extraRateWindowMetrics(
         snapshot: UsageSnapshot,
         input: Input,
         percentStyle: PercentStyle) -> [Metric]
     {
-        var extraRateWindows = snapshot.extraRateWindows ?? []
+        var extraRateWindows = Self.extraRateWindowsForDisplay(
+            snapshot.extraRateWindows ?? [],
+            provider: input.provider,
+            snapshot: snapshot)
         if input.provider == .claude, input.showOptionalCreditsAndExtraUsage,
            MenuBarMetricWindowResolver.claudeSpendLimitWindow(snapshot: snapshot) != nil,
            let spend = snapshot.claudeMonthlySpendWindow

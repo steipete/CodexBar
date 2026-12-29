@@ -104,19 +104,7 @@ public enum OpenCodeGoProviderDescriptor {
                         context.snapshot.tertiary,
                     ].compactMap(\.self))
                 },
-                planUtilizationSeriesResolver: { snapshot in
-                    var series: Set<ProviderPlanUtilizationSeries> = []
-                    if snapshot.primary != nil {
-                        series.insert(.session)
-                    }
-                    if snapshot.secondary != nil {
-                        series.insert(.weekly)
-                    }
-                    if snapshot.tertiary != nil {
-                        series.insert(.monthly)
-                    }
-                    return series
-                },
+                planUtilizationSeriesResolver: OpenCodeQuotaLanes.planUtilizationSeries,
                 menuCard: ProviderMenuCardPresentation(
                     costVisibilityResolver: { context in
                         context.showOptionalUsage ||

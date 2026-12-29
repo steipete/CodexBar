@@ -125,7 +125,7 @@ struct OpenCodeGoConsoleMigrationTests {
         let usage = snapshot.toUsageSnapshot()
         #expect(snapshot.monthlyResetInSec == 2_505_600)
         #expect(usage.tertiary?.resetsAt == snapshot.renewsAt)
-        #expect(usage.extraRateWindows == nil)
+        #expect(usage.extraRateWindows?.map(\.id) == ["renewal"])
     }
 
     @Test

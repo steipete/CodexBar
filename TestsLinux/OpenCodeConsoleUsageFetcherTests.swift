@@ -50,7 +50,7 @@ struct OpenCodeConsoleUsageFetcherTests {
         let usage = snapshot.toUsageSnapshot()
         #expect(usage.tertiary?.usedPercent == 8)
         #expect(usage.tertiary?.resetsAt == snapshot.renewsAt)
-        #expect(usage.extraRateWindows == nil)
+        #expect(usage.extraRateWindows?.map(\.id) == ["renewal"])
         let requests = await transport.requests()
         #expect(requests.map { $0.url?.path } == ["/console/api/orgs", Self.goPath])
         #expect(requests.first?.value(forHTTPHeaderField: "x-org-id") == nil)

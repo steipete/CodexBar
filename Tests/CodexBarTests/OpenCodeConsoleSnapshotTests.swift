@@ -82,8 +82,9 @@ struct OpenCodeConsoleSnapshotTests {
     }
 
     @Test
-    func `Console monthly meter supplies Monthly and replaces the matching renewal marker`() {
+    func `Console monthly meter supplies Monthly and keeps renewal metadata in the snapshot`() throws {
         let monthlyReset = 29 * 24 * 60 * 60 + 3 * 60 * 60
+        let renewsAt = Self.now.addingTimeInterval(TimeInterval(monthlyReset) + 0.5)
         let snapshot = OpenCodeUsageSnapshot(quota: .init(
             hasWeeklyUsage: true,
             hasMonthlyUsage: true,
@@ -93,15 +94,19 @@ struct OpenCodeConsoleSnapshotTests {
             rollingResetInSec: 5940,
             weeklyResetInSec: 361_440,
             monthlyResetInSec: monthlyReset,
-            renewsAt: Self.now.addingTimeInterval(TimeInterval(monthlyReset) + 0.5),
+            renewsAt: renewsAt,
             updatedAt: Self.now))
 
         let usage = snapshot.toUsageSnapshot()
+        let decoded = try JSONDecoder().decode(UsageSnapshot.self, from: JSONEncoder().encode(usage))
 
         #expect(usage.tertiary?.usedPercent == 8)
         #expect(usage.tertiary?.windowMinutes == 30 * 24 * 60)
         #expect(usage.tertiary?.resetsAt == Self.now.addingTimeInterval(TimeInterval(monthlyReset)))
-        #expect(usage.extraRateWindows == nil)
+        #expect(usage.extraRateWindows?.map(\.id) == ["renewal"])
+        #expect(usage.extraRateWindows?.first?.window.resetsAt == renewsAt)
+        #expect(decoded.extraRateWindows?.map(\.id) == ["renewal"])
+        #expect(decoded.extraRateWindows?.first?.window.resetsAt == renewsAt)
     }
 
     @Test

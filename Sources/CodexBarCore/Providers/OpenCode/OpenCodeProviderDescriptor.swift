@@ -74,19 +74,7 @@ public enum OpenCodeProviderDescriptor {
                         : .generic
                     return ProviderCostPresentation(menuCardStyle: style)
                 },
-                planUtilizationSeriesResolver: { snapshot in
-                    var series: Set<ProviderPlanUtilizationSeries> = []
-                    if snapshot.primary?.windowMinutes == 5 * 60 {
-                        series.insert(.session)
-                    }
-                    if snapshot.secondary?.windowMinutes == 7 * 24 * 60 {
-                        series.insert(.weekly)
-                    }
-                    if snapshot.tertiary?.windowMinutes == ProviderPaceCapability.monthlyWindowSentinelMinutes {
-                        series.insert(.monthly)
-                    }
-                    return series
-                }),
+                planUtilizationSeriesResolver: OpenCodeQuotaLanes.planUtilizationSeries),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .web],
                 pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [OpenCodeUsageFetchStrategy()] })),

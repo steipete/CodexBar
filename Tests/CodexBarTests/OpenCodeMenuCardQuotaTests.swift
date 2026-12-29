@@ -7,10 +7,13 @@ struct OpenCodeMenuCardQuotaTests {
     private static let now = Date(timeIntervalSince1970: 1_700_000_000)
     private static let monthlyReset = 29 * 24 * 60 * 60 + 3 * 60 * 60
 
-    private func makeModel(_ snapshot: UsageSnapshot) throws -> UsageMenuCardView.Model {
-        let metadata = try #require(ProviderDefaults.metadata[.opencode])
+    private func makeModel(
+        _ snapshot: UsageSnapshot,
+        provider: UsageProvider = .opencode) throws -> UsageMenuCardView.Model
+    {
+        let metadata = try #require(ProviderDefaults.metadata[provider])
         return ProviderMenuCardTestFixture.make(
-            provider: .opencode,
+            provider: provider,
             metadata: metadata,
             snapshot: snapshot,
             hidePersonalInfo: false,
@@ -62,6 +65,23 @@ struct OpenCodeMenuCardQuotaTests {
         let monthly = try #require(model.metrics.first { $0.id == "tertiary" })
         #expect(monthly.detailLeftText == "10% in reserve")
         #expect(monthly.detailRightText == "Lasts until reset")
+    }
+
+    @Test
+    func `OpenCode Go snapshot suppresses the renewal row covered by Monthly`() throws {
+        let snapshot = OpenCodeGoUsageSnapshot(
+            hasMonthlyUsage: true,
+            rollingUsagePercent: 5,
+            weeklyUsagePercent: 16,
+            monthlyUsagePercent: 8,
+            rollingResetInSec: 5940,
+            weeklyResetInSec: 361_440,
+            monthlyResetInSec: Self.monthlyReset,
+            renewsAt: Self.now.addingTimeInterval(TimeInterval(Self.monthlyReset)),
+            updatedAt: Self.now).toUsageSnapshot()
+        let model = try self.makeModel(snapshot, provider: .opencodego)
+
+        #expect(model.metrics.map(\.title) == ["5-hour", "Weekly", "Monthly"])
     }
 
     @Test

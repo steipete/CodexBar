@@ -540,16 +540,18 @@ extension UsageStore {
             appendWindow(snapshot.primary, name: .session)
             appendWindow(snapshot.secondary, name: .weekly)
             appendWindow(snapshot.tertiary, name: .opus)
-        case .opencode:
-            if snapshot.primary?.windowMinutes == 5 * 60 {
+        case .opencode, .opencodego:
+            let visibleSeries = ProviderDescriptorRegistry.descriptor(for: provider).presentation
+                .planUtilizationSeries(snapshot: snapshot) ?? []
+            if visibleSeries.contains(.session) {
                 appendWindow(snapshot.primary, name: .session)
+            }
+            if visibleSeries.contains(.weekly) {
                 appendWindow(snapshot.secondary, name: .weekly)
+            }
+            if visibleSeries.contains(.monthly) {
                 appendWindow(snapshot.tertiary, name: .monthly)
             }
-        case .opencodego:
-            appendWindow(snapshot.primary, name: .session)
-            appendWindow(snapshot.secondary, name: .weekly)
-            appendWindow(snapshot.tertiary, name: .monthly)
         case .kiro, .mimo, .stepfun, .ollama:
             if snapshot.primary?.windowMinutes == ProviderPaceCapability.monthlyWindowSentinelMinutes {
                 appendWindow(snapshot.primary, name: .monthly)

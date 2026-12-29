@@ -317,7 +317,8 @@ struct OpenCodeGoWebOverlayTests {
         #expect(merged.rollingUsagePercent == 0)
         #expect(merged.weeklyUsagePercent == 52)
         #expect(merged.monthlyUsagePercent == 64)
-        #expect(merged.monthlyResetInSec == 1_539_000)
+        // The web fetch ran 2 seconds after the local scan; keep the server's absolute reset instant.
+        #expect(merged.monthlyResetInSec == 1_539_002)
         #expect(merged.hasWeeklyUsage)
         #expect(merged.hasMonthlyUsage)
         #expect(merged.zenBalanceUSD == 42.5)
@@ -375,9 +376,32 @@ struct OpenCodeGoWebOverlayTests {
         #expect(usage.primary?.usedPercent == 0)
         #expect(usage.secondary?.usedPercent == 52)
         #expect(usage.tertiary?.usedPercent == 64)
-        #expect(usage.tertiary?.resetsAt == Self.updatedAt.addingTimeInterval(1_539_000))
+        #expect(usage.tertiary?.resetsAt == Self.updatedAt.addingTimeInterval(1_539_002))
         #expect(usage.opencodegoUsage?.daily.count == 1)
         #expect(usage.extraRateWindows?.contains { $0.id == "renewal" } == true)
+    }
+
+    @Test
+    func `overlay preserves the server monthly reset instant when the local scan started earlier`() {
+        let serverObservedAt = Self.updatedAt.addingTimeInterval(3)
+        let renewsAt = serverObservedAt.addingTimeInterval(1000)
+        let web = OpenCodeGoUsageSnapshot(
+            hasMonthlyUsage: true,
+            rollingUsagePercent: 0,
+            weeklyUsagePercent: 1,
+            monthlyUsagePercent: 2,
+            rollingResetInSec: 200,
+            weeklyResetInSec: 300,
+            monthlyResetInSec: 1000,
+            renewsAt: renewsAt,
+            updatedAt: serverObservedAt)
+
+        let merged = Self.localEstimate().applyingWebUsage(web)
+        let usage = merged.toUsageSnapshot()
+
+        #expect(merged.monthlyResetInSec == 1003)
+        #expect(usage.tertiary?.resetsAt == renewsAt)
+        #expect(usage.extraRateWindows?.map(\.id) == ["renewal"])
     }
 
     @Test
