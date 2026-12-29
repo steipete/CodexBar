@@ -89,22 +89,47 @@ public enum RouterPlusProviderDescriptor {
                 kind: .plain),
         ],
         configNormalizer: { config in
-            guard config.sanitizedAPIKey == nil, var secrets = config.pluginSecrets else { return }
+            guard var secrets = config.pluginSecrets else { return }
             func cleaned(_ value: String?) -> String? {
                 let value = value?.trimmingCharacters(in: .whitespacesAndNewlines)
                 return value?.isEmpty == false ? value : nil
             }
-            let preferred = ["ROUTERPLUS_API_KEY", "API_KEY", "TM_API_KEY", "TOKEN"]
-            let excluded = ["ROUTERPLUS_MANAGEMENT_KEY", "ROUTERPLUS_SESSION_COOKIE"]
-            let knownKey = preferred.first { cleaned(secrets[$0]) != nil }
-            let fallbackKey = secrets.keys
-                .filter { !excluded.contains($0) }
-                .sorted()
-                .first { cleaned(secrets[$0]) != nil }
-            guard let sourceKey = knownKey ?? fallbackKey, let apiKey = cleaned(secrets[sourceKey]) else { return }
-            config.apiKey = apiKey
-            secrets.removeValue(forKey: sourceKey)
-            config.pluginSecrets = secrets.isEmpty ? nil : secrets
+            var modified = false
+            let managementKey = "ROUTERPLUS_MANAGEMENT_KEY"
+            let cookieKey = "ROUTERPLUS_SESSION_COOKIE"
+            let cookieAliases = ["COOKIE_HEADER", "COOKIE", "SESSION_COOKIE", "ROUTERPLUS_COOKIE"]
+            if cleaned(secrets[cookieKey]) == nil,
+               let alias = cookieAliases.first(where: { cleaned(secrets[$0]) != nil }),
+               let cookie = cleaned(secrets[alias])
+            {
+                secrets[cookieKey] = cookie
+                secrets.removeValue(forKey: alias)
+                modified = true
+            }
+            if config.sanitizedAPIKey == nil {
+                let preferred = ["ROUTERPLUS_API_KEY", "API_KEY", "TM_API_KEY", "TOKEN"]
+                let knownKey = preferred.first { cleaned(secrets[$0]) != nil }
+                let fallbackKey = secrets.keys
+                    .filter { key in
+                        let upper = key.uppercased()
+                        if upper == managementKey || upper == cookieKey ||
+                            upper.contains("COOKIE") || upper.contains("SESSION")
+                        { return false }
+                        let value = cleaned(secrets[key]) ?? ""
+                        let lower = value.lowercased()
+                        return !lower.hasPrefix("cookie:") && !lower.hasPrefix("session=") && !value.contains(";")
+                    }
+                    .sorted()
+                    .first { cleaned(secrets[$0]) != nil }
+                if let sourceKey = knownKey ?? fallbackKey, let apiKey = cleaned(secrets[sourceKey]) {
+                    config.apiKey = apiKey
+                    secrets.removeValue(forKey: sourceKey)
+                    modified = true
+                }
+            }
+            if modified {
+                config.pluginSecrets = secrets.isEmpty ? nil : secrets
+            }
         },
         showsAPIDetail: true,
         availability: .configuredKey)

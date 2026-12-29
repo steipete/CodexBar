@@ -61,9 +61,15 @@ the Pass ledger in this order and shows a monthly **RouterPlus Pass** meter with
    **Attempts** rows and has no monthly meter.
 
 The Pass plan comes from the console page when available, otherwise from Settings or `ROUTERPLUS_PASS_PLAN`
-(`pass` = $125, `plus` = $260, `max` = $1,500). `ROUTERPLUS_PASS_ALLOWANCE_USD` overrides the allowance for
-carried-over credit, and `ROUTERPLUS_PASS_RENEWAL_DAY` (1–31 UTC, default 1) sets the monthly period and reset date.
-Settings changes apply on the next refresh.
+(`pass` = $125, `plus` = $260, `max` = $1,500; defaults to `pass`). `ROUTERPLUS_PASS_ALLOWANCE_USD` overrides the
+allowance for carried-over credit, and `ROUTERPLUS_PASS_RENEWAL_DAY` (1–31 UTC, default 1) sets the monthly period and
+reset date. Settings changes apply on the next refresh.
+
+The management-key activity endpoint is currently enabled only for US-served organizations, and its daily token totals
+cannot separate credit-billed traffic on the same model (batch requests, paid tools, credit-only keys, routing policies,
+or pay-as-you-go overflow), so it can overcount Pass usage in those cases. Prefer the console cookie when available or
+set the Pass plan explicitly. The console Pass parser reads monthly usage, allowance, and the renewal or ending date; it
+does not surface the first-24-hour 20% cap notice.
 
 CodexBar does not infer reset dates, monthly allowances, or pace from the recent attempts. Only
 `api.routerplus.com` serves API requests; `app.routerplus.com` is read only for the console Pass page. CodexBar

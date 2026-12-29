@@ -157,6 +157,49 @@ struct RouterPlusPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `console page handles grouped amounts sub-cent usage and ending plans`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let pages = [
+            (
+                """
+                <!doctype html><html data-auth="in"><h2>RouterPlus Pass Max</h2>
+                <div class="ps-used">$1,234.56 <small>of $1,500 used</small></div>
+                <div class="ps-facts"><span>Renews January 29 for $10</span></div></html>
+                """,
+                ["ROUTERPLUS_PASS_RENEWAL_DAY": "26"],
+                ["$1,234.56 / $1,500.00", "Pass Max"]),
+            (
+                """
+                <!doctype html><html data-auth="in"><h2>RouterPlus Pass</h2>
+                <div class="ps-used">Under $0.01 <small>of $125 used</small></div>
+                <div class="ps-facts"><span>Renews January 29 for $10</span></div></html>
+                """,
+                ["ROUTERPLUS_PASS_RENEWAL_DAY": "26"],
+                ["$0.01 / $125.00", "Pass"]),
+            (
+                """
+                <!doctype html><html data-auth="in"><h2>RouterPlus Pass Plus</h2>
+                <div class="ps-used">$14.06 <small>of $260 used</small></div>
+                <div class="ps-facts"><span>Ends January 29</span></div></html>
+                """,
+                ["ROUTERPLUS_PASS_RENEWAL_DAY": "26"],
+                ["$14.06 / $260.00", "Pass Plus"]),
+        ]
+        for (page, settings, expected) in pages {
+            let usage = try await Self.fetch(
+                engine,
+                settings: settings,
+                secrets: ["ROUTERPLUS_SESSION_COOKIE": "session=fixture"],
+                routes: [Self.consolePassURL: (page, 200)],
+                expectedCalls: 2)
+            #expect(usage.primary?.resetDescription == expected[0])
+            #expect(usage.primary?.resetsAt == Date(timeIntervalSince1970: 1_801_180_800))
+            #expect(usage.detailRow(label: "Plan")?.value == expected[1])
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `failed management lookup falls back to the console cookie`(
         engine: ProviderPluginEngineKind) async throws
     {

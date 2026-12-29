@@ -121,6 +121,25 @@ struct RouterPlusProviderTests {
         let generic = ProviderConfig(id: .routerplus, pluginSecrets: ["TOKEN": "tm_vk_generic"])
         #expect(CodexBarConfig(providers: [generic]).normalized()
             .providerConfig(for: .routerplus)?.apiKey == "tm_vk_generic")
+        let cookieOnly = ProviderConfig(
+            id: .routerplus,
+            pluginSecrets: ["COOKIE_HEADER": "Cookie: session=legacy"])
+        let normalizedCookie = try #require(CodexBarConfig(providers: [cookieOnly]).normalized()
+            .providerConfig(for: .routerplus))
+        #expect(normalizedCookie.apiKey == nil)
+        #expect(normalizedCookie.pluginSecrets == ["ROUTERPLUS_SESSION_COOKIE": "Cookie: session=legacy"])
+        let keyAndCookie = ProviderConfig(
+            id: .routerplus,
+            pluginSecrets: ["ROUTERPLUS_API_KEY": "tm_vk_fixture", "COOKIE_HEADER": "session=fixture"])
+        let normalizedKeyAndCookie = try #require(CodexBarConfig(providers: [keyAndCookie]).normalized()
+            .providerConfig(for: .routerplus))
+        #expect(normalizedKeyAndCookie.apiKey == "tm_vk_fixture")
+        #expect(normalizedKeyAndCookie.pluginSecrets == ["ROUTERPLUS_SESSION_COOKIE": "session=fixture"])
+        let cookieLikeFallback = ProviderConfig(
+            id: .routerplus,
+            pluginSecrets: ["CREDENTIAL": "session=fixture"])
+        #expect(CodexBarConfig(providers: [cookieLikeFallback]).normalized()
+            .providerConfig(for: .routerplus)?.apiKey == nil)
         let combined = ProviderConfig(
             id: .routerplus,
             pluginSecrets: ["ROUTERPLUS_MANAGEMENT_KEY": "tm_mk_fixture", "ROUTERPLUS_API_KEY": "tm_vk_combined"])

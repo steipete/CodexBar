@@ -85,17 +85,24 @@ function jsDaysIn(year, month) {
   return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
 }
 
+function parseDollarAmount(raw) {
+  const cleaned = raw.replace(/,/g, "");
+  if (!/^[0-9]+(?:\.[0-9]+)?$/.test(cleaned)) return undefined;
+  const amount = Number(cleaned);
+  return Number.isFinite(amount) ? amount : undefined;
+}
+
 function parsePassPage(html, now) {
   if (!html || /data-auth="out"/.test(html)) return undefined;
   const used = html.match(
-    /<h2>([^<]+)<\/h2>\s*<div class="ps-used">\s*\$([0-9]+(?:\.[0-9]+)?)\s*<small>of \$([0-9]+(?:\.[0-9]+)?) used<\/small>/,
+    /<h2>([^<]+)<\/h2>\s*<div class="ps-used">\s*(?:Under\s+)?\$([0-9][0-9,]*(?:\.[0-9]+)?)\s*<small>of \$([0-9][0-9,]*(?:\.[0-9]+)?) used<\/small>/,
   );
   if (!used) return undefined;
   const planName = used[1].trim().replace(/^RouterPlus\s+/i, "");
-  const usedUsd = Number(used[2]);
-  const allowanceUsd = Number(used[3]);
-  if (!planName || !Number.isFinite(usedUsd) || !Number.isFinite(allowanceUsd) || allowanceUsd <= 0) return undefined;
-  const renewsMatch = html.match(/<div class="ps-facts">[\s\S]*?<span>Renews ([^<]+)<\/span>/);
+  const usedUsd = parseDollarAmount(used[2]);
+  const allowanceUsd = parseDollarAmount(used[3]);
+  if (!planName || usedUsd === undefined || allowanceUsd === undefined || allowanceUsd <= 0) return undefined;
+  const renewsMatch = html.match(/<div class="ps-facts">[\s\S]*?<span>(?:Renews|Ends|Cancels|Expires) ([^<]+)<\/span>/);
   const renews = renewsMatch ? renewsMatch[1].trim() : undefined;
   const resetsAt = renews ? renewalDateFromLabel(renews, now) : undefined;
   return { planName, usedUsd, allowanceUsd, ...(renews ? { renews } : {}), ...(resetsAt ? { resetsAt } : {}) };
