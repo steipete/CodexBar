@@ -440,7 +440,9 @@ struct CostUsageFileUsage: Codable, Equatable {
     /// Which requests of a session file were counted, and which copies of them to expect.
     /// This is most of what the store knows about a file, and only a file that grew needs it.
     enum RequestLedger: Codable, Equatable {
-        case loaded(CostUsageScanner.CodexRequestLedgerState)
+        /// Archive parsing can resolve a parent deep in the JSONL reader. Avoid reserving the
+        /// entire request ledger in every temporary file checkpoint on that worker's stack.
+        indirect case loaded(CostUsageScanner.CodexRequestLedgerState)
         /// `CodexScanHistoryHydrator` loads it before the file is scanned.
         case stored
     }
