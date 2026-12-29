@@ -540,6 +540,12 @@ extension UsageStore {
             appendWindow(snapshot.primary, name: .session)
             appendWindow(snapshot.secondary, name: .weekly)
             appendWindow(snapshot.tertiary, name: .opus)
+        case .opencode:
+            if snapshot.primary?.windowMinutes == 5 * 60 {
+                appendWindow(snapshot.primary, name: .session)
+                appendWindow(snapshot.secondary, name: .weekly)
+                appendWindow(snapshot.tertiary, name: .monthly)
+            }
         case .opencodego:
             appendWindow(snapshot.primary, name: .session)
             appendWindow(snapshot.secondary, name: .weekly)

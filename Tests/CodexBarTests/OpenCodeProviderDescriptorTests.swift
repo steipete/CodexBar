@@ -35,6 +35,17 @@ struct OpenCodeProviderDescriptorTests {
         #expect(labels.tertiary == "Monthly")
         #expect(labels.showsTertiary)
         #expect(descriptor.pace.supportsResetWindowPace(window: monthly, now: now))
-        #expect(descriptor.presentation.planUtilizationSeries(snapshot: snapshot)?.contains(.monthly) == true)
+        #expect(descriptor.presentation.planUtilizationSeries(snapshot: snapshot) == [.session, .weekly, .monthly])
+    }
+
+    @Test
+    func `pay as you go monthly budget does not advertise stale session history`() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let usage = OpenCodeUsageSnapshot.payAsYouGo(
+            .init(monthlyUsageUSD: 15, monthlyLimitUSD: 20, balanceUSD: nil),
+            updatedAt: now).toUsageSnapshot()
+
+        #expect(OpenCodeProviderDescriptor.descriptor.presentation.planUtilizationSeries(snapshot: usage)?
+            .isEmpty == true)
     }
 }

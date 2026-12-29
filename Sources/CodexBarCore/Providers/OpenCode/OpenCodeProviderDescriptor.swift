@@ -76,13 +76,13 @@ public enum OpenCodeProviderDescriptor {
                 },
                 planUtilizationSeriesResolver: { snapshot in
                     var series: Set<ProviderPlanUtilizationSeries> = []
-                    if snapshot.primary != nil {
+                    if snapshot.primary?.windowMinutes == 5 * 60 {
                         series.insert(.session)
                     }
-                    if snapshot.secondary != nil {
+                    if snapshot.secondary?.windowMinutes == 7 * 24 * 60 {
                         series.insert(.weekly)
                     }
-                    if snapshot.tertiary != nil {
+                    if snapshot.tertiary?.windowMinutes == ProviderPaceCapability.monthlyWindowSentinelMinutes {
                         series.insert(.monthly)
                     }
                     return series
