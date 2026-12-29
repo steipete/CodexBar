@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "1230869f8de4673d",
         "20c1baf42b2f6359",
         "5244eb532b8e5c54",
         "2099e6f803627a07",

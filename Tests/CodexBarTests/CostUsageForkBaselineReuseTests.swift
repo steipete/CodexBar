@@ -1020,6 +1020,38 @@ extension CostUsageForkBaselineReuseTests {
     }
 
     @Test
+    func `buffered nested forks replay parent first after a timestamp-only change to the middle file`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env)
+        let leaf = try fixture.writeGrandchild(cutoff: 20)
+        let middle = leaf.deletingLastPathComponent().appendingPathComponent("child.jsonl")
+        #expect(try fixture.scan(pass: 0, slice: 0).report.summary?.totalTokens == 300)
+        // An upgraded store has no append context. After the first pass, exercise native checkpoints.
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        for url in [middle, leaf] {
+            cache.files[url.path]?.codexForkAccountingState?.appendContext = nil
+        }
+        _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
+        for (pass, root, total) in [(1, 120, 303), (2, 140, 306), (3, 170, 310)] {
+            try fixture.appendParent(input: root, second: 30 + pass)
+            try fixture.append(Fixture.token(env, day: fixture.day, input: total, second: 23 + pass), to: leaf)
+            for (index, file) in [fixture.parent, middle, leaf].enumerated() {
+                let date = fixture.day.addingTimeInterval(Double(pass * 10 + index))
+                try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+            }
+            let result = try fixture.scan(pass: pass, slice: 8192)
+            let saved = try fixture.readGrandchild(leaf)
+            #expect(!result.pending)
+            #expect(result.report.summary?.totalTokens == root + total - 100)
+            #expect(saved.parsedBytes == saved.size)
+            #expect(!saved.hasBufferedCodexForkRetryLines)
+            #expect(saved.codexRows?.count == 2 + pass)
+        }
+        #expect(try fixture.scan(pass: 4, slice: 8192).report.summary?.totalTokens == 380)
+    }
+
+    @Test
     func `a late root event changes a grandchild forked before the middle session spent anything`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }

@@ -5349,18 +5349,18 @@ enum CostUsageScanner {
 
     /// The retry pass runs only once. Visit waiting parents first even when the newest
     /// file is the deepest descendant and the root grows on every pass.
-    private static func parentFirstRetries(
-        _ waiting: [(url: URL, dependency: Bool)], cache: CostUsageCache) -> [(url: URL, dependency: Bool)]
+    private static func parentFirstRetries<Item>(
+        _ waiting: [Item], cache: CostUsageCache, fileURL: (Item) -> URL) -> [Item]
     {
         guard waiting.count > 1 else { return waiting }
         var parents: [String: String] = [:]
         for item in waiting {
-            guard let file = cache.files[item.url.path], let id = file.sessionId else { continue }
+            guard let file = cache.files[fileURL(item).path], let id = file.sessionId else { continue }
             parents[id] = file.forkedFromId
         }
         let depths = waiting.map { item in
             var depth = 0
-            var id = cache.files[item.url.path]?.forkedFromId
+            var id = cache.files[fileURL(item).path]?.forkedFromId
             while let session = id, let parent = parents[session], depth < 64 {
                 depth += 1
                 id = parent
@@ -7185,7 +7185,7 @@ enum CostUsageScanner {
 
         // A waiting child has contributed no rows yet. Retry in the same deduplication
         // scope and keep its queue position if the parent still has an unread tail.
-        let retries = Self.parentFirstRetries(waitingForParent, cache: cache)
+        let retries = Self.parentFirstRetries(waitingForParent, cache: cache) { $0.url }
         waitingForParent.removeAll()
         for (url, dependency) in retries {
             if dependency {
@@ -7201,7 +7201,10 @@ enum CostUsageScanner {
         try archives.scan(context: context, cache: &cache, state: &scanState)
         var retryState = CodexScanState()
         var retriedPaths: Set<String> = []
-        for fileURL in bufferedForkRetries where retriedPaths.insert(fileURL.path).inserted {
+        // A touched intermediate file and its child can both be buffered. Resolve the
+        // intermediate first so the leaf sees its refreshed parent during this single replay.
+        let buffered = Self.parentFirstRetries(bufferedForkRetries, cache: cache) { $0 }
+        for fileURL in buffered where retriedPaths.insert(fileURL.path).inserted {
             if let usage = cache.files[fileURL.path], let parent = usage.forkedFromId,
                usage.forkBaselineDependencyKey != nil, archives.resolved.contains(parent)
             {
