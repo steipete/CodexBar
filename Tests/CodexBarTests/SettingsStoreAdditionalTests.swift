@@ -245,7 +245,7 @@ struct SettingsStoreAdditionalTests {
             .morse: [.automatic, .primary],
             .googleaiultra: [.automatic, .primary],
             .lumo: [.automatic],
-            .routerplus: [.automatic],
+            .routerplus: [.automatic, .primary],
             .coderabbit: [.automatic],
             .replicate: [.automatic],
             .lithosai: [.automatic],

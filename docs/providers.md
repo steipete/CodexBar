@@ -203,7 +203,7 @@ Additional providers, generated from each provider's documentation:
 | [Higgsfield](higgsfield.md) | Higgsfield CLI session for the selected workspace’s remaining credits and plan. |
 | [Google AI Ultra](googleaiultra.md) | Shared monthly coding-agent allowance and reset from the signed-in Hermes Agent or OMP CLI. |
 | [Proton Lumo](lumo.md) | Remaining Lumo API credit balance from the read-only Lumo Code file login or a manual AUTH cookie. |
-| [RouterPlus](routerplus.md) | API key for the default-workspace USD balance, credited total, and cumulative spend, plus recent RouterPlus Pass draws. |
+| [RouterPlus](routerplus.md) | API key for the default-workspace USD balance, credited total, cumulative spend, and RouterPlus Pass usage. |
 
 <!-- End generated provider additions -->
 

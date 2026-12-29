@@ -6,7 +6,21 @@ import Testing
 @testable import CodexBarCore
 
 struct RouterPlusPluginTests {
-    /// Redacted `GET /v1/usage` response in the documented shape.
+    private static let usageURL = "https://api.routerplus.com/v1/usage"
+    private static let consolePassURL = "https://app.routerplus.com/console/pass"
+    private static let now = Date(timeIntervalSince1970: 1_798_452_000)
+
+    private static let activityBody = """
+    {"data":[{"date":"2026-12-27","input_tokens":1000000,"cached_input_tokens":500000,\
+    "output_tokens":100000}],"from":"2026-12-26","to":"2026-12-28","group_by":"day"}
+    """
+
+    private static let passPage = """
+    <!doctype html><html data-auth="in"><h2>RouterPlus Pass Plus</h2>
+    <div class="ps-used">$14.06 <small>of $312 used</small></div>
+    <div class="ps-facts"><span>Renews January 26 for $10</span><span>Card ending 5881</span></div></html>
+    """
+
     private static let passResponse = """
     {"balance_usd":0.98971,"credited_usd":1.0,"spent_usd":0.01029,"recent_attempts":[
     {"request_id":"pass-1","model":"deepseek/deepseek-v4.1-flash-1214","outcome":"completed",
@@ -21,6 +35,7 @@ struct RouterPlusPluginTests {
     "billing_source":"byok","inference_cost_usd":null,"price_snapshot_id":null}]}
     """
 
+    /// Redacted `GET /v1/usage` response in the documented shape.
     private static let usageResponse = """
     {"balance_usd":0.98971,"credited_usd":1.0,"spent_usd":0.01029,"recent_attempts":[{"request_id":"0b6f6a4e",\
     "deployment":"provider-b","model":"claude-sonnet-4-5","outcome":"completed","usage_provenance":"observed",\
@@ -63,7 +78,7 @@ struct RouterPlusPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `Pass attempts report the draw and count from the last 20 attempts`(
+    func `Pass attempts fall back to the last 20 attempts without a ledger source`(
         engine: ProviderPluginEngineKind) async throws
     {
         let usage = try await Self.fetch(engine, body: Self.passResponse)
@@ -89,7 +104,9 @@ struct RouterPlusPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `Pass section stays hidden without Pass attempts`(engine: ProviderPluginEngineKind) async throws {
+    func `Pass section stays hidden without Pass attempts or a Pass plan`(
+        engine: ProviderPluginEngineKind) async throws
+    {
         let usage = try await Self.fetch(engine)
         #expect(usage.details.map(\.title) == ["Credits"])
         #expect(usage.detailRow(label: "Attempts") == nil)
@@ -98,12 +115,133 @@ struct RouterPlusPluginTests {
         #expect(empty.details.map(\.title) == ["Credits"])
     }
 
+    @Test
+    func `management key reads the monthly Pass draw from the activity ledger`() async throws {
+        let engine = BundledPluginTestSupport.engines[0]
+        let activityURL = "https://api.routerplus.com/v1/activity?group_by=day&from=2026-12-26&to=2026-12-28" +
+            "&model=deepseek%2Fdeepseek-v4.1-flash-1214"
+        let usage = try await Self.fetch(
+            engine,
+            body: Self.passResponse,
+            settings: ["ROUTERPLUS_PASS_PLAN": "plus", "ROUTERPLUS_PASS_RENEWAL_DAY": "26"],
+            secrets: ["ROUTERPLUS_MANAGEMENT_KEY": "tm_mk_fixture"],
+            routes: [activityURL: (Self.activityBody, 200)],
+            expectedCalls: 2)
+        #expect(abs((usage.primary?.usedPercent ?? -1) - (0.273 / 260 * 100)) < 0.000001)
+        #expect(usage.primary?.title == "RouterPlus Pass")
+        #expect(usage.primary?.windowMinutes == 43200)
+        #expect(usage.primary?.resetDescription == "$0.27 / $260.00")
+        #expect(usage.primary?.resetsAt == Date(timeIntervalSince1970: 1_800_921_600))
+        let pass = try #require(usage.details.first { $0.title == "RouterPlus Pass" })
+        #expect(pass.rows.map(\.label) == ["Usage", "Limit", "Remaining", "Plan"])
+        #expect(pass.rows.map(\.value) == ["$0.27", "$260.00", "$259.73", "Pass Plus"])
+        #expect(usage.details.map(\.title) == ["Credits", "RouterPlus Pass"])
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `console cookie reads the exact Pass page and overrides the configured plan`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let usage = try await Self.fetch(
+            engine,
+            body: Self.passResponse,
+            settings: ["ROUTERPLUS_PASS_PLAN": "max", "ROUTERPLUS_PASS_RENEWAL_DAY": "26"],
+            secrets: ["ROUTERPLUS_SESSION_COOKIE": "Cookie: session=fixture"],
+            routes: [Self.consolePassURL: (Self.passPage, 200)],
+            expectedCalls: 2)
+        #expect(abs((usage.primary?.usedPercent ?? -1) - (14.06 / 312 * 100)) < 0.000001)
+        #expect(usage.primary?.resetDescription == "$14.06 / $312.00")
+        #expect(usage.primary?.resetsAt == Date(timeIntervalSince1970: 1_800_921_600))
+        let pass = try #require(usage.details.first { $0.title == "RouterPlus Pass" })
+        #expect(pass.rows.map(\.value) == ["$14.06", "$312.00", "$297.94", "Pass Plus"])
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `failed management lookup falls back to the console cookie`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let activityURL = "https://api.routerplus.com/v1/activity?group_by=day&from=2026-12-26&to=2026-12-28" +
+            "&model=deepseek%2Fdeepseek-v4.1-flash-1214"
+        let usage = try await Self.fetch(
+            engine,
+            body: Self.passResponse,
+            settings: ["ROUTERPLUS_PASS_RENEWAL_DAY": "26"],
+            secrets: ["ROUTERPLUS_MANAGEMENT_KEY": "tm_mk_fixture", "ROUTERPLUS_SESSION_COOKIE": "session=fixture"],
+            routes: [
+                activityURL: (#"{"error":"private-marker"}"#, 404),
+                Self.consolePassURL: (Self.passPage, 200),
+            ],
+            expectedCalls: 3)
+        #expect(usage.primary?.resetDescription == "$14.06 / $312.00")
+        #expect(usage.detailRow(label: "Plan")?.value == "Pass Plus")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `Pass allowance override and renewal day set the monthly window`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let activityURL = "https://api.routerplus.com/v1/activity?group_by=day&from=2026-12-01&to=2026-12-28" +
+            "&model=deepseek%2Fdeepseek-v4.1-flash-1214"
+        let usage = try await Self.fetch(
+            engine,
+            body: Self.passResponse,
+            settings: ["ROUTERPLUS_PASS_PLAN": "max", "ROUTERPLUS_PASS_ALLOWANCE_USD": "1500.50"],
+            secrets: ["ROUTERPLUS_MANAGEMENT_KEY": "tm_mk_fixture"],
+            routes: [activityURL: (Self.activityBody, 200)],
+            expectedCalls: 2)
+        #expect(usage.primary?.resetDescription == "$0.27 / $1,500.50")
+        #expect(usage.primary?.resetsAt == Date(timeIntervalSince1970: 1_798_761_600))
+        #expect(usage.detailRow(label: "Plan")?.value == "Pass Max")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `invalid Pass settings fail before fetching`(engine: ProviderPluginEngineKind) async {
+        for settings in [
+            ["ROUTERPLUS_PASS_PLAN": "pro"],
+            ["ROUTERPLUS_PASS_RENEWAL_DAY": "0"],
+            ["ROUTERPLUS_PASS_RENEWAL_DAY": "32"],
+            ["ROUTERPLUS_PASS_RENEWAL_DAY": "x"],
+            ["ROUTERPLUS_PASS_ALLOWANCE_USD": "0"],
+            ["ROUTERPLUS_PASS_ALLOWANCE_USD": "-1"],
+            ["ROUTERPLUS_PASS_ALLOWANCE_USD": "abc"],
+        ] {
+            await #expect {
+                try await Self.fetch(engine, settings: settings, expectedCalls: 0)
+            } throws: { error in
+                (error as? ProviderFetchClassifiedError)?.kind == .parseFailure
+            }
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `malformed counters fail closed without disclosing the response`(engine: ProviderPluginEngineKind) async {
+        for body in [
+            "not-json", "[]", "{}",
+            #"{"balance_usd":1,"credited_usd":1,"recent_attempts":[]}"#,
+            #"{"balance_usd":null,"credited_usd":1,"spent_usd":0,"recent_attempts":[]}"#,
+            #"{"balance_usd":1,"credited_usd":null,"spent_usd":0,"recent_attempts":[]}"#,
+            #"{"balance_usd":"1","credited_usd":1,"spent_usd":0,"recent_attempts":[]}"#,
+            #"{"balance_usd":1,"credited_usd":-1,"spent_usd":0,"recent_attempts":[]}"#,
+            #"{"balance_usd":1,"credited_usd":1,"spent_usd":-1,"recent_attempts":[]}"#,
+            #"{"balance_usd":true,"credited_usd":1,"spent_usd":0,"recent_attempts":[]}"#,
+            #"{"balance_usd":1e309,"credited_usd":1,"spent_usd":0,"recent_attempts":[]}"#,
+            #"{"balance_usd":1,"credited_usd":1e309,"spent_usd":0,"recent_attempts":[]}"#,
+        ] {
+            await #expect {
+                try await Self.fetch(engine, body: body)
+            } throws: { error in
+                (error as? ProviderFetchClassifiedError)?.kind == .parseFailure
+            }
+        }
+    }
+
     @Test(arguments: BundledPluginTestSupport.engines)
     func `malformed Pass attempts fail closed`(engine: ProviderPluginEngineKind) async {
         let pass = #"{"cost_usd":0,"billing_source":"house","inference_cost_usd":INVALID,"price_snapshot_id":SNAPSHOT}"#
         func body(_ invalid: String, snapshot: String = "\"pass:deepseek-peak-2026-12\"") -> String {
             #"{"balance_usd":1,"credited_usd":1,"spent_usd":0,"recent_attempts":["# +
-                pass.replacingOccurrences(of: "INVALID", with: invalid).replacingOccurrences(of: "SNAPSHOT", with: snapshot) +
+                pass.replacingOccurrences(of: "INVALID", with: invalid)
+                    .replacingOccurrences(of: "SNAPSHOT", with: snapshot) +
                 "]}"
         }
         for invalid in ["null", "\"0.01\"", "-0.01", "1e309", "true"] {
@@ -141,28 +279,6 @@ struct RouterPlusPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `malformed counters fail closed without disclosing the response`(engine: ProviderPluginEngineKind) async {
-        for body in [
-            "not-json", "[]", "{}",
-            #"{"balance_usd":1,"credited_usd":1}"#,
-            #"{"balance_usd":null,"credited_usd":1,"spent_usd":0}"#,
-            #"{"balance_usd":1,"credited_usd":null,"spent_usd":0}"#,
-            #"{"balance_usd":"1","credited_usd":1,"spent_usd":0}"#,
-            #"{"balance_usd":1,"credited_usd":-1,"spent_usd":0}"#,
-            #"{"balance_usd":1,"credited_usd":1,"spent_usd":-1}"#,
-            #"{"balance_usd":true,"credited_usd":1,"spent_usd":0}"#,
-            #"{"balance_usd":1e309,"credited_usd":1,"spent_usd":0}"#,
-            #"{"balance_usd":1,"credited_usd":1e309,"spent_usd":0}"#,
-        ] {
-            await #expect {
-                try await Self.fetch(engine, body: body)
-            } throws: { error in
-                (error as? ProviderFetchClassifiedError)?.kind == .parseFailure
-            }
-        }
-    }
-
-    @Test(arguments: BundledPluginTestSupport.engines)
     func `HTTP errors use classified recovery and never retry within a refresh`(
         engine: ProviderPluginEngineKind) async
     {
@@ -179,7 +295,8 @@ struct RouterPlusPluginTests {
             } throws: { error in
                 (error as? ProviderFetchClassifiedError)?.kind == kind &&
                     !error.localizedDescription.contains("private-response-marker") &&
-                    (status != 401 || error.localizedDescription.contains("Check your API key in Settings."))
+                    (status != 401 ||
+                        error.localizedDescription.contains("Check your RouterPlus API key in the console"))
             }
         }
     }
@@ -210,28 +327,51 @@ struct RouterPlusPluginTests {
     private static func fetch(
         _ engine: ProviderPluginEngineKind,
         body: String = Self.usageResponse,
-        status: Int = 200) async throws -> UsageSnapshot
+        status: Int = 200,
+        settings: [String: String] = [:],
+        secrets: [String: String] = [:],
+        routes: [String: (body: String, status: Int)] = [:],
+        expectedCalls: Int = 1) async throws -> UsageSnapshot
     {
         let calls = RequestCount()
         let runtime = try BundledPluginTestSupport.runtime(
-            "routerplus", engine: engine, transport: ProviderHTTPTransportHandler { request in
+            "routerplus", engine: engine, wallClock: Self.now, transport: ProviderHTTPTransportHandler { request in
                 await calls.increment()
-                #expect(request.url?.absoluteString == "https://api.routerplus.com/v1/usage")
-                #expect(request.httpMethod == "GET")
-                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer tm_vk_fixture")
                 let url = try #require(request.url)
+                #expect(request.httpMethod == "GET")
+                let route: (body: String, status: Int)
+                if url.absoluteString == Self.usageURL {
+                    #expect(request.value(forHTTPHeaderField: "x-api-key") == "tm_vk_fixture")
+                    #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+                    route = (body, status)
+                } else if url.absoluteString.contains("/v1/activity?") {
+                    #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer tm_mk_fixture")
+                    #expect(request.value(forHTTPHeaderField: "x-api-key") == "tm_vk_fixture")
+                    route = try #require(routes[url.absoluteString])
+                } else if url.absoluteString == Self.consolePassURL {
+                    #expect(request.value(forHTTPHeaderField: "Cookie") == "session=fixture")
+                    #expect(request.value(forHTTPHeaderField: "Accept") == "text/html")
+                    route = try #require(routes[url.absoluteString])
+                } else {
+                    Issue.record("unexpected URL \(url.absoluteString)")
+                    route = (body, status)
+                }
                 let response = try #require(HTTPURLResponse(
-                    url: url, statusCode: status, httpVersion: nil, headerFields: nil))
-                return (Data(body.utf8), response)
+                    url: url, statusCode: route.status, httpVersion: nil, headerFields: nil))
+                return (Data(route.body.utf8), response)
             })
-        #expect(runtime.manifest.endpoints == [.fixed("https://api.routerplus.com")])
+        #expect(runtime.manifest.endpoints == [
+            .fixed("https://api.routerplus.com"), .fixed("https://app.routerplus.com"),
+        ])
         #expect(runtime.manifest.capabilities == [.httpStatus])
+        var allSecrets = ["ROUTERPLUS_API_KEY": "tm_vk_fixture"]
+        allSecrets.merge(secrets) { _, new in new }
         do {
-            let usage = try await runtime.fetchUsage(secrets: ["ROUTERPLUS_API_KEY": "tm_vk_fixture"])
-            #expect(await calls.value == 1)
+            let usage = try await runtime.fetchUsage(settings: settings, secrets: allSecrets, now: Self.now)
+            #expect(await calls.value == expectedCalls)
             return usage
         } catch {
-            #expect(await calls.value == 1)
+            #expect(await calls.value == expectedCalls)
             throw error
         }
     }

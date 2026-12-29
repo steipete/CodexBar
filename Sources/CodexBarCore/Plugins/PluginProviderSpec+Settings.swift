@@ -55,6 +55,18 @@ extension PluginProviderSpec {
                 ProviderCredentialEnvironmentProjection(key: toggle.environmentKey, value: {
                     toggle.value($0).map(String.init)
                 })
+            } +
+            self.configFields.map { field in
+                ProviderCredentialEnvironmentProjection(
+                    key: field.key,
+                    precedence: .environment,
+                    value: { config in
+                        switch field.kind {
+                        case .plain: config.pluginSettings?[field.key]
+                        case .secure: config.pluginSecrets?[field.key]
+                        }
+                    },
+                    environmentHasValue: { SettingsValue.cleaned($0[field.key]) != nil })
             }
     }
 

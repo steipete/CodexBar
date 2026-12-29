@@ -12,9 +12,21 @@ struct RouterPlusProviderTests {
         let implementation = try #require(ProviderCatalog.implementation(for: .routerplus))
         let fields = implementation.settingsFields(context: fixture.settingsContext(provider: .routerplus))
         let field = try #require(fields.first)
-        #expect(fields.count == 1)
+        #expect(fields.map(\.id) == [
+            "routerplus-api-key",
+            "routerplus-management-key",
+            "routerplus-session-cookie",
+            "routerplus-pass-plan",
+            "routerplus-pass-renewal-day",
+            "routerplus-pass-allowance",
+        ])
         #expect(field.kind == .secure)
         #expect(field.title == "API key")
+        try #require(fields.first { $0.id == "routerplus-management-key" }).binding.wrappedValue = "tm_mk_fixture"
+        try #require(fields.first { $0.id == "routerplus-pass-plan" }).binding.wrappedValue = "plus"
+        #expect(fixture.settings.providerConfig(for: .routerplus)?.pluginSecrets?["ROUTERPLUS_MANAGEMENT_KEY"]
+            == "tm_mk_fixture")
+        #expect(fixture.settings.providerConfig(for: .routerplus)?.pluginSettings?["ROUTERPLUS_PASS_PLAN"] == "plus")
         #expect(ProviderSelection(argument: "ROUTERPLUS")?.asList == [.routerplus])
         #expect(!implementation.isAvailable(context: .init(
             provider: .routerplus, settings: fixture.settings, environment: [:])))
@@ -85,6 +97,73 @@ struct RouterPlusProviderTests {
     }
 
     @Test
+    func `legacy user plugin secret migrates to the built-in API key`() throws {
+        var legacy = ProviderConfig(id: .routerplus, pluginSecrets: ["ROUTERPLUS_API_KEY": " tm_vk_legacy "])
+        legacy.enabled = true
+        let normalized = try #require(CodexBarConfig(providers: [legacy]).normalized().providerConfig(for: .routerplus))
+        #expect(normalized.apiKey == "tm_vk_legacy")
+        #expect(normalized.enabled == true)
+        let generic = ProviderConfig(id: .routerplus, pluginSecrets: ["TOKEN": "tm_vk_generic"])
+        #expect(CodexBarConfig(providers: [generic]).normalized()
+            .providerConfig(for: .routerplus)?.apiKey == "tm_vk_generic")
+        var builtIn = ProviderConfig(id: .routerplus)
+        builtIn.pluginSecrets = ["ROUTERPLUS_MANAGEMENT_KEY": "tm_mk_fixture"]
+        #expect(CodexBarConfig(providers: [builtIn]).normalized()
+            .providerConfig(for: .routerplus)?.apiKey == nil)
+    }
+
+    @Test
+    func `Pass ledger window renders in the menu and CLI`() throws {
+        let now = Date(timeIntervalSince1970: 1_798_452_000)
+        let snapshot = try UsageSnapshot(
+            primary: RateWindow(
+                usedPercent: 10,
+                windowMinutes: 43200,
+                resetsAt: Date(timeIntervalSince1970: 1_800_921_600),
+                resetDescription: "$31.20 / $312.00"),
+            secondary: nil,
+            details: [ProviderDetailSection(
+                title: "RouterPlus Pass",
+                rows: [
+                    .init(label: "Usage", value: "$31.20"),
+                    .init(label: "Limit", value: "$312.00"),
+                    .init(label: "Remaining", value: "$280.80"),
+                    .init(label: "Plan", value: "Pass Plus"),
+                ])],
+            updatedAt: now)
+        let model = try UsageMenuCardView.Model.make(.init(
+            provider: .routerplus,
+            metadata: #require(ProviderDefaults.metadata[.routerplus]),
+            snapshot: snapshot,
+            credits: nil,
+            creditsError: nil,
+            dashboardError: nil,
+            tokenSnapshot: nil,
+            tokenError: nil,
+            account: AccountInfo(email: nil, plan: nil),
+            isRefreshing: false,
+            lastError: nil,
+            usageBarsShowUsed: true,
+            resetTimeDisplayStyle: .countdown,
+            tokenCostUsageEnabled: false,
+            showOptionalCreditsAndExtraUsage: true,
+            hidePersonalInfo: false,
+            paceVisible: true,
+            now: now))
+        #expect(model.metrics.count == 1)
+        #expect(model.metrics.first?.percent == 10)
+        #expect(model.metrics.first?.detailText == "$31.20 / $312.00")
+        let text = CLIRenderer.renderText(
+            provider: .routerplus,
+            snapshot: snapshot,
+            credits: nil,
+            context: RenderContext(header: "RouterPlus", status: nil, useColor: false, resetStyle: .countdown),
+            now: now)
+        #expect(text.contains("31.20") && text.contains("312.00"))
+        #expect(text.contains("Resets"))
+    }
+
+    @Test
     func `diagnostics use app translations before entering the plugin`() throws {
         configureUsageFormatterLocalizationProvider()
         defer {
@@ -100,7 +179,13 @@ struct RouterPlusProviderTests {
             }
         }
         let values = try #require(RouterPlusProviderDescriptor.spec.scriptValues(
-            ProviderCutoverTestSupport.context(environment: ["ROUTERPLUS_API_KEY": "tm_vk_fixture"])))
+            ProviderCutoverTestSupport.context(environment: [
+                "ROUTERPLUS_API_KEY": "tm_vk_fixture",
+                "ROUTERPLUS_MANAGEMENT_KEY": "tm_mk_fixture",
+                "ROUTERPLUS_PASS_PLAN": "plus",
+            ])))
+        #expect(values.settings["ROUTERPLUS_PASS_PLAN"] == "plus")
+        #expect(values.secrets["ROUTERPLUS_MANAGEMENT_KEY"] == "tm_mk_fixture")
         let encoded = try #require(values.settings["MESSAGES"]?.data(using: .utf8))
         let messages = try JSONDecoder().decode([String: String].self, from: encoded)
         #expect(Set(messages.keys) == Set(RouterPlusProviderDescriptor.diagnosticMessages))

@@ -2,13 +2,16 @@ import Foundation
 
 public enum RouterPlusProviderDescriptor {
     static let diagnosticMessages = [
-        "Check your API key in Settings.",
+        "Check your RouterPlus API key in the console and try again.",
         "RouterPlus serves this account from another region that CodexBar does not support yet.",
         "RouterPlus refused access. Check the key and account restrictions in the RouterPlus console.",
         "RouterPlus is rate limiting requests. Try again later.",
         "RouterPlus request failed. Try refreshing later.",
         "RouterPlus returned an unrecognized response. Update CodexBar and try again.",
         "RouterPlus did not report an account balance for this key. Use a key from the default workspace.",
+        "RouterPlus Pass plan must be pass, plus, or max.",
+        "RouterPlus Pass renewal day must be 1–31.",
+        "RouterPlus Pass allowance must be a positive USD amount.",
     ]
 
     public static let descriptor = Self.spec.makeDescriptor()
@@ -25,7 +28,15 @@ public enum RouterPlusProviderDescriptor {
         history: .unavailable,
         burnDownWidgetSelectable: false,
         environmentKey: "ROUTERPLUS_API_KEY",
-        missingCredentialMessage: { _ in UsageFormatter.localized("Check your API key in Settings.") },
+        missingCredentialMessage: { _ in
+            UsageFormatter.localized("Check your RouterPlus API key in the console and try again.")
+        },
+        menuBarMetrics: .init(supported: [.automatic, .primary]),
+        presentation: ProviderUsagePresentation(
+            menuBarBalanceDetailLabels: ["Balance"],
+            menuCard: ProviderMenuCardPresentation(
+                primaryDescriptionPlacement: .detail,
+                hidesPrimaryResetWithoutDate: true)),
         scriptSettings: { _ in
             let messages = Dictionary(uniqueKeysWithValues: Self.diagnosticMessages.map {
                 ($0, UsageFormatter.localized($0))
@@ -38,6 +49,62 @@ public enum RouterPlusProviderDescriptor {
             title: "API key",
             subtitle: "Stored in the CodexBar config file.",
             action: ("routerplus-api-keys", "API keys", "https://app.routerplus.com/console/keys")),
+        configFields: [
+            .init(
+                id: "routerplus-management-key",
+                key: "ROUTERPLUS_MANAGEMENT_KEY",
+                title: "Management API key",
+                subtitle: "Optional read-scope management key for the monthly Pass ledger. " +
+                    "Or set ROUTERPLUS_MANAGEMENT_KEY.",
+                placeholder: "tm_mk_…",
+                kind: .secure),
+            .init(
+                id: "routerplus-session-cookie",
+                key: "ROUTERPLUS_SESSION_COOKIE",
+                title: "Console session cookie",
+                subtitle: "Optional signed-in RouterPlus console Cookie header for the exact Pass allowance. " +
+                    "Or set ROUTERPLUS_SESSION_COOKIE.",
+                placeholder: "Cookie: …",
+                kind: .secure),
+            .init(
+                id: "routerplus-pass-plan",
+                key: "ROUTERPLUS_PASS_PLAN",
+                title: "Pass plan",
+                subtitle: "RouterPlus Pass plan: pass, plus, or max. Or set ROUTERPLUS_PASS_PLAN.",
+                placeholder: "pass",
+                kind: .plain),
+            .init(
+                id: "routerplus-pass-renewal-day",
+                key: "ROUTERPLUS_PASS_RENEWAL_DAY",
+                title: "Pass renewal day",
+                subtitle: "UTC day of month (1–31) when the Pass renews. Or set ROUTERPLUS_PASS_RENEWAL_DAY.",
+                placeholder: "1",
+                kind: .plain),
+            .init(
+                id: "routerplus-pass-allowance",
+                key: "ROUTERPLUS_PASS_ALLOWANCE_USD",
+                title: "Pass allowance (USD)",
+                subtitle: "Optional Pass allowance override in USD. Or set ROUTERPLUS_PASS_ALLOWANCE_USD.",
+                placeholder: "125",
+                kind: .plain),
+        ],
+        configNormalizer: { config in
+            guard config.apiKey == nil,
+                  let secrets = config.pluginSecrets,
+                  secrets["ROUTERPLUS_MANAGEMENT_KEY"] == nil,
+                  secrets["ROUTERPLUS_SESSION_COOKIE"] == nil
+            else { return }
+            let preferred = ["ROUTERPLUS_API_KEY", "API_KEY", "TM_API_KEY", "TOKEN"]
+            let cleaned = preferred.compactMap { secrets[$0] }
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty }
+                ?? secrets.sorted { $0.key < $1.key }.compactMap { $0.value
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                }.first { !$0.isEmpty }
+            if let cleaned {
+                config.apiKey = cleaned
+            }
+        },
         showsAPIDetail: true,
         availability: .configuredKey)
 }

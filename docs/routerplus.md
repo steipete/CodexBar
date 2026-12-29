@@ -1,9 +1,9 @@
 ---
-summary: "RouterPlus API key prepaid balance, credited total, cumulative spend, and recent RouterPlus Pass draws."
+summary: "RouterPlus API key prepaid balance, credited total, cumulative spend, and RouterPlus Pass usage."
 provider_id: routerplus
 provider_name: RouterPlus
-provider_source: API key for the default-workspace USD balance, credited total, and cumulative spend, plus recent RouterPlus Pass draws.
-plugin_scope: Fixed-origin bearer GET of the default-workspace balance, spend, and recent Pass draws, without inferred quotas or reset dates, on both engines.
+provider_source: API key for the default-workspace USD balance, credited total, cumulative spend, and RouterPlus Pass usage.
+plugin_scope: Fixed-origin GET of the default-workspace balance and spend, monthly Pass ledger or console Pass allowance, and recent Pass draws, on both engines.
 read_when:
   - Configuring RouterPlus usage
   - Debugging RouterPlus usage responses
@@ -33,27 +33,47 @@ the default workspace and default principal: `balance_usd`, `credited_usd`, and 
 ratio is not a quota and must not trigger low-quota or depletion alerts.
 `balance_usd` is the API's value (`credited_usd − spent_usd`), shown without recomputation. A key bound to an explicit
 workspace or principal receives `null` for all three fields and fails with guidance to use a key from the default
-workspace, unless recent Pass attempts are available.
+workspace, unless Pass usage is available. The Pass meter uses `windowMinutes` 43,200 as the monthly window label and
+the next renewal date as its reset.
 
 ### RouterPlus Pass
 
-RouterPlus Pass bills allowed DeepSeek requests to a monthly allowance instead of prepaid credit. `GET /v1/usage`
-returns only the 20 most recent attempts, and its Pass rows carry the allowance draw in
-`inference_cost_usd` with `cost_usd` at `0`; a Pass price snapshot id starts with `pass:`. CodexBar sums those draws
-and counts them in a **RouterPlus Pass (last 20)** section with **Usage** and **Attempts** rows. The section appears
-when the response has Pass attempts.
+RouterPlus Pass bills allowed DeepSeek requests to a monthly allowance instead of prepaid credit. CodexBar reads
+the Pass ledger in this order and shows a monthly **RouterPlus Pass** meter with **Usage**, **Limit**,
+**Remaining**, and **Plan** rows:
 
-RouterPlus documents no endpoint for the Pass tier, allowance balance, or renewal date; those remain in
-[RouterPlus Billing](https://app.routerplus.com/console/billing). CodexBar therefore does not show a monthly meter,
-remaining allowance, or reset date, and the total covers only the returned attempts, not the full billing month.
-CodexBar does not infer reset dates, monthly allowances, or pace.
+1. **Management API key:** a read-scope key from
+   [API keys](https://app.routerplus.com/console/keys) calls
+   `GET https://api.routerplus.com/v1/activity?group_by=day&from=<period-start>&to=<today>&model=deepseek%2Fdeepseek-v4.1-flash-1214`.
+   CodexBar prices `input_tokens`, `cached_input_tokens`, and `output_tokens` at the published Pass rates ($0.30
+   input, $0.006 cached input, $1.20 output per 1M tokens) and sums the current Pass period. The key is stored in
+   Settings or provided through `ROUTERPLUS_MANAGEMENT_KEY`.
+2. **Console session cookie:** with a signed-in
+   [RouterPlus console](https://app.routerplus.com/console/pass) Cookie header, CodexBar reads the exact Pass plan,
+   allowance, usage, and renewal date from the server-rendered Billing page. The cookie is stored in Settings or
+   provided through `ROUTERPLUS_SESSION_COOKIE`.
+3. **Recent attempts fallback:** when neither source is configured or succeeds, CodexBar sums `inference_cost_usd`
+   from Pass attempts in the 20 most recent attempts (`inference_cost_usd` with `cost_usd` at `0`; a Pass price
+   snapshot id starts with `pass:`). The fallback is labelled **RouterPlus Pass (last 20)** with **Usage** and
+   **Attempts** rows and has no monthly meter.
+
+The Pass plan comes from the console page when available, otherwise from Settings or `ROUTERPLUS_PASS_PLAN`
+(`pass` = $125, `plus` = $260, `max` = $1,500). `ROUTERPLUS_PASS_ALLOWANCE_USD` overrides the allowance for
+carried-over credit, and `ROUTERPLUS_PASS_RENEWAL_DAY` (1–31 UTC, default 1) sets the monthly period and reset date.
+Settings changes apply on the next refresh.
+
+CodexBar does not infer reset dates, monthly allowances, or pace from the recent attempts. Only
+`api.routerplus.com` serves API requests; `app.routerplus.com` is read only for the console Pass page. CodexBar
+never calls completion endpoints.
+
+This integration was checked against the documented response shapes, a live read of `GET /v1/usage` and
+`GET /v1/activity`, and synthetic fixtures on both plugin engines; the signed-in console page parser has only been
+fixture-tested.
 
 Missing, non-numeric, negative (for credited or spent), or nonfinite amounts fail instead of appearing as zero. A
 partial null response also fails. HTTP failures are classified without displaying the response body. Only
-`api.routerplus.com` is authorized for API requests. CodexBar never calls completion endpoints.
-
-This integration was checked against the documented response shape and synthetic fixtures on both plugin engines; it
-has not been verified against a live RouterPlus account.
+`api.routerplus.com` serves API requests and `app.routerplus.com` serves the console Pass page. CodexBar never calls
+completion endpoints.
 
 The monochrome icon uses the mark from RouterPlus's
 [official wordmark](https://cdn.ploy.ai/a8b36ce4-92a1-4fb9-8c39-f876dcdbc872/user/2a21010b-routerplus-wordmark.svg);
