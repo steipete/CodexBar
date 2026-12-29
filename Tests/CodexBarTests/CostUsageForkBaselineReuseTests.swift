@@ -1145,6 +1145,50 @@ extension CostUsageForkBaselineReuseTests {
 }
 
 extension CostUsageForkBaselineReuseTests {
+    @Test(arguments: [1024, 8192] as [Int64])
+    func `a narrow fork recovery retains earlier requests across buffered replay and reopen`(slice: Int64) throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env, outsideCount: 10)
+        let earlier = fixture.day.addingTimeInterval(-2 * 86400)
+        let earlyKey = CostUsageScanner.CostUsageDayRange.dayKey(from: earlier)
+        let folder = fixture.parent.deletingLastPathComponent()
+        let owner = folder.appendingPathComponent("child.jsonl")
+        let copy = folder.appendingPathComponent("rollout-copy.jsonl")
+        let seed = try fixture.scan(pass: 0, slice: 0, since: earlier)
+        #expect(seed.report.summary?.totalTokens == 260)
+        try FileManager.default.copyItem(at: owner, to: copy)
+        try fixture.append(Fixture.token(env, day: fixture.day, input: 270, second: 41), to: copy)
+        try FileManager.default.setAttributes(
+            [.modificationDate: fixture.day.addingTimeInterval(-1)], ofItemAtPath: copy.path)
+        #expect(try fixture.scan(pass: 1, slice: 0, since: earlier).report.summary?.totalTokens == 270)
+        let stored = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(stored.files[copy.path]?.codexRows?.count == 1)
+
+        // Visit the survivor before the parent so a buffered retry also has to restore earlier days.
+        try FileManager.default.removeItem(at: owner)
+        try fixture.appendParent(input: 120, second: 31)
+        try FileManager.default.setAttributes(
+            [.modificationDate: fixture.day.addingTimeInterval(50)], ofItemAtPath: copy.path)
+        var narrow = try fixture.scan(pass: 2, slice: slice)
+        if slice == 1024 {
+            #expect(narrow.pending)
+            #expect(narrow.child.codexScanComplete == false)
+        }
+        for pass in 3...12 where narrow.pending {
+            narrow = try fixture.scan(pass: pass, slice: slice)
+        }
+        #expect(!narrow.pending)
+        #expect(narrow.report.summary?.totalTokens == 190)
+        #expect(narrow.child.days[earlyKey] == seed.child.days[earlyKey])
+        #expect(narrow.child.codexStandardTokens?[earlyKey] == seed.child.codexStandardTokens?[earlyKey])
+        #expect(narrow.child.codexRows?.filter { $0.day == earlyKey }.count == 10)
+        #expect(narrow.child.parsedBytes == narrow.child.size)
+        let reopened = try fixture.scan(pass: 13, slice: slice, since: earlier)
+        #expect(reopened.report.summary?.totalTokens == 290)
+        #expect(reopened.child.codexRows?.count == 17)
+    }
+
     @Test
     func `an older archive recovers current fork rows and preserves its explicitly unpriced tail`() throws {
         let env = try CostUsageTestEnvironment()

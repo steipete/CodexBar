@@ -122,9 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
-        "3d831a6a448c16d9",
-        "1230869f8de4673d",
-        "20c1baf42b2f6359",
+        // Exclude intermediate nested-fork builds that could persist incomplete request coverage at EOF.
         "5244eb532b8e5c54",
         "2099e6f803627a07",
         "65f8a18c9c961e44", // Preserve rows and checkpoints from the earlier fork recovery build.

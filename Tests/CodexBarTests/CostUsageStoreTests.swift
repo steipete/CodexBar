@@ -977,9 +977,6 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
-        "3d831a6a448c16d9",
-        "1230869f8de4673d",
-        "20c1baf42b2f6359",
         "5244eb532b8e5c54",
         "2099e6f803627a07",
         "65f8a18c9c961e44",
@@ -1426,6 +1423,38 @@ extension CostUsageStoreTests {
 
         #expect(await store.fetchMetadata() == .empty)
         #expect(await store.rebuildCount == 1)
+    }
+
+    @Test(arguments: ["1230869f8de4673d", "20c1baf42b2f6359", "3d831a6a448c16d9", "82861b047cd448c7"])
+    func `pre-release fork replay checkpoints are invalidated without dropping retained history`(
+        parserHash: String) async throws
+    {
+        let fixture = try StoreFixture()
+        defer { fixture.remove() }
+        let version = CostUsageStore.combinedSchemaVersion(
+            base: CostUsageStore.baseSchemaVersion,
+            parserHash: parserHash)
+        let old = CostUsageStore(cacheRoot: fixture.root, schemaVersion: version, parserHash: parserHash)
+        var leaf = Self.file(path: fixture.root.appendingPathComponent("leaf.jsonl").path, day: "2026-08-01")
+        leaf.parsedBytes = leaf.size
+        leaf.anchor = nil
+        leaf.scanState.resumePayload = nil
+        var history = Self.file(path: leaf.path + ".codexbar-retained-history", day: "2026-08-01")
+        history.scanState.fileIdentity = CostUsageFileUsage.retainedCodexHistoryIdentity
+        #expect(await old.upsertFile(leaf))
+        #expect(await old.upsertFile(history))
+        var complete = Self.metadata()
+        complete.catchUpPending = false
+        #expect(await old.setMetadata(complete))
+
+        let current = CostUsageStore(cacheRoot: fixture.root)
+        #expect(await current.fetchFile(path: leaf.path) == nil)
+        #expect(await current.fetchFile(path: history.path) == history)
+        let metadata = await current.fetchMetadata()
+        #expect(metadata.previousReportPayload == nil)
+        #expect(metadata.scanInventoryPaths == nil)
+        #expect(metadata.lastScanUnixMs == 0)
+        #expect(metadata.catchUpPending)
     }
 
     @Test

@@ -5507,9 +5507,11 @@ enum CostUsageScanner {
             allowedWorkBytes = pendingWorkBytes
         }
 
+        let recovery = context.resources.scanHistoryHydrator.recoveryContext(
+            for: input.cached?.sessionId, context: context, cache: cache)
         if try Self.appendCodexFileIncrementIfPossible(
             input: input,
-            context: context,
+            context: recovery,
             cache: &cache,
             state: &state,
             maxBytesToRead: allowedWorkBytes)
@@ -5535,8 +5537,6 @@ enum CostUsageScanner {
             fullRescanAllowedBytes = fullRescanWorkBytes
         }
 
-        let recovery = context.resources.scanHistoryHydrator.recoveryContext(
-            for: input.cached?.sessionId, context: context, cache: cache)
         try Self.rescanCodexFile(
             input: input,
             context: recovery,
@@ -5761,7 +5761,7 @@ enum CostUsageScanner {
         private var pathsByKey: [String: Set<String>] = [:]
         private var pathsBySessionID: [String: Set<String>] = [:]
         private var displacedCopies: [String: String] = [:]
-        private var displacedSessions: Set<String> = []
+        private var recoverySessions: Set<String> = []
         private(set) var needsArchiveReplay = false
         private(set) var awaitingRolloutMovePaths: Set<String> = []
         private var indexedForkOwners: [String: String] = [:]
@@ -5774,6 +5774,14 @@ enum CostUsageScanner {
             self.receipt = load.receipt
             self.unloadedTokenPaths = load.unloadedTokenSnapshotPaths
             for (path, usage) in load.cache.files {
+                // A displaced copy can reopen mid-file or at EOF with a buffered fork. The old
+                // owner may already be gone. Keep the retained days through replay and deduplication.
+                if usage.codexArchived != true, usage.forkedFromId != nil,
+                   usage.codexScanComplete == false || usage.hasBufferedCodexForkRetryLines,
+                   let session = usage.sessionId
+                {
+                    self.recoverySessions.insert(session)
+                }
                 if usage.codexForkAccountingState != nil, !usage.days.isEmpty,
                    CostUsageScanner.canRetireCodexCopy(usage)
                 {
@@ -5867,7 +5875,7 @@ enum CostUsageScanner {
                 cache.files[copy]?.forkBaselineDependencyKey = nil
                 cache.files[copy]?.codexScanComplete = false
                 self.displacedCopies[copy] = session
-                self.displacedSessions.insert(session)
+                self.recoverySessions.insert(session)
             }
         }
 
@@ -5878,7 +5886,7 @@ enum CostUsageScanner {
             context: CodexFileScanContext,
             cache: CostUsageCache) -> CodexFileScanContext
         {
-            guard let session, self.displacedSessions.contains(session),
+            guard let session, self.recoverySessions.contains(session),
                   let since = cache.scanSinceKey, let until = cache.scanUntilKey else { return context }
             var result = context
             result.range = context.range.retainingScanWindow(since: since, until: until)
