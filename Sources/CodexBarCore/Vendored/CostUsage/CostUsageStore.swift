@@ -121,7 +121,11 @@ actor CostUsageStore {
         base: CostUsageStore.baseSchemaVersion,
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
-    static let compatiblePredecessorParserHashes: Set<String> = [
+    static let compatiblePredecessorParserHashes = compatibleLedgerPredecessors
+        .union(CostUsageCodexPreviousReport.replayPredecessors)
+    private static let compatibleLedgerPredecessors: Set<String> = [
+        "51c1ffae8e10465f",
+        "f73e4ddd891a7e1f", // More stable subtotal sums and comparisons can reuse existing rows and reports.
         "000d57e92ab78515", // Loads stored requests only when a scan needs them; the ledger stays the same.
         "1365854c5b67ffb9", // Reports keep exact request times only for quota weeks; the ledger stays the same.
         "3c556c3058ee3a4d", // Reads the same rows with fewer copies.
@@ -238,9 +242,12 @@ actor CostUsageStore {
         "3c984b655688593f", // 0.54.x row-ownership evidence fix; parser and persisted row shape unchanged.
         "5f8507161b23757c", // 0.54.2 tokscale parity + priority evidence; persisted row shape unchanged.
     ]
-    /// Keep corrected report totals; earlier predecessors still need Fast repricing.
+    /// Preserve known-good reports. Startup-replay builds can have saved mispriced reports,
+    /// and older predecessors still need Fast repricing. Both adopt the ledger without replaying it.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "51c1ffae8e10465f",
+            "f73e4ddd891a7e1f",
             "000d57e92ab78515",
             "1365854c5b67ffb9",
             "3c556c3058ee3a4d",

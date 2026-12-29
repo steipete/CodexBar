@@ -290,7 +290,7 @@ extension CostUsageCodexPreviousReport {
         let prior = Dictionary(self.data.map { ($0.date, $0) }, uniquingKeysWith: { first, _ in first })
         let updates = report.data.filter { day in
             (day.totalTokens ?? 0) > (prior[day.date]?.totalTokens ?? 0) &&
-                (day.costUSD ?? 0) >= (prior[day.date]?.costUSD ?? 0)
+                day.preservesCodexCost(prior[day.date]?.costUSD)
         }
         guard !updates.isEmpty else { return self }
         let replaced = Set(updates.map(\.date))

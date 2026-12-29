@@ -3,6 +3,45 @@ import Testing
 @testable import CodexBarCore
 
 struct CostUsageCodexReportSumsTests {
+    @Test(arguments: ["standard", "priority", "ultrafast"])
+    func `merging many Codex sessions preserves a one nanodollar difference across orders`(mode: String) throws {
+        func session(_ nanos: Int64) -> CostUsageScanner.CodexRowCostBreakdown {
+            let row = CostUsageScanner.CodexUsageRow(
+                day: "2026-05-17",
+                model: "test-model",
+                turnID: nil,
+                eventIndex: 0,
+                input: 1,
+                cached: 0,
+                output: 0,
+                knownCostNanos: nanos,
+                pricingMode: mode)
+            var costs = CostUsageScanner.CodexRowCostBreakdown()
+            costs.add(
+                row,
+                cost: CostUsageScanner.codexResolvedCostUSD(for: row, rates: nil),
+                isPriority: mode == "priority")
+            return costs
+        }
+
+        let large = Array(repeating: session(100_000_000_000), count: 100)
+        let small = Array(repeating: session(50_000_000), count: 1000)
+        let empty = CostUsageScanner.CodexRowCostBreakdown()
+        let forward = (large + small).reduce(into: empty) { $0.merge($1) }
+        let reverse = (small + large).reduce(into: empty) { $0.merge($1) }
+        var less = (small + large.dropLast()).reduce(into: empty) { $0.merge($1) }
+        less.merge(session(99_999_999_999))
+        let fullCost = try #require(forward.totalCostUSD)
+        #expect(fullCost == 10050)
+        #expect(reverse.totalCostUSD == fullCost)
+        #expect(less.totalCostUSD == 10050 - 1e-9)
+
+        // Combining groups must carry the correction already accumulated by the child.
+        var combined = empty
+        combined.merge(forward)
+        #expect(combined.totalCostUSD == fullCost)
+    }
+
     /// The menu shows hours from the sums and quota windows from the single requests. Both must tell the same.
     @Test(arguments: [true, false], [true, false])
     func `hours add up to the same totals as their requests`(ownerIsClear: Bool, includesPlan: Bool) throws {

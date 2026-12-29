@@ -3,6 +3,63 @@ import Testing
 @testable import CodexBarCore
 
 struct CostUsageTokenSnapshotDaySelectionTests {
+    @Test
+    func `Codex publishes today's progress despite roundoff on an earlier day`() throws {
+        let now = try Self.localNoon(year: 2026, month: 5, day: 18)
+        func snapshot(_ yesterday: Double?, tokens: Int? = 100, today: Int = 20, partial: Bool = true)
+            -> CostUsageTokenSnapshot
+        {
+            var entries: [CostUsageDailyReport.Entry] = []
+            if let tokens {
+                entries.append(Self.entry("2026-05-17", tokens: tokens, cost: yesterday))
+            }
+            entries.append(Self.entry("2026-05-18", tokens: today, cost: 0.15))
+            return CostUsageFetcher.tokenSnapshot(
+                from: CostUsageDailyReport(data: entries, summary: nil),
+                now: now,
+                historyCoverageIsEstablished: !partial,
+                historyScanIsPartial: partial)
+        }
+
+        // The same sessions can be merged in a different order after a rescan.
+        let sessions = Array(repeating: 0.05, count: 96)
+        let cost = sessions.reduce(0, +) + 1000
+        let recomputed = sessions.reduce(1000, +)
+        #expect(recomputed < cost)
+        let old = snapshot(cost, today: 10, partial: false)
+        #expect(!old.retainsCodexHistory(over: snapshot(recomputed)))
+        #expect(old.retainsCodexHistory(over: snapshot(recomputed, tokens: 99)))
+        #expect(old.retainsCodexHistory(over: snapshot(recomputed, today: 10)))
+        #expect(old.retainsCodexHistory(over: snapshot(cost - 1e-9)))
+        #expect(old.retainsCodexHistory(over: snapshot(nil)))
+        #expect(old.retainsCodexHistory(over: snapshot(nil, tokens: nil)))
+
+        let large = snapshot(1_000_000, today: 10)
+        #expect(large.retainsCodexHistory(over: snapshot(1_000_000 - 1e-9)))
+        let small = snapshot(1e-6, today: 10)
+        #expect(small.retainsCodexHistory(over: snapshot(1e-6 - 1e-10)))
+    }
+
+    @Test
+    func `retained Codex days accept added tokens across cost roundoff but preserve real costs`() throws {
+        let now = try Self.localNoon(year: 2026, month: 5, day: 18)
+        let range = CostUsageScanner.CostUsageDayRange(since: now, until: now)
+        func report(_ tokens: Int, cost: Double?) -> CostUsageDailyReport {
+            CostUsageDailyReport(data: [Self.entry(range.sinceKey, tokens: tokens, cost: cost)], summary: nil)
+        }
+        let prior = try #require(CostUsageCodexPreviousReport(
+            report: report(100, cost: 0.1 + 0.2),
+            cache: CostUsageCache(),
+            reportSinceKey: range.sinceKey,
+            reportUntilKey: range.untilKey))
+        let advanced = prior.advancing(with: report(110, cost: 0.3), range: range, updatedAt: 42)
+        #expect(advanced.data.first?.totalTokens == 110)
+        #expect(advanced.data.first?.costUSD == 0.3)
+        #expect(advanced.isPartial == true)
+        #expect(prior.advancing(with: report(110, cost: 0.29), range: range, updatedAt: 42) == prior)
+        #expect(prior.advancing(with: report(110, cost: nil), range: range, updatedAt: 42) == prior)
+    }
+
     @Test(arguments: [Calendar.Identifier.buddhist, .japanese])
     func `local day keys stay Gregorian across reporting calendars`(_ identifier: Calendar.Identifier) throws {
         let date = try #require(CostUsageDateParser.parse("2026-05-18"))

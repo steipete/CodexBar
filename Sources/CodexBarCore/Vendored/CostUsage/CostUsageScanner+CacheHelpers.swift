@@ -18,15 +18,42 @@ extension CostUsageScanner {
     }
 
     struct CodexRowCostBreakdown {
-        var standardCostUSD: Double = 0
-        var priorityCostUSD: Double = 0
-        var ultrafastCostUSD: Double = 0
+        /// A report can merge thousands of sessions in dictionary order. Keep the low bits of both
+        /// request and session sums so that reordering them does not swamp the publication tolerance.
+        private struct CostSum {
+            private var sum = 0.0
+            private var correction = 0.0
+            private(set) var hasValue = false
+
+            var value: Double {
+                self.sum + self.correction
+            }
+
+            mutating func add(_ amount: Double) {
+                self.hasValue = true
+                let next = self.sum + amount
+                if next.isFinite {
+                    // Neumaier summation also handles a single request larger than the running total.
+                    self.correction += abs(self.sum) >= abs(amount)
+                        ? (self.sum - next) + amount
+                        : (amount - next) + self.sum
+                }
+                self.sum = next
+            }
+
+            mutating func merge(_ other: Self) {
+                guard other.hasValue else { return }
+                self.add(other.sum)
+                self.correction += other.correction
+            }
+        }
+
+        private var standardCost = CostSum()
+        private var priorityCost = CostSum()
+        private var ultrafastCost = CostSum()
         var ultrafastTokens = 0
-        var sawUltrafastCost = false
         var standardTokens: Int = 0
         var priorityTokens: Int = 0
-        var sawStandardCost = false
-        var sawPriorityCost = false
         var hasUnstableTokenRows = false
         var hasTokenOverflow = false
         var hasIncompletePricing = false
@@ -35,11 +62,11 @@ extension CostUsageScanner {
         var unpricedRequestCount = 0
 
         var optionalStandardCostUSD: Double? {
-            self.sawStandardCost ? self.standardCostUSD : nil
+            self.standardCost.hasValue ? self.standardCost.value : nil
         }
 
         var optionalPriorityCostUSD: Double? {
-            self.sawPriorityCost ? self.priorityCostUSD : nil
+            self.priorityCost.hasValue ? self.priorityCost.value : nil
         }
 
         var optionalStandardTokens: Int? {
@@ -51,12 +78,13 @@ extension CostUsageScanner {
         }
 
         var totalCostUSD: Double? {
-            guard self.sawStandardCost || self.sawPriorityCost || self.sawUltrafastCost else { return nil }
-            return self.standardCostUSD + self.priorityCostUSD + self.ultrafastCostUSD
+            guard self.standardCost.hasValue || self.priorityCost.hasValue || self.ultrafastCost.hasValue
+            else { return nil }
+            return self.standardCost.value + self.priorityCost.value + self.ultrafastCost.value
         }
 
         var hasModeSplit: Bool {
-            self.sawPriorityCost || self.priorityTokens > 0
+            self.priorityCost.hasValue || self.priorityTokens > 0
         }
 
         mutating func add(_ row: CodexUsageRow, cost: Double?, isPriority: Bool) {
@@ -83,24 +111,18 @@ extension CostUsageScanner {
             }
             if hasTokens { self.pricedRequestCount += 1 }
             if isUltrafast {
-                self.ultrafastCostUSD += cost
-                self.sawUltrafastCost = true
+                self.ultrafastCost.add(cost)
             } else if isPriority {
-                self.priorityCostUSD += cost
-                self.sawPriorityCost = true
+                self.priorityCost.add(cost)
             } else {
-                self.standardCostUSD += cost
-                self.sawStandardCost = true
+                self.standardCost.add(cost)
             }
         }
 
         mutating func merge(_ other: Self) {
-            self.standardCostUSD += other.standardCostUSD
-            self.priorityCostUSD += other.priorityCostUSD
-            self.ultrafastCostUSD += other.ultrafastCostUSD
-            self.sawStandardCost = self.sawStandardCost || other.sawStandardCost
-            self.sawPriorityCost = self.sawPriorityCost || other.sawPriorityCost
-            self.sawUltrafastCost = self.sawUltrafastCost || other.sawUltrafastCost
+            self.standardCost.merge(other.standardCost)
+            self.priorityCost.merge(other.priorityCost)
+            self.ultrafastCost.merge(other.ultrafastCost)
             self.hasUnstableTokenRows = self.hasUnstableTokenRows || other.hasUnstableTokenRows
             self.hasTokenOverflow = self.hasTokenOverflow || other.hasTokenOverflow
             self.hasIncompletePricing = self.hasIncompletePricing || other.hasIncompletePricing

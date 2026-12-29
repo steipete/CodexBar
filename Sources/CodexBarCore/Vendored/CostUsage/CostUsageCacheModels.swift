@@ -96,6 +96,23 @@ struct CostUsageCodexSessionDiscovery: Codable, Equatable {
 }
 
 struct CostUsageCodexPreviousReport: Codable, Equatable {
+    /// These development builds can have a Standard-priced report for an Ultrafast append.
+    /// Keep this rule in the report model so the parser fingerprint changes when adopting
+    /// stores already stamped by a build that carried the old report forward.
+    static let replayPredecessors: Set<String> = [
+        "9f227640dd9e5692", // Adopted startup replay reports without invalidating them.
+        "edae2eb2df3dad7d",
+        "b29c97211aca8d49",
+        "249e94195990b546",
+        "95029708477b4aab",
+        "5e4a7bdf052638ae",
+        "dfe84ab5a7150ece",
+        "af2d40d27487f437",
+        "a6e039c17642a340",
+        "1fad2ab4b93e4045",
+        "44e91865a734cc24",
+    ]
+
     struct ModelBreakdown: Codable, Equatable {
         var modelName: String
         var costUSD: Double?
@@ -400,6 +417,19 @@ struct CostUsageCodexPreviousReport: Codable, Equatable {
     }
 }
 
+extension CostUsageDailyReport.Entry {
+    func preservesCodexCost(_ previousCost: Double?) -> Bool {
+        let previous = previousCost ?? 0
+        let current = self.costUSD ?? 0
+        if current >= previous { return true }
+        // Merging many sessions in a different order can change the last digits of a daily sum.
+        // Cap the difference between reported subtotals at half a ledger unit.
+        guard current > 0, previous.isFinite else { return false }
+        let tolerance = min(previous * 1e-12, 0.5 / CostUsageScanner.costScale)
+        return previous - current <= tolerance
+    }
+}
+
 extension CostUsageTokenSnapshot {
     package func retainsCodexHistory(over next: Self) -> Bool {
         guard !next.historyCoverageIsEstablished, !next.hasSettledMissingParentGap else { return false }
@@ -424,7 +454,7 @@ extension CostUsageTokenSnapshot {
         for old in prior {
             guard let new = byDay[old.date],
                   (new.totalTokens ?? 0) >= (old.totalTokens ?? 0),
-                  (new.costUSD ?? 0) >= (old.costUSD ?? 0) else { return false }
+                  new.preservesCodexCost(old.costUSD) else { return false }
             if (new.totalTokens ?? 0) > (old.totalTokens ?? 0) { advanced = true }
         }
         return advanced

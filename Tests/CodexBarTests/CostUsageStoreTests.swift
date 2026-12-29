@@ -977,6 +977,19 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "9f227640dd9e5692",
+        "edae2eb2df3dad7d",
+        "b29c97211aca8d49",
+        "249e94195990b546",
+        "95029708477b4aab",
+        "5e4a7bdf052638ae",
+        "dfe84ab5a7150ece",
+        "af2d40d27487f437",
+        "a6e039c17642a340",
+        "1fad2ab4b93e4045",
+        "44e91865a734cc24",
+        "51c1ffae8e10465f",
+        "f73e4ddd891a7e1f",
         "000d57e92ab78515",
         "1365854c5b67ffb9",
         "3c556c3058ee3a4d",
@@ -1086,6 +1099,128 @@ extension CostUsageStoreTests {
         "7b1b44d62a411215",
     ]
 
+    @Test(arguments: ["standard", "priority", "ultrafast"], [
+        "51b6e86bcd8ce341", // 0.88.3 did not replay reports on open.
+        "9f227640dd9e5692", // 534d6d4 store first opened by f894393.
+        "44e91865a734cc24", "1fad2ab4b93e4045", "a6e039c17642a340", "af2d40d27487f437", "dfe84ab5a7150ece",
+        "5e4a7bdf052638ae", "95029708477b4aab", "249e94195990b546", "b29c97211aca8d49", "edae2eb2df3dad7d",
+    ])
+    func `adoption retains released reports but discards startup replay reports without repricing rows`(
+        tier: String, hash: String) async throws
+    {
+        let fixture = try StoreFixture()
+        defer { fixture.remove() }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let date = try #require(calendar.date(from: DateComponents(year: 2026, month: 8, day: 3, hour: 12)))
+        let range = CostUsageScanner.CostUsageDayRange(since: date, until: date, calendar: calendar)
+        let day = range.sinceKey
+        let stamp = Int64(date.timeIntervalSince1970 * 1000)
+        let model = "gpt-5.5"
+        let path = "/synthetic/split.jsonl"
+        var metadata = Self.metadata()
+        metadata.timeZoneIdentifier = calendar.timeZone.identifier
+        metadata.pricingKey = CostUsageScanner.codexPricingKey(modelsDevArtifact: nil)
+        func cache(_ count: Int) -> CostUsageCache {
+            var cache = CostUsageCache(timeZoneIdentifier: metadata.timeZoneIdentifier, roots: metadata.rootMtimes)
+            let rows = (0..<count).map { index in
+                CostUsageScanner.CodexUsageRow(
+                    day: day,
+                    model: model,
+                    turnID: "turn-\(index)",
+                    eventIndex: index,
+                    timestampUnixMs: stamp + Int64(index),
+                    input: 150_000,
+                    cached: 0,
+                    output: 10,
+                    pricingModel: model,
+                    pricingMode: "standard")
+            }
+            cache.days = [day: [model: [150_000 * count, 0, 10 * count]]]
+            cache.files[path] = CostUsageScanner.makeFileUsage(
+                mtimeUnixMs: stamp,
+                size: 100,
+                days: cache.days,
+                parsedBytes: 50,
+                sessionId: "split",
+                codexRows: rows,
+                codexScanComplete: false)
+            return cache
+        }
+        let shouldKeepReport = hash == "51b6e86bcd8ce341"
+        // The released store retained its one-row report. A startup-replay build may already have
+        // published both rows at Standard prices even if the second was billed at another tier.
+        let published = cache(shouldKeepReport ? 1 : 2)
+        let report = CostUsageScanner.buildCodexReportFromCache(
+            cache: published, range: range, modelsDevCatalog: ModelsDevCatalog(providers: [:]), customPricing: .empty)
+        #expect(report.summary?.totalTokens == (shouldKeepReport ? 150_010 : 300_020))
+        let retained = try #require(CostUsageCodexPreviousReport(
+            report: report, cache: published, reportSinceKey: day, reportUntilKey: day))
+        let viaIntermediate = hash == "9f227640dd9e5692"
+        let seedHash = viaIntermediate ? "edae2eb2df3dad7d" : hash
+        let predecessor = CostUsageStore(
+            cacheRoot: fixture.root,
+            schemaVersion: CostUsageStore.combinedSchemaVersion(
+                base: CostUsageStore.baseSchemaVersion, parserHash: seedHash),
+            parserHash: seedHash)
+        _ = predecessor.syncSaveCodexCache(
+            cache(2), calendar: calendar, requestedScanWindow: (sinceKey: day, untilKey: day))
+        metadata.previousReportPayload = try JSONEncoder().encode(retained)
+        #expect(await predecessor.setMetadata(metadata))
+        // The appended detail says Standard. Adoption must not infer a price from
+        // those rows, even when the persisted file totals name a different tier.
+        if tier != "standard" {
+            try SQLiteTestConnection.execute(
+                at: fixture.databaseURL,
+                sql: "UPDATE file_day_aggregates SET standard_tokens = 150010, \(tier)_tokens = 150010")
+        }
+        let before = await predecessor.readSnapshot()
+        let roots = try #require(metadata.rootMtimes)
+        if viaIntermediate {
+            // Reproduce f894393's two stamp writes on the 534d6d4 database.
+            // Its adoption retained the already mispriced report byte-for-byte.
+            let version = CostUsageStore.combinedSchemaVersion(base: CostUsageStore.baseSchemaVersion, parserHash: hash)
+            try SQLiteTestConnection.execute(at: fixture.databaseURL, sql: """
+            BEGIN IMMEDIATE;
+            UPDATE meta SET value = '\(hash)' WHERE key = 'parser_hash';
+            PRAGMA user_version = \(version);
+            COMMIT;
+            """)
+            let intermediate = CostUsageStore(cacheRoot: fixture.root, schemaVersion: version, parserHash: hash)
+            #expect(await intermediate.readSnapshot() == before)
+            let view = intermediate.syncLoadCodexReadView(calendar: calendar, purpose: .activity)
+            #expect(view.previousReport(range: range, rootsFingerprint: roots) == retained)
+            #expect(await intermediate.rebuildCount == 0)
+        }
+        let current = CostUsageStore(cacheRoot: fixture.root)
+        #if DEBUG
+        let recorder = CostUsageStoreReadWorkRecorder(databaseURL: fixture.databaseURL)
+        var hooks = CostUsageStoreTestHooks.current
+        hooks.readWorkRecorder = recorder
+        let adopted = await CostUsageStoreTestHooks.$current.withValue(hooks) { await current.fetchMetadata() }
+        let work = recorder.snapshot()
+        #expect(work.usageRows == 0)
+        #expect(work.usageRowDecodeAttempts == 0)
+        #expect(work.requestLedgerRows == 0)
+        #expect(work.reportBuilds == 0)
+        #else
+        let adopted = await current.fetchMetadata()
+        #endif
+        #expect(adopted.catchUpPending)
+        var expected = before
+        if !shouldKeepReport {
+            expected.metadata.previousReportPayload = nil
+        }
+        #expect(adopted == expected.metadata)
+        #expect(await current.rebuildCount == 0)
+        #expect(await current.readSnapshot() == expected)
+        let reopened = CostUsageStore(cacheRoot: fixture.root)
+        let firstView = reopened.syncLoadCodexReadView(calendar: calendar, purpose: .activity)
+        #expect(firstView.previousReport(range: range, rootsFingerprint: roots) == (shouldKeepReport ? retained : nil))
+        #expect(await reopened.readSnapshot() == expected)
+        #expect(await reopened.rebuildCount == 0)
+    }
+
     @Test(arguments: Self.testedPredecessorParserHashes)
     func `compatible predecessor parser hash adopts without rebuilding`(predecessorHash: String) async throws {
         let fixture = try StoreFixture()
@@ -1164,6 +1299,8 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "51c1ffae8e10465f",
+            "f73e4ddd891a7e1f",
             "000d57e92ab78515",
             "1365854c5b67ffb9",
             "3c556c3058ee3a4d",
