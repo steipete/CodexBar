@@ -697,6 +697,7 @@ extension UsageMenuCardView.Model {
         provider: UsageProvider,
         snapshot: UsageSnapshot) -> [NamedRateWindow]
     {
+        // Provider-specific by design: both OpenCode providers publish the synthetic renewal window beside Monthly.
         guard provider == .opencode || provider == .opencodego,
               let monthly = snapshot.tertiary,
               monthly.windowMinutes == ProviderPaceCapability.monthlyWindowSentinelMinutes,
