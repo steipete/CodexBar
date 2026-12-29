@@ -1,4 +1,3 @@
-// not Bend: upstream CodexBar Swift menu and CLI tests.
 import AppKit
 import CodexBarCore
 import Foundation

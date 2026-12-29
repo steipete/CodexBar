@@ -1,5 +1,3 @@
-// not Bend: upstream CodexBar Swift provider descriptor.
-
 public enum PerplexityProviderDescriptor {
     private static let creditLabels = [
         "org-credits": "Organization",

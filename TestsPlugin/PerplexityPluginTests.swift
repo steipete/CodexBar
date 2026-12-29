@@ -1,4 +1,3 @@
-// not Bend: upstream CodexBar Swift plugin test harness.
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking

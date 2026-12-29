@@ -1,4 +1,3 @@
-// not Bend: upstream CodexBar runs bundled providers in JavaScriptCore and QuickJS.
 defineProvider({
   id: "perplexity",
   name: "Perplexity",

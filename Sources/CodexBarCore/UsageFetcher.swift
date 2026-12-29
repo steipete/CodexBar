@@ -1,4 +1,3 @@
-// not Bend: upstream CodexBar Swift usage model.
 import Foundation
 
 public struct RateWindow: Codable, Equatable, Sendable {
