@@ -157,9 +157,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Proton Lumo extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 15_388_638_396_435_547_294)
-        #expect(burnDownFingerprint == 8_810_502_854_486_254_897)
+        // RouterPlus extends the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 7_913_441_411_847_968_023)
+        #expect(burnDownFingerprint == 8_078_501_833_069_779_628)
     }
 
     @Test
@@ -200,6 +200,7 @@ struct ProviderArchitectureGatekeeperTests {
         #expect(Set(descriptors.filter(\.metadata.balanceOnly).map(\.id)) == [
             .deepseek, .deepinfra, .moonshot, .poe, .hyper, .atlascloud, .vercel, .lithosai, .xapi, .linkup, .tinyapi,
             .sailresearch, .sofya, .fal, .flora, .parallel, .siliconflow, .tripo, .meshy, .higgsfield, .lumo,
+            .routerplus,
         ])
         #expect(Set(descriptors.filter(\.metadata.usesDetailBackedWindow).map(\.id)) == [
             .perplexity,

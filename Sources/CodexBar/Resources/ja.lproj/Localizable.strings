@@ -2663,3 +2663,13 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ 課金 · %2$d リクエスト (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ 課金 · %2$d リクエスト (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code からサインアウトしています。`claude auth login` を実行してください。";
+"RouterPlus" = "RouterPlus";
+"Show RouterPlus usage" = "RouterPlus の使用状況を表示";
+"RouterPlus is rate limiting requests. Try again later." = "RouterPlus がリクエストの頻度を制限しています。後でもう一度お試しください。";
+"RouterPlus request failed. Try refreshing later." = "RouterPlus へのリクエストに失敗しました。後でもう一度更新してください。";
+"RouterPlus returned an unrecognized response. Update CodexBar and try again." = "RouterPlus から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
+"RouterPlus did not report an account balance for this key. Use a key from the default workspace." = "RouterPlus はこのキーのアカウント残高を報告しませんでした。デフォルトのワークスペースのキーを使用してください。";
+"RouterPlus serves this account from another region that CodexBar does not support yet." = "RouterPlus はこのアカウントを、CodexBar がまだ対応していない別のリージョンで提供しています。";
+"RouterPlus refused access. Check the key and account restrictions in the RouterPlus console." = "RouterPlus がアクセスを拒否しました。RouterPlus コンソールでキーとアカウントの制限を確認してください。";
+"RouterPlus Pass (last 20)" = "RouterPlus Pass（直近20件）";
+"Attempts" = "試行数";

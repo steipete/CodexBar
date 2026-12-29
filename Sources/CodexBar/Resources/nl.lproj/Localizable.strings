@@ -2660,3 +2660,13 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ in rekening gebracht · %2$d verzoek (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ in rekening gebracht · %2$d verzoeken (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Je bent afgemeld bij Claude Code. Voer `claude auth login` uit.";
+"RouterPlus" = "RouterPlus";
+"Show RouterPlus usage" = "RouterPlus-gebruik tonen";
+"RouterPlus is rate limiting requests. Try again later." = "RouterPlus beperkt het aantal verzoeken. Probeer het later opnieuw.";
+"RouterPlus request failed. Try refreshing later." = "Het RouterPlus-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
+"RouterPlus returned an unrecognized response. Update CodexBar and try again." = "RouterPlus heeft een onbekend antwoord teruggegeven. Werk CodexBar bij en probeer het opnieuw.";
+"RouterPlus did not report an account balance for this key. Use a key from the default workspace." = "RouterPlus heeft geen accountsaldo voor deze sleutel gemeld. Gebruik een sleutel uit de standaardwerkruimte.";
+"RouterPlus serves this account from another region that CodexBar does not support yet." = "RouterPlus bedient dit account vanuit een andere regio die CodexBar nog niet ondersteunt.";
+"RouterPlus refused access. Check the key and account restrictions in the RouterPlus console." = "RouterPlus heeft de toegang geweigerd. Controleer de beperkingen van de sleutel en het account in de RouterPlus-console.";
+"RouterPlus Pass (last 20)" = "RouterPlus Pass (laatste 20)";
+"Attempts" = "Pogingen";

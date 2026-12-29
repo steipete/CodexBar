@@ -2664,3 +2664,13 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ đã tính phí · %2$d yêu cầu (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ đã tính phí · %2$d yêu cầu (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Bạn đã đăng xuất khỏi Claude Code. Hãy chạy `claude auth login`.";
+"RouterPlus" = "RouterPlus";
+"Show RouterPlus usage" = "Hiển thị mức sử dụng RouterPlus";
+"RouterPlus is rate limiting requests. Try again later." = "RouterPlus đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
+"RouterPlus request failed. Try refreshing later." = "Yêu cầu RouterPlus không thành công. Hãy thử làm mới sau.";
+"RouterPlus returned an unrecognized response. Update CodexBar and try again." = "RouterPlus trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+"RouterPlus did not report an account balance for this key. Use a key from the default workspace." = "RouterPlus không báo cáo số dư tài khoản cho khóa này. Hãy dùng khóa từ không gian làm việc mặc định.";
+"RouterPlus serves this account from another region that CodexBar does not support yet." = "RouterPlus phục vụ tài khoản này từ một khu vực khác mà CodexBar chưa hỗ trợ.";
+"RouterPlus refused access. Check the key and account restrictions in the RouterPlus console." = "RouterPlus đã từ chối quyền truy cập. Hãy kiểm tra các hạn chế của khóa và tài khoản trong bảng điều khiển RouterPlus.";
+"RouterPlus Pass (last 20)" = "RouterPlus Pass (20 gần nhất)";
+"Attempts" = "Lần thử";

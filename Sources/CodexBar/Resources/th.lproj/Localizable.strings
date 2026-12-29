@@ -2665,3 +2665,13 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "คุณออกจากระบบ Claude Code แล้ว เรียกใช้ `claude auth login`";
+"RouterPlus" = "RouterPlus";
+"Show RouterPlus usage" = "แสดงการใช้งาน RouterPlus";
+"RouterPlus is rate limiting requests. Try again later." = "RouterPlus กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
+"RouterPlus request failed. Try refreshing later." = "คำขอ RouterPlus ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
+"RouterPlus returned an unrecognized response. Update CodexBar and try again." = "RouterPlus ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
+"RouterPlus did not report an account balance for this key. Use a key from the default workspace." = "RouterPlus ไม่ได้รายงานยอดคงเหลือของบัญชีสำหรับคีย์นี้ โปรดใช้คีย์จากพื้นที่ทำงานเริ่มต้น";
+"RouterPlus serves this account from another region that CodexBar does not support yet." = "RouterPlus ให้บริการบัญชีนี้จากภูมิภาคอื่นที่ CodexBar ยังไม่รองรับ";
+"RouterPlus refused access. Check the key and account restrictions in the RouterPlus console." = "RouterPlus ปฏิเสธการเข้าถึง โปรดตรวจสอบข้อจำกัดของคีย์และบัญชีในคอนโซล RouterPlus";
+"RouterPlus Pass (last 20)" = "RouterPlus Pass (20 รายการล่าสุด)";
+"Attempts" = "จำนวนครั้ง";

@@ -112,6 +112,9 @@ It displays the total balance without inferring a quota or reset.
 [TrustedRouter](trustedrouter.md) reads the current API key's microdollar limit and spend with one fixed-origin
 bearer request. Remaining is the API's reservation-aware amount, without inferred reset dates.
 
+[RouterPlus](routerplus.md) reads the default-workspace USD balance, credited total, and cumulative spend with one
+fixed-origin bearer request, without inferred quotas or reset dates.
+
 [Morse](morse.md) reads the current API key with one fixed-origin bearer request: the account's prepaid balance for
 a key without a spend limit, or the limit, spend, and remaining amount for a key with one.
 

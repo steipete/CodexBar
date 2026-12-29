@@ -778,6 +778,7 @@ struct LocalizationLanguageCatalogTests {
         "Output",
         "Pro",
         "Proton Lumo",
+        "RouterPlus",
         "Select",
         "SiliconFlow",
         "Singapore",

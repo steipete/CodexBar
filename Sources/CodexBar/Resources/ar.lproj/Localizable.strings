@@ -2667,3 +2667,13 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ مفوترة · %2$d طلب (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ مفوترة · %2$d طلبات (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "تم تسجيل الخروج من Claude Code. شغّل `claude auth login`.";
+"RouterPlus" = "RouterPlus";
+"Show RouterPlus usage" = "إظهار استخدام RouterPlus";
+"RouterPlus is rate limiting requests. Try again later." = "يفرض RouterPlus حدًا على عدد الطلبات. حاول لاحقًا.";
+"RouterPlus request failed. Try refreshing later." = "فشل طلب RouterPlus. حاول التحديث لاحقًا.";
+"RouterPlus returned an unrecognized response. Update CodexBar and try again." = "أعاد RouterPlus استجابة غير معروفة. حدّث CodexBar وحاول مجددًا.";
+"RouterPlus did not report an account balance for this key. Use a key from the default workspace." = "لم يُبلغ RouterPlus عن رصيد حساب لهذا المفتاح. استخدم مفتاحًا من مساحة العمل الافتراضية.";
+"RouterPlus serves this account from another region that CodexBar does not support yet." = "يخدم RouterPlus هذا الحساب من منطقة أخرى لا يدعمها CodexBar بعد.";
+"RouterPlus refused access. Check the key and account restrictions in the RouterPlus console." = "رفض RouterPlus الوصول. تحقق من قيود المفتاح والحساب في وحدة تحكم RouterPlus.";
+"RouterPlus Pass (last 20)" = "RouterPlus Pass (آخر 20)";
+"Attempts" = "المحاولات";

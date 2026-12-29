@@ -2669,3 +2669,13 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: účtováno %@ · %d požadavek (%@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: účtováno %@ · požadavků: %d (%@)";
 "Claude Code is signed out. Run `claude auth login`." = "V Claude Code nejste přihlášeni. Spusťte `claude auth login`.";
+"RouterPlus" = "RouterPlus";
+"Show RouterPlus usage" = "Zobrazit využití RouterPlus";
+"RouterPlus is rate limiting requests. Try again later." = "RouterPlus omezuje počet požadavků. Zkuste to znovu později.";
+"RouterPlus request failed. Try refreshing later." = "Požadavek na RouterPlus selhal. Zkuste obnovit později.";
+"RouterPlus returned an unrecognized response. Update CodexBar and try again." = "RouterPlus vrátil nerozpoznanou odpověď. Aktualizujte CodexBar a zkuste to znovu.";
+"RouterPlus did not report an account balance for this key. Use a key from the default workspace." = "RouterPlus neohlásil zůstatek účtu pro tento klíč. Použijte klíč z výchozího pracovního prostoru.";
+"RouterPlus serves this account from another region that CodexBar does not support yet." = "RouterPlus obsluhuje tento účet z jiné oblasti, kterou CodexBar zatím nepodporuje.";
+"RouterPlus refused access. Check the key and account restrictions in the RouterPlus console." = "RouterPlus odmítl přístup. Zkontrolujte omezení klíče a účtu v konzoli RouterPlus.";
+"RouterPlus Pass (last 20)" = "RouterPlus Pass (posledních 20)";
+"Attempts" = "Pokusy";

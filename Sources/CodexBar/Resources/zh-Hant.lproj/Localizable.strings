@@ -2639,3 +2639,13 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code 已登出。請執行 `claude auth login`。";
+"RouterPlus" = "RouterPlus";
+"Show RouterPlus usage" = "顯示 RouterPlus 用量";
+"RouterPlus is rate limiting requests. Try again later." = "RouterPlus 正在限制請求頻率。請稍後再試。";
+"RouterPlus request failed. Try refreshing later." = "RouterPlus 請求失敗。請稍後嘗試重新整理。";
+"RouterPlus returned an unrecognized response. Update CodexBar and try again." = "RouterPlus 傳回了無法辨識的回應。請更新 CodexBar 後再試。";
+"RouterPlus did not report an account balance for this key. Use a key from the default workspace." = "RouterPlus 未回報此金鑰的帳戶餘額。請使用預設工作區中的金鑰。";
+"RouterPlus serves this account from another region that CodexBar does not support yet." = "RouterPlus 從 CodexBar 尚不支援的其他區域為此帳戶提供服務。";
+"RouterPlus refused access. Check the key and account restrictions in the RouterPlus console." = "RouterPlus 拒絕了存取。請在 RouterPlus 主控台中檢查金鑰和帳戶限制。";
+"RouterPlus Pass (last 20)" = "RouterPlus Pass（最近 20 次）";
+"Attempts" = "嘗試次數";
