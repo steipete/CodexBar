@@ -2664,3 +2664,5 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ cobrados · %2$d solicitude (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ cobrados · %2$d solicitudes (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "A sesión de Claude Code está pechada. Executa `claude auth login`.";
+"overview_trend_recorded_only" = "Só rexistros dispoñibles";
+"overview_trend_recorded_help" = "Mostra os tokens diarios rexistrados dos provedores activados. As datas sen rexistros quedan baleiras e algúns provedores informan dos días UTC completos máis tarde.";

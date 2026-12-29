@@ -2667,3 +2667,5 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "คุณออกจากระบบ Claude Code แล้ว เรียกใช้ `claude auth login`";
+"overview_trend_recorded_only" = "เฉพาะบันทึกที่มีอยู่";
+"overview_trend_recorded_help" = "แสดงโทเค็นรายวันที่บันทึกไว้สำหรับผู้ให้บริการที่เปิดใช้งาน วันที่ไม่มีบันทึกจะว่างไว้ และผู้ให้บริการบางรายจะรายงานวัน UTC ที่เสร็จสมบูรณ์ในภายหลัง";

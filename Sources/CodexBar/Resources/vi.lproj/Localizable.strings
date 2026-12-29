@@ -2666,3 +2666,5 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ đã tính phí · %2$d yêu cầu (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ đã tính phí · %2$d yêu cầu (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Bạn đã đăng xuất khỏi Claude Code. Hãy chạy `claude auth login`.";
+"overview_trend_recorded_only" = "Chỉ dữ liệu đã ghi nhận";
+"overview_trend_recorded_help" = "Hiển thị token hằng ngày đã ghi nhận cho các nhà cung cấp đang bật. Ngày không có dữ liệu sẽ để trống và một số nhà cung cấp báo cáo ngày UTC hoàn tất sau.";

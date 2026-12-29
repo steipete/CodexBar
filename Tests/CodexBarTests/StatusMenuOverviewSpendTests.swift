@@ -872,4 +872,252 @@ extension StatusMenuTests {
         #expect(hasShareAction == hasSpendSummary)
         return hasSpendSummary
     }
+
+    @Test
+    func `overview menu places token chart above provider rows and Usage and Spend below`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.selectedMenuProvider = .codex
+        settings.mergedMenuLastSelectedWasOverview = true
+        settings.costUsageEnabled = true
+        enableTestProviders([.codex, .claude], settings: settings)
+
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        let now = Date()
+        let components = settings.costUsageBucketCalendar.dateComponents([.year, .month, .day], from: now)
+        let day = try String(
+            format: "%04d-%02d-%02d",
+            #require(components.year),
+            #require(components.month),
+            #require(components.day))
+        store._setTokenSnapshotForTesting(CostUsageTokenSnapshot(
+            sessionTokens: 250,
+            sessionCostUSD: 2.5,
+            last30DaysTokens: 250,
+            last30DaysCostUSD: 2.5,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                .init(
+                    date: day,
+                    inputTokens: 150,
+                    outputTokens: 100,
+                    totalTokens: 250,
+                    requestCount: 1,
+                    costUSD: 2.5,
+                    modelsUsed: ["test-model"],
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: now), provider: .codex)
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+
+        let menu = controller.makeMenu()
+        controller.menuWillOpen(menu)
+        let ids = menu.items.compactMap { $0.representedObject as? String }
+        let chartIndex = try #require(ids.firstIndex(of: "overviewTokenTrend"))
+        let firstProviderIndex = try #require(ids.firstIndex { $0.hasPrefix("overviewRow-") })
+        let summaryIndex = try #require(ids.firstIndex(of: "overviewSpendSummary"))
+        let shareIndex = try #require(ids.firstIndex(of: "overviewShareStats"))
+        #expect(chartIndex < firstProviderIndex)
+        #expect(firstProviderIndex < summaryIndex)
+        #expect(summaryIndex < shareIndex)
+
+        // Clearing token history omits the chart while keeping provider rows and Usage & Spend.
+        store._setTokenSnapshotForTesting(nil, provider: .codex)
+        let menuWithoutHistory = controller.makeMenu()
+        controller.menuWillOpen(menuWithoutHistory)
+        let idsWithoutHistory = menuWithoutHistory.items.compactMap { $0.representedObject as? String }
+        #expect(!idsWithoutHistory.contains("overviewTokenTrend"))
+        #expect(idsWithoutHistory.contains { $0.hasPrefix("overviewRow-") })
+        #expect(idsWithoutHistory.contains("overviewSpendSummary"))
+    }
+
+    @Test
+    func `overview token chart renders without quota rows and invalidates across reporting day changes`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.costUsageEnabled = true
+        settings.costUsageBucketTimeZoneIdentifier = "UTC"
+        enableTestProviders([.claude, .pi], settings: settings)
+
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        store._setSnapshotForTesting(nil, provider: .codex)
+        store._setSnapshotForTesting(nil, provider: .claude)
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        let dayOne = try #require(utc.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 12)))
+        let dayTwo = try #require(utc.date(from: DateComponents(year: 2026, month: 3, day: 11, hour: 1)))
+        var currentNow = dayOne
+
+        store._setTokenSnapshotForTesting(CostUsageTokenSnapshot(
+            sessionTokens: 180,
+            sessionCostUSD: 0.9,
+            last30DaysTokens: 180,
+            last30DaysCostUSD: 0.9,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                .init(
+                    date: "2026-03-10",
+                    inputTokens: 100,
+                    outputTokens: 80,
+                    totalTokens: 180,
+                    requestCount: 1,
+                    costUSD: 0.9,
+                    modelsUsed: ["test-model"],
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: dayOne), provider: .pi)
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+        controller.overviewNow = { currentNow }
+        settings.mergedMenuLastSelectedWasOverview = true
+
+        let earliestDayOne = try #require(utc.date(from: DateComponents(year: 2026, month: 3, day: 4)))
+        controller.overviewTrendSelectionState.selection.pinned = earliestDayOne
+
+        let menu = controller.makeMenu()
+        controller.menuWillOpen(menu)
+        let ids = menu.items.compactMap { $0.representedObject as? String }
+        #expect(ids.contains("overviewTokenTrend"))
+        #expect(!ids.contains("overviewEmptyState"))
+        #expect(controller.overviewTrendSelectionState.selection.pinned == earliestDayOne)
+        #expect(!controller.overviewReportingDayChanged(in: menu))
+        #expect(controller.menuOverviewReportingDays[ObjectIdentifier(menu)]?.contains("|2026-03-10|") == true)
+
+        currentNow = dayTwo
+        #expect(controller.overviewReportingDayChanged(in: menu))
+
+        // Reopening Overview rebuilds the chart with the new reporting day (`Mar 5 – Mar 11`),
+        // dropping the stale `Mar 4` pin and updating the menu's recorded reporting day.
+        controller.menuWillOpen(menu)
+        #expect(controller.overviewTrendSelectionState.selection.pinned == nil)
+        #expect(!controller.overviewReportingDayChanged(in: menu))
+        #expect(controller.menuOverviewReportingDays[ObjectIdentifier(menu)]?.contains("|2026-03-11|") == true)
+        let reopenedModel = controller.overviewSpendDashboardModel(
+            providers: [.claude, .pi],
+            includeOverviewTrend: true,
+            now: controller.overviewNow())
+        #expect(reopenedModel.overviewTrend?.week.buckets.last?.date == utc.startOfDay(for: dayTwo))
+    }
+
+    @Test
+    func `same-day spend dashboard publication updates invalidate reopened and cached Overview tabs`() async throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.costUsageEnabled = true
+        settings.costUsageBucketTimeZoneIdentifier = "UTC"
+        settings.selectedMenuProvider = .codex
+        settings.mergedMenuLastSelectedWasOverview = true
+        enableTestProviders([.codex, .claude], settings: settings)
+
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        let day = try #require(utc.date(from: DateComponents(year: 2026, month: 3, day: 11, hour: 12)))
+        let request = await SpendDashboardSource.makeRequest(
+            settings: settings,
+            store: store,
+            mode: .captureOnly,
+            now: day)
+        store.spendDashboardPublication = SpendDashboardPublication(
+            revision: 1,
+            generation: 1,
+            configuration: request.configuration,
+            loadedAt: day,
+            isRefreshing: true,
+            inputs: [],
+            sources: [])
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+        controller.overviewNow = { day }
+
+        let menu = controller.makeMenu()
+        controller.menuWillOpen(menu)
+        let initialIDs = menu.items.compactMap { $0.representedObject as? String }
+        #expect(!initialIDs.contains("overviewTokenTrend"))
+
+        // Publish a same-day shared spend dashboard update without changing regular usage snapshots.
+        let codexSnapshot = CostUsageTokenSnapshot(
+            sessionTokens: 120,
+            sessionCostUSD: 1.2,
+            last30DaysTokens: 120,
+            last30DaysCostUSD: 1.2,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                .init(
+                    date: "2026-03-11",
+                    inputTokens: 80,
+                    outputTokens: 40,
+                    totalTokens: 120,
+                    requestCount: 1,
+                    costUSD: 1.2,
+                    modelsUsed: ["test-model"],
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: day)
+        store.spendDashboardPublication = SpendDashboardPublication(
+            revision: 2,
+            generation: 1,
+            configuration: request.configuration,
+            loadedAt: day,
+            isRefreshing: false,
+            inputs: [
+                SpendDashboardModel.ProviderInput(
+                    id: "codex:cached",
+                    provider: .codex,
+                    displayName: "Codex",
+                    snapshot: codexSnapshot),
+            ],
+            sources: [
+                SpendSourcePublication(
+                    id: "codex:cached",
+                    provider: .codex,
+                    displayName: "Codex",
+                    role: .subscription,
+                    state: .available),
+            ])
+
+        #expect(controller.overviewReportingDayChanged(in: menu))
+        #expect(controller.reusableMergedSwitcherContent(
+            for: .overview,
+            in: menu,
+            menuWidth: 310,
+            codexAccountDisplay: controller.lastCodexAccountMenuDisplay,
+            tokenAccountDisplay: controller.lastTokenAccountMenuDisplay) == nil)
+
+        controller.menuWillOpen(menu)
+        let updatedIDs = menu.items.compactMap { $0.representedObject as? String }
+        #expect(updatedIDs.contains("overviewTokenTrend"))
+        #expect(!controller.overviewReportingDayChanged(in: menu))
+    }
 }

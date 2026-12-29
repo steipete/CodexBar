@@ -2664,3 +2664,5 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot : %1$@ facturés · %2$d requête (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot : %1$@ facturés · %2$d requêtes (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Vous êtes déconnecté de Claude Code. Exécutez `claude auth login`.";
+"overview_trend_recorded_only" = "Données enregistrées uniquement";
+"overview_trend_recorded_help" = "Affiche les jetons quotidiens enregistrés pour les fournisseurs activés. Les jours sans enregistrement restent vides et certains fournisseurs publient les jours UTC complets plus tard.";

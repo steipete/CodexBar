@@ -164,6 +164,7 @@ extension StatusItemController {
         if self.openMenus.isEmpty {
             self.cancelMergedSwitcherSiblingWarmup()
             self.resetClaudeSwapAccountInspection()
+            self.overviewTrendSelectionState.selection.hovered = nil
         }
     }
 
@@ -263,6 +264,7 @@ extension StatusItemController {
                     width: context.menuWidth)
                 self.addSwitcher(view, to: menu)
                 self.rememberMergedSwitcherState(context.switcherSelection, includesOverview: includesOverview)
+                self.recordOverviewReportingDay(for: menu, selection: context.switcherSelection)
                 if self.addCachedMergedSwitcherContent(
                     for: context.switcherSelection,
                     to: menu,
@@ -272,6 +274,8 @@ extension StatusItemController {
                 {
                     return
                 }
+            } else {
+                self.recordOverviewReportingDay(for: menu, selection: context.switcherSelection)
             }
             self.lastCodexAccountMenuDisplay = context.codexAccountDisplay
             self.lastTokenAccountMenuDisplay = context.tokenAccountDisplay
@@ -323,51 +327,43 @@ extension StatusItemController {
         menuWidth: CGFloat,
         captureMenu interactionMenu: NSMenu)
     {
+        let t0 = CACurrentMediaTime()
         let providerScopes = self.overviewProviderScopes(enabledProviders: enabledProviders)
         let rows = self.store.mergedOverviewRows(
             for: providerScopes.visible,
             claudeSwapInspectedAccountID: self.claudeSwapInspectedAccountID)
-        guard !rows.isEmpty else {
+        let spendProviders = providerScopes.spend
+        let spendProviderCount = self.overviewSpendSubscriptionCount(providers: spendProviders)
+        let spendModel = !spendProviders.isEmpty
+            ? self.overviewSpendDashboardModel(
+                providers: spendProviders,
+                includeOverviewTrend: true,
+                now: self.overviewNow())
+            : nil
+        let trend = spendModel?.overviewTrend
+        guard !rows.isEmpty || trend != nil else {
             self.addOverviewEmptyState(to: menu, enabledProviders: enabledProviders)
             return
         }
-
-        let t0 = CACurrentMediaTime()
         defer { self.logChartRenderDurationIfSlow("addOverviewRows(\(rows.count))", startedAt: t0) }
 
-        let spendProviders = providerScopes.spend
-        let spendProviderCount = self.overviewSpendSubscriptionCount(providers: spendProviders)
-        if spendProviderCount > 0 {
-            let spendModel = self.overviewSpendDashboardModel(providers: spendProviders)
-            let knownCounts = self.overviewSpendKnownSubscriptionCounts(
-                providers: spendProviders,
-                model: spendModel)
-            let spendSummary = OverviewSpendSummary(
-                model: spendModel,
-                providerCount: spendProviderCount,
-                knownCostProviderCount: knownCounts.cost,
-                knownTokenProviderCount: knownCounts.tokens)
-            let summaryItem = self.makeMenuCardItem(
-                OverviewSpendSummaryCardView(
-                    summary: spendSummary,
-                    days: spendModel.requestedDays,
-                    width: menuWidth),
-                id: "overviewSpendSummary",
+        if let trend {
+            self.overviewTrendSelectionState.reconcile(with: trend)
+            let chart = OverviewTokenTrendView(
+                trend: trend,
+                selectionState: self.overviewTrendSelectionState)
+                .padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
+                .padding(.vertical, 8)
+                .frame(width: menuWidth, alignment: .leading)
+            let chartItem = self.makeMenuCardItem(
+                chart,
+                id: "overviewTokenTrend",
                 width: menuWidth,
-                heightCacheScope: "overviewSpendSummary",
-                heightCacheFingerprint: [
-                    spendSummary.primarySpendText,
-                    spendSummary.providerCoverageText,
-                    spendSummary.tokenText ?? "",
-                    spendSummary.historyCoverageText,
-                    spendSummary.pricingCoverageText,
-                    spendSummary.provenanceText,
-                ].joined(separator: "|"))
-            menu.addItem(summaryItem)
-            if let shareItem = self.makeOverviewShareStatsMenuItem(model: spendModel) {
-                menu.addItem(shareItem)
-            }
-            menu.addItem(.separator())
+                heightCacheScope: "overviewTokenTrend",
+                heightCacheFingerprint: String(trend.providers.count),
+                containsInteractiveControls: true)
+            menu.addItem(chartItem)
+            if !rows.isEmpty { menu.addItem(.separator()) }
         }
 
         for (index, row) in rows.enumerated() {
@@ -427,6 +423,38 @@ extension StatusItemController {
                 item.action = #selector(self.selectOverviewProvider(_:))
             }
             menu.addItem(item)
+        }
+
+        if spendProviderCount > 0, let spendModel {
+            let knownCounts = self.overviewSpendKnownSubscriptionCounts(
+                providers: spendProviders,
+                model: spendModel)
+            let spendSummary = OverviewSpendSummary(
+                model: spendModel,
+                providerCount: spendProviderCount,
+                knownCostProviderCount: knownCounts.cost,
+                knownTokenProviderCount: knownCounts.tokens)
+            let summaryItem = self.makeMenuCardItem(
+                OverviewSpendSummaryCardView(
+                    summary: spendSummary,
+                    days: spendModel.requestedDays,
+                    width: menuWidth),
+                id: "overviewSpendSummary",
+                width: menuWidth,
+                heightCacheScope: "overviewSpendSummary",
+                heightCacheFingerprint: [
+                    spendSummary.primarySpendText,
+                    spendSummary.providerCoverageText,
+                    spendSummary.tokenText ?? "",
+                    spendSummary.historyCoverageText,
+                    spendSummary.pricingCoverageText,
+                    spendSummary.provenanceText,
+                ].joined(separator: "|"))
+            if !rows.isEmpty || trend != nil { menu.addItem(.separator()) }
+            menu.addItem(summaryItem)
+            if let shareItem = self.makeOverviewShareStatsMenuItem(model: spendModel) {
+                menu.addItem(shareItem)
+            }
         }
     }
 

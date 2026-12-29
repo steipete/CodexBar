@@ -2664,3 +2664,5 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ debiterat · %2$d begäran (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ debiterat · %2$d förfrågningar (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Du är utloggad från Claude Code. Kör `claude auth login`.";
+"overview_trend_recorded_only" = "Endast tillgängliga poster";
+"overview_trend_recorded_help" = "Visar dagliga tokens registrerade för aktiverade leverantörer. Datum utan poster förblir tomma och vissa leverantörer rapporterar avslutade UTC-dagar senare.";

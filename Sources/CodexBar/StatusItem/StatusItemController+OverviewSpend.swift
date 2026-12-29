@@ -255,6 +255,7 @@ extension StatusItemController {
 
     func overviewSpendDashboardModel(
         providers: [UsageProvider],
+        includeOverviewTrend: Bool = false,
         now: Date = Date()) -> SpendDashboardModel
     {
         let publication = self.store.spendDashboardPublication
@@ -279,6 +280,7 @@ extension StatusItemController {
                 preferredCurrencyCode: self.settings.preferredCurrencyCode,
                 hiddenSourceIDs: Set(self.settings.spendDashboardHiddenSourceIDs),
                 hideNativeCodexWhenOpenCodexPresent: self.settings.hideNativeCodexCostWhenOpenCodexPresent,
+                includeOverviewTrend: includeOverviewTrend,
                 providerScope: Set(providers))
         }
         let inputs = providers.compactMap { provider -> SpendDashboardModel.ProviderInput? in
@@ -298,6 +300,7 @@ extension StatusItemController {
             reportingPeriod: self.settings.costReportingPeriod,
             now: now,
             calendar: self.settings.costUsageBucketCalendar,
-            preferredCurrencyCode: self.settings.preferredCurrencyCode)
+            preferredCurrencyCode: self.settings.preferredCurrencyCode,
+            includeOverviewTrend: includeOverviewTrend)
     }
 }
