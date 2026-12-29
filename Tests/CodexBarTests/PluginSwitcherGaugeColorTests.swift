@@ -58,6 +58,75 @@ struct PluginSwitcherGaugeColorTests {
         #expect(view._test_quotaIndicatorColors().last == Self.nsColor(tint))
     }
 
+    @Test
+    func `plugin switcher does not retain plugin runtime and still honors overrides`() throws {
+        defer { ProviderAccentPalette._test_reset() }
+        let fixture = try UserProviderPluginTests.Fixture()
+        defer { fixture.remove() }
+        let pluginID = try #require(ProviderInstanceID(rawValue: "accent-meter"))
+        weak var retainedRuntime: ProviderPluginRuntime?
+        let view: ProviderSwitcherView
+        do {
+            let plugin = try fixture.loader(transport: UserProviderPluginTests.RecordingTransport(responseJSON: "{}"))
+                .load(fileURL: fixture.write(name: "accent.js", source: Self.pluginSource))
+            retainedRuntime = plugin.runtime
+            view = Self.switcher(plugin: plugin)
+        }
+        #expect(retainedRuntime == nil)
+        let tint = try #require(ProviderColor(hexString: "#336699"))
+        #expect(view._test_quotaIndicatorColors().last == Self.nsColor(tint))
+
+        ProviderAccentPalette.apply(config: CodexBarConfig(providers: [
+            ProviderConfig(id: pluginID, accentColor: "#FF0000"),
+        ]))
+        view.updateQuotaIndicators()
+        #expect(view._test_quotaIndicatorColors().last == Self.nsColor(ProviderColor(hex: 0xFF0000)))
+    }
+
+    @Test
+    func `saved accent is recovered when plugin discovery loads a retained config record`() throws {
+        defer { ProviderAccentPalette._test_reset() }
+        let fixture = try UserProviderPluginTests.Fixture()
+        defer { fixture.remove() }
+        let unavailableRaw = Data("""
+        {
+          "version": 1,
+          "providers": [
+            { "id": "accent-meter", "enabled": true, "accentColor": "#FF0000" }
+          ]
+        }
+        """.utf8)
+        let opaqueRaw = Data("""
+        {
+          "version": 1,
+          "providers": [
+            { "id": "accent-meter", "enabled": true, "accentColor": "#FF0000", "futureField": 1 }
+          ]
+        }
+        """.utf8)
+        let unavailableConfig = try CodexBarConfig.decode(from: unavailableRaw)
+        let opaqueConfig = try CodexBarConfig.decode(from: opaqueRaw)
+        let pluginID = try #require(ProviderInstanceID(rawValue: "accent-meter"))
+        #expect(unavailableConfig.providers.isEmpty)
+        #expect(opaqueConfig.providers.isEmpty)
+        #expect(ProviderAccentColors.overrides(in: unavailableConfig).isEmpty)
+        #expect(ProviderAccentColors.overrides(in: opaqueConfig).isEmpty)
+
+        _ = try fixture.write(name: "accent.js", source: Self.pluginSource)
+        let plugin = try #require(UserProviderPluginRegistry.refresh(
+            loader: fixture.loader(transport: UserProviderPluginTests.RecordingTransport(responseJSON: "{}")))
+            .first?.plugin)
+        #expect(unavailableConfig.providers.isEmpty)
+        #expect(opaqueConfig.providers.isEmpty)
+        #expect(ProviderAccentColors.overrides(in: unavailableConfig)[pluginID] == ProviderColor(hex: 0xFF0000))
+        #expect(ProviderAccentColors.overrides(in: opaqueConfig)[pluginID] == ProviderColor(hex: 0xFF0000))
+
+        ProviderAccentPalette.apply(config: unavailableConfig)
+        let view = Self.switcher(plugin: plugin)
+        #expect(ProviderAccentPalette.color(for: plugin) == ProviderColor(hex: 0xFF0000))
+        #expect(view._test_quotaIndicatorColors().last == Self.nsColor(ProviderColor(hex: 0xFF0000)))
+    }
+
     private static func switcher(plugin: UserProviderPlugin) -> ProviderSwitcherView {
         ProviderSwitcherView(
             providers: [.codex],

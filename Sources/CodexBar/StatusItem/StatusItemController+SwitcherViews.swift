@@ -10,7 +10,7 @@ enum ProviderSwitcherSelection: Hashable {
 final class ProviderSwitcherView: NSView {
     private struct Segment {
         let selection: ProviderSwitcherSelection
-        let plugin: UserProviderPlugin?
+        let pluginTint: ProviderColor?
         let image: NSImage?
         let title: String
     }
@@ -71,14 +71,14 @@ final class ProviderSwitcherView: NSView {
             icon?.size = NSSize(width: 16, height: 16)
             return Segment(
                 selection: .provider(provider.instanceID),
-                plugin: nil,
+                pluginTint: nil,
                 image: icon,
                 title: fullTitle)
         }
         segments.append(contentsOf: pluginProviders.map { plugin in
             Segment(
                 selection: .provider(plugin.manifest.id),
-                plugin: plugin,
+                pluginTint: ProviderAccentPalette.manifestColor(for: plugin),
                 image: showsIcons ? Self.pluginSwitcherImage(plugin, iconProvider: pluginIconProvider) : nil,
                 title: plugin.manifest.name)
         })
@@ -93,7 +93,7 @@ final class ProviderSwitcherView: NSView {
             segments.insert(
                 Segment(
                     selection: .overview,
-                    plugin: nil,
+                    pluginTint: nil,
                     image: overviewIcon,
                     title: L("Overview")),
                 at: 0)
@@ -830,11 +830,16 @@ extension ProviderSwitcherView {
     }
 
     private static func quotaIndicatorColor(for segment: Segment) -> NSColor {
-        let color: ProviderColor? = if let provider = segment.selection.provider {
-            ProviderAccentPalette.color(for: provider)
-        } else if let plugin = segment.plugin {
-            ProviderAccentPalette.color(for: plugin)
-        } else {
+        let color: ProviderColor? = switch segment.selection {
+        case let .provider(instanceID):
+            if let provider = instanceID.firstPartyProvider {
+                ProviderAccentPalette.color(for: provider)
+            } else if let pluginTint = segment.pluginTint {
+                ProviderAccentPalette.color(forPluginID: instanceID, manifestTint: pluginTint)
+            } else {
+                nil
+            }
+        case .overview:
             nil
         }
         guard let color else { return .secondaryLabelColor }
