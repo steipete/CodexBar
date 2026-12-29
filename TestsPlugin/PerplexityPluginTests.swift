@@ -7,6 +7,11 @@ import Testing
 
 struct PerplexityPluginTests {
     private static let domains: Set<String> = ["www.perplexity.ai", "console.perplexity.ai", "perplexity.ai"]
+    private static let allowancePath = "/rest/billing/quota/transparent-allowances"
+    private static let consumerCredits = """
+    {"balance_cents":95,"renewal_date_ts":1900000000,"current_period_purchased_cents":0,
+     "total_usage_cents":10,"credit_grants":[{"type":"recurring","amount_cents":100}],"org_pool_draws_cents":5}
+    """
     private static let groups = #"""
     {"orgs":[{"api_org_id":"sandbox","display_name":"Sandbox"},
     {"api_org_id":"primary","display_name":"Production","is_default_org":true}]}
@@ -160,10 +165,7 @@ struct PerplexityPluginTests {
     func `engineering free usage is independent of personal and organization credits`(
         engine: ProviderPluginEngineKind) async throws
     {
-        let credits = """
-        {"balance_cents":95,"renewal_date_ts":1900000000,"current_period_purchased_cents":0,
-         "total_usage_cents":10,"credit_grants":[{"type":"recurring","amount_cents":100}],"org_pool_draws_cents":5}
-        """
+        let credits = Self.consumerCredits
         let valid = """
         {"allowances":[{"scope":"other","used_cents":1,"limit_cents":2},
         {"scope":"perplexity_for_eng","used_cents":25.25,"limit_cents":200,"reset_date":null}]}
@@ -186,6 +188,17 @@ struct PerplexityPluginTests {
                 #expect(windows.last?.window.resetDescription == "25/200 credits")
             }
         }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `allowance timeout keeps the paid credit windows`(engine: ProviderPluginEngineKind) async throws {
+        let transport = ConsoleTransport(consumerBody: Self.consumerCredits, allowanceError: URLError(.timedOut))
+        let usage = try await Self.fetch(engine: engine, transport: transport)
+        #expect(usage.primary?.usedPercent == 10)
+        #expect(usage.extraRateWindows?.map(\.title) == ["Organization"])
+        let requests = await transport.requests
+        #expect(requests.count == 2)
+        #expect(requests.last?.url?.path == Self.allowancePath)
     }
 
     private static func broker(staleConsole: Bool = false) -> ProviderPluginCookieBroker {
@@ -247,6 +260,7 @@ struct PerplexityPluginTests {
         let detail: String?
         let consumerBody: String
         let allowance: String?
+        let allowanceError: URLError?
         let delay: Duration?
         let staleAtDetail: Bool
         var requests: [URLRequest] = []
@@ -258,6 +272,7 @@ struct PerplexityPluginTests {
             detail: String? = nil,
             consumerBody: String = #"{"detail":{"error_code":"no_ubb_customer"}}"#,
             allowance: String? = nil,
+            allowanceError: URLError? = nil,
             delay: Duration? = nil,
             staleAtDetail: Bool = false)
         {
@@ -265,6 +280,7 @@ struct PerplexityPluginTests {
             self.detail = detail
             self.consumerBody = consumerBody
             self.allowance = allowance
+            self.allowanceError = allowanceError
             self.delay = delay
             self.staleAtDetail = staleAtDetail
         }
@@ -276,10 +292,11 @@ struct PerplexityPluginTests {
             let body: String
             if url.path == "/rest/billing/quota/transparent-allowances" {
                 #expect(url.host == "www.perplexity.ai")
+                if let allowanceError = self.allowanceError { throw allowanceError }
                 status = 200
                 body = try #require(self.allowance)
             } else if url.host == "www.perplexity.ai" {
-                status = self.allowance == nil ? 404 : 200
+                status = self.allowance == nil && self.allowanceError == nil ? 404 : 200
                 body = self.consumerBody
             } else if request
                 .value(forHTTPHeaderField: "Cookie") == "authjs.session-token=fixture-stale-console-session",
