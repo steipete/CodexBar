@@ -5,6 +5,9 @@ struct DashboardAccountsInput: Sendable {
     let accounts: [ProviderAccountUsageSnapshot]?
     let adapterError: String?
     let weeklyWorkDays: Int?
+    /// Labels that use the names the user gave accounts, by opaque ID. Names can be private, so only
+    /// `.full` shows these.
+    var fullLabels: [String: String] = [:]
 }
 
 /// Projects the CLI's provider usage and cost payloads into the stable,
@@ -154,7 +157,9 @@ enum DashboardSnapshotBuilder {
                     identityMode: identityMode,
                     weeklyWorkDays: accountCollection?.weeklyWorkDays,
                     generatedAt: generatedAt,
-                    privateLabel: accountPayloads != nil && identityMode != .full ? "Account \(index + 1)" : nil)
+                    privateLabel: accountPayloads != nil && identityMode != .full ? "Account \(index + 1)" : nil,
+                    fullLabel: identityMode == .full
+                        ? accountCollection?.fullLabels[account.id.opaqueID] : nil)
             }
             : nil
         return DashboardProviderPayload(
@@ -275,7 +280,8 @@ enum DashboardSnapshotBuilder {
         identityMode: DashboardIdentityMode,
         weeklyWorkDays: Int?,
         generatedAt: Date,
-        privateLabel: String? = nil) -> DashboardAccountPayload
+        privateLabel: String? = nil,
+        fullLabel: String? = nil) -> DashboardAccountPayload
     {
         // Source identity stays separate from aliases and disambiguated workspace labels.
         let sourceEmail: String? = {
@@ -301,7 +307,7 @@ enum DashboardSnapshotBuilder {
             identityMode: identityMode)
         return DashboardAccountPayload(
             id: "\(account.id.source):\(account.id.opaqueID)",
-            label: privateLabel ?? label,
+            label: privateLabel ?? fullLabel ?? label,
             active: account.isActive,
             identity: identity,
             windows: self.makeWindows(provider: account.provider, usage: account.snapshot),

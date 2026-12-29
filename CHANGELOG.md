@@ -5,6 +5,7 @@
 ### Added
 
 - Alibaba Token Plan and Qwen Cloud: show purchased add-on credits as a separate bar, with the balance and the next expiry (#5866). Thanks @cho-minsung for the request!
+- CLI: `codexbar dashboard --identity full` labels a renamed Codex account with the name you gave it. Redacted output never includes the name.
 
 ### Changed
 

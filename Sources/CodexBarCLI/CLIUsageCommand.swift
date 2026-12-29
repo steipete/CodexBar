@@ -270,10 +270,12 @@ extension CodexBarCLI {
             let projection = tokenContext.visibleCodexAccounts()
             let accounts = projection.visibleAccounts
             let selections: [CodexVisibleAccount?] = accounts.isEmpty ? [nil] : accounts.map { Optional($0) }
+            // Names are for dashboard rows only. Usage text and cache keys keep the account's own identity.
+            let named = projection.applyingCustomNames(tokenContext.codexAccountNames).visibleAccounts
             return await Self.collectAccountUsage(
                 provider: provider,
                 // Provider-specific by design: Codex profiles use durable source IDs, not token-account UUIDs.
-                accounts: selections.map { $0.map(DashboardUsageAccount.codex) },
+                accounts: named.isEmpty ? [nil] : named.map(DashboardUsageAccount.codex),
                 inventoryIncomplete: projection.hasUnreadableAddedAccountStore,
                 publishPartial: publishPartial)
             { index in

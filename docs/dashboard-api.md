@@ -84,6 +84,16 @@ errors, independently of the app privacy setting. This includes the selected pro
 explicitly includes emails, aliases and error details. `--identity redacted` retains masked email domains and plan
 labels, but keeps labels neutral and errors generic. Numbering follows discovery order; correlate accounts by ID.
 
+A Codex account renamed in Settings uses that name as its `label` whenever the effective identity mode is full, in
+saved and live rows. That includes ordinary `codexbar dashboard` without `--identity`, and ordinary `codexbar serve`
+without it while **Hide personal information** is off. Redacted snapshots and the no-identity default of
+`--all-accounts` never include the name.
+
+Names belong to a login and workspace. When an account saved by an older version has no workspace ID in its metadata,
+saved rows take the ID recorded with that account's saved usage. If there is none, or the records disagree, they use
+the name given to that saved account before its workspace was known, or else the default label. Saved rows never read
+credential files to find a name, so live `--all-accounts` rows can show one that saved rows don't.
+
 Managed Codex IDs remain `codex-managed:<uuid>` in both modes and survive promotion to the live source. Token
 accounts use persisted UUIDs. Other Codex IDs hash durable source metadata (normalized profile-home path or live
 workspace ID); they never expose raw paths, emails, cache keys or credential fingerprints. Moving a profile home
