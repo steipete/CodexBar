@@ -83,7 +83,11 @@ Expanded snapshots default to no identity, neutral numbered account labels, and 
 errors, independently of the app privacy setting. This includes the selected provider row. `--identity full`
 explicitly includes emails, aliases and error details. `--identity redacted` retains masked email domains and plan
 labels, but keeps labels neutral and errors generic. Numbering follows discovery order; correlate accounts by ID.
-A Codex account renamed in Settings uses that name as its label with `--identity full`.
+
+A Codex account renamed in Settings uses that name as its `label` whenever the effective identity mode is full, in
+saved and live rows. That includes ordinary `codexbar dashboard` without `--identity`, and ordinary `codexbar serve`
+without it while **Hide personal information** is off. Redacted snapshots and the no-identity default of
+`--all-accounts` never include the name.
 
 Managed Codex IDs remain `codex-managed:<uuid>` in both modes and survive promotion to the live source. Token
 accounts use persisted UUIDs. Other Codex IDs hash durable source metadata (normalized profile-home path or live

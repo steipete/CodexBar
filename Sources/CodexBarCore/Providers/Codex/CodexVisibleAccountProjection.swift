@@ -116,20 +116,23 @@ public struct CodexVisibleAccount: Equatable, Identifiable, Sendable {
 
     static func disambiguating(_ accounts: [Self]) -> [Self] {
         var result = accounts
-        var groups: [String: [Int]] = [:]
         for index in result.indices {
             result[index].displayDiscriminator = nil
-            groups[result[index].menuDisplayName.lowercased(), default: []].append(index)
         }
-        for indices in groups.values where indices.count > 1 {
-            let identities = indices.map { result[$0].displayIdentity }
-            let counts = identities.reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
-            for (index, identity) in zip(indices, identities) {
-                // Workspace identity survives active-account changes and promotion to the system account.
-                // Hash it rather than exposing any part of the provider ID or a profile's filesystem path.
-                let input = counts[identity] == 1 ? identity : "\(identity)\0\(result[index].displaySourceIdentity)"
-                result[index].displayDiscriminator = SHA256.hash(data: Data(input.utf8))
-                    .prefix(4).map { String(format: "%02x", $0) }.joined()
+        // The menu omits a Personal workspace, so a custom name can match a full title but no menu title.
+        for title in [\Self.menuDisplayName, \Self.displayName] {
+            let groups = Dictionary(grouping: result.indices) { result[$0][keyPath: title].lowercased() }
+            for indices in groups.values where indices.count > 1 {
+                let identities = indices.map { result[$0].displayIdentity }
+                let counts = identities.reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
+                for (index, identity) in zip(indices, identities) {
+                    // Workspace identity survives active-account changes and promotion to the system account.
+                    // Hash it rather than exposing any part of the provider ID or a profile's filesystem path.
+                    let input = counts[identity] == 1
+                        ? identity : "\(identity)\0\(result[index].displaySourceIdentity)"
+                    result[index].displayDiscriminator = SHA256.hash(data: Data(input.utf8))
+                        .prefix(4).map { String(format: "%02x", $0) }.joined()
+                }
             }
         }
         return result

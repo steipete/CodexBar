@@ -5,8 +5,9 @@ struct DashboardAccountsInput: Sendable {
     let accounts: [ProviderAccountUsageSnapshot]?
     let adapterError: String?
     let weeklyWorkDays: Int?
-    /// Names the user gave accounts, by opaque ID. They can be private, so only `.full` shows them.
-    var customLabels: [String: String] = [:]
+    /// Labels that use the names the user gave accounts, by opaque ID. Names can be private, so only
+    /// `.full` shows these.
+    var fullLabels: [String: String] = [:]
 }
 
 /// Projects the CLI's provider usage and cost payloads into the stable,
@@ -157,8 +158,8 @@ enum DashboardSnapshotBuilder {
                     weeklyWorkDays: accountCollection?.weeklyWorkDays,
                     generatedAt: generatedAt,
                     privateLabel: accountPayloads != nil && identityMode != .full ? "Account \(index + 1)" : nil,
-                    customLabel: identityMode == .full
-                        ? accountCollection?.customLabels[account.id.opaqueID] : nil)
+                    fullLabel: identityMode == .full
+                        ? accountCollection?.fullLabels[account.id.opaqueID] : nil)
             }
             : nil
         return DashboardProviderPayload(
@@ -280,7 +281,7 @@ enum DashboardSnapshotBuilder {
         weeklyWorkDays: Int?,
         generatedAt: Date,
         privateLabel: String? = nil,
-        customLabel: String? = nil) -> DashboardAccountPayload
+        fullLabel: String? = nil) -> DashboardAccountPayload
     {
         // Source identity stays separate from aliases and disambiguated workspace labels.
         let sourceEmail: String? = {
@@ -306,7 +307,7 @@ enum DashboardSnapshotBuilder {
             identityMode: identityMode)
         return DashboardAccountPayload(
             id: "\(account.id.source):\(account.id.opaqueID)",
-            label: privateLabel ?? customLabel ?? label,
+            label: privateLabel ?? fullLabel ?? label,
             active: account.isActive,
             identity: identity,
             windows: self.makeWindows(provider: account.provider, usage: account.snapshot),

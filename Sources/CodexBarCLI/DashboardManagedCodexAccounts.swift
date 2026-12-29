@@ -93,8 +93,8 @@ enum DashboardManagedCodexAccounts {
             activeVisibleAccountID: nil,
             liveVisibleAccountID: nil,
             hasUnreadableAddedAccountStore: false)
-        let customLabels = visible.applyingCustomNames(providerConfig?.codexAccountNames ?? [:]).visibleAccounts
-            .filter { $0.customName != nil }
+        // A name can also change an unnamed account's label, to keep the two distinguishable.
+        let fullLabels = visible.applyingCustomNames(providerConfig?.codexAccountNames ?? [:]).visibleAccounts
             .reduce(into: [String: String]()) { $0[$1.id] = $1.displayName }
         let now = Date()
         let projected = zip(accounts, visible.visibleAccounts).map { account, label in
@@ -118,6 +118,6 @@ enum DashboardManagedCodexAccounts {
                 now: now)
         }
         return DashboardAccountsInput(
-            accounts: projected, adapterError: nil, weeklyWorkDays: nil, customLabels: customLabels)
+            accounts: projected, adapterError: nil, weeklyWorkDays: nil, fullLabels: fullLabels)
     }
 }

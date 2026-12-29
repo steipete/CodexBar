@@ -9,34 +9,9 @@ struct DashboardManagedCodexCollectionTests {
     func `dashboard CLI separates saved readings from private live account failures`(live: Bool) throws {
         let fixture = try ManagedDashboardFixture()
         defer { fixture.remove() }
-        let appDirectory = fixture.root.appendingPathComponent("Library/Application Support/CodexBar")
-        try FileManager.default.createDirectory(at: appDirectory, withIntermediateDirectories: true)
-        for url in [fixture.accountsURL, fixture.cacheURL] {
-            try FileManager.default.copyItem(at: url, to: appDirectory.appendingPathComponent(url.lastPathComponent))
-        }
-        let configURL = fixture.root.appendingPathComponent("config.json")
-        try CodexBarConfigStore(fileURL: configURL).save(fixture.config)
-        let process = Process()
-        process.executableURL = TestBuildProducts.executableURL(named: "CodexBarCLI")
-        process.arguments = ["dashboard", "--timeout", "10"] +
-            (live ? ["--all-accounts", "--no-cost"] : ["--identity", "redacted"])
-        process.environment = try CodexCredentialFileAccess.FixtureScope(roots: [fixture.root]).childEnvironment(base: [
-            "HOME": fixture.root.path,
-            "CFFIXED_USER_HOME": fixture.root.path,
-            "CODEX_HOME": fixture.root.appendingPathComponent(".codex").path,
-            "CODEXBAR_CONFIG": configURL.path,
-            "PATH": "/usr/bin:/bin",
-            "CODEXBAR_TEST_SESSION_FILE_ISOLATION": "1",
-            "CODEXBAR_SUPPRESS_TEST_KEYCHAIN_ACCESS": "1",
-            "CODEXBAR_DISABLE_KEYCHAIN_ACCESS": "1",
-        ])
-        let stdout = Pipe()
-        process.standardOutput = stdout
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        let bytes = stdout.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        #expect(process.terminationStatus == 0)
+        let environment = try fixture.install()
+        let bytes = try fixture.dashboard(
+            live ? ["--all-accounts", "--no-cost"] : ["--identity", "redacted"], environment: environment)
         #expect(bytes.last == 0x0A)
         let json = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
         #expect(json["schemaVersion"] as? Int == 1)
@@ -68,56 +43,80 @@ struct DashboardManagedCodexCollectionTests {
     func `dashboard CLI labels a renamed account with its name only in full identity`(live: Bool) throws {
         let fixture = try ManagedDashboardFixture()
         defer { fixture.remove() }
-        let appDirectory = fixture.root.appendingPathComponent("Library/Application Support/CodexBar")
-        try FileManager.default.createDirectory(at: appDirectory, withIntermediateDirectories: true)
-        for url in [fixture.accountsURL, fixture.cacheURL] {
-            try FileManager.default.copyItem(at: url, to: appDirectory.appendingPathComponent(url.lastPathComponent))
+        let environment = try fixture.install(names: [1: "Client work"])
+        func labels(_ identity: [String]) throws -> [String] {
+            let bytes = try fixture.dashboard(
+                ["--no-cost"] + identity + (live ? ["--all-accounts"] : []), environment: environment)
+            return try ManagedDashboardFixture.labels(bytes)
         }
-        let renamed = CodexVisibleAccount(
-            id: "renamed",
-            email: fixture.accounts[1].email,
-            workspaceAccountID: fixture.accounts[1].workspaceAccountID,
-            storedAccountID: fixture.accounts[1].id,
-            selectionSource: .managedAccount(id: fixture.accounts[1].id),
-            isActive: false,
-            isLive: false,
-            canReauthenticate: false,
-            canRemove: false)
-        let codex = UsageProvider.codex.instanceID
-        var provider = try #require(fixture.config.providerConfig(for: codex))
-        provider.codexAccountNames = [renamed.customNameKey: "Client work"]
-        let configURL = fixture.root.appendingPathComponent("config.json")
-        try CodexBarConfigStore(fileURL: configURL).save(CodexBarConfig(providers: [provider]))
-        func labels(identity: String) throws -> [String] {
-            let process = Process()
-            process.executableURL = TestBuildProducts.executableURL(named: "CodexBarCLI")
-            process.arguments = ["dashboard", "--timeout", "10", "--no-cost", "--identity", identity] +
-                (live ? ["--all-accounts"] : [])
-            process.environment = try CodexCredentialFileAccess.FixtureScope(roots: [fixture.root])
-                .childEnvironment(base: [
-                    "HOME": fixture.root.path,
-                    "CFFIXED_USER_HOME": fixture.root.path,
-                    "CODEX_HOME": fixture.root.appendingPathComponent(".codex").path,
-                    "CODEXBAR_CONFIG": configURL.path,
-                    "PATH": "/usr/bin:/bin",
-                    "CODEXBAR_TEST_SESSION_FILE_ISOLATION": "1",
-                    "CODEXBAR_SUPPRESS_TEST_KEYCHAIN_ACCESS": "1",
-                    "CODEXBAR_DISABLE_KEYCHAIN_ACCESS": "1",
-                ])
-            let stdout = Pipe()
-            process.standardOutput = stdout
-            process.standardError = FileHandle.nullDevice
-            try process.run()
-            let bytes = stdout.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            let json = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
-            let row = try #require((json["providers"] as? [[String: Any]])?.first)
-            return try #require(row["accounts"] as? [[String: Any]]).compactMap { $0["label"] as? String }
+        let named = ["first@example.com — Work", "Client work"]
+        let neutral = ["Account 1", "Account 2"]
+        #expect(try labels(["--identity", "full"]) == named)
+        #expect(try labels(["--identity", "redacted"]) == (live
+                ? neutral : ["redacted@example.com — Work", "redacted@example.net — Personal"]))
+        #expect(try labels([]) == (live ? neutral : named))
+    }
+
+    @Test(arguments: [false, true])
+    func `a name matching another account's full label keeps both rows distinguishable`(live: Bool) throws {
+        let fixture = try ManagedDashboardFixture()
+        defer { fixture.remove() }
+        let title = "second@example.net — Personal"
+        let environment = try fixture.install(names: [0: title])
+        let bytes = try fixture.dashboard(
+            ["--no-cost", "--identity", "full"] + (live ? ["--all-accounts"] : []), environment: environment)
+        let labels = try ManagedDashboardFixture.labels(bytes)
+        #expect(Set(labels).count == 2)
+        #expect(labels.allSatisfy { $0.hasPrefix("\(title) · ") })
+    }
+
+    @Test(arguments: [
+        (live: false, identity: ["--identity", "full"], label: "Client work"),
+        (live: false, identity: ["--identity", "redacted"], label: "redacted@example.net — Personal"),
+        (live: true, identity: ["--identity", "full"], label: "Client work"),
+        (live: true, identity: ["--identity", "redacted"], label: "Account 2"),
+        (live: true, identity: [], label: "Account 2"),
+    ])
+    func `authenticated snapshot route follows the identity mode for renamed accounts`(
+        live: Bool, identity: [String], label: String) async throws
+    {
+        let fixture = try ManagedDashboardFixture()
+        defer { fixture.remove() }
+        var environment = try fixture.install(names: [1: "Client work"])
+        environment["CODEXBAR_DASHBOARD_TOKEN"] = "synthetic-token"
+        let port = try ManagedDashboardFixture.freePort()
+        let server = Process()
+        server.executableURL = TestBuildProducts.executableURL(named: "CodexBarCLI")
+        server.arguments = ["serve", "--port", "\(port)", "--request-timeout", "10"] + identity +
+            (live ? ["--all-accounts"] : [])
+        server.environment = environment
+        server.standardOutput = FileHandle.nullDevice
+        server.standardError = FileHandle.nullDevice
+        try server.run()
+        defer {
+            server.terminate()
+            server.waitUntilExit()
         }
-        #expect(try labels(identity: "full") == ["first@example.com — Work", "Client work"])
-        #expect(try labels(identity: "redacted") == (live
-                ? ["Account 1", "Account 2"]
-                : ["redacted@example.com — Work", "redacted@example.net — Personal"]))
+        let base = try #require(URL(string: "http://127.0.0.1:\(port)"))
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        try await requireEventually(timeout: .seconds(20)) {
+            await (try? session.data(from: base.appendingPathComponent("health"))) != nil
+        }
+        var request = URLRequest(url: base.appendingPathComponent("dashboard/v1/snapshot"))
+        let (_, denied) = try await session.data(for: request)
+        #expect((denied as? HTTPURLResponse)?.statusCode == 401)
+        request.setValue("Bearer synthetic-token", forHTTPHeaderField: "Authorization")
+        // Without credentials, live reads use their whole budget. A slow first build answers 504, then heals.
+        var body = Data()
+        try await requireEventually(timeout: .seconds(60)) {
+            let (data, response) = try await session.data(for: request)
+            body = data
+            return (response as? HTTPURLResponse)?.statusCode == 200
+        }
+        #expect(try ManagedDashboardFixture.labels(body).last == label)
+        let text = try #require(String(data: body, encoding: .utf8))
+        #expect(text.contains("Client work") == (identity.last == "full"))
     }
 
     @Test
@@ -295,6 +294,86 @@ private struct ManagedDashboardFixture {
 
     func collect() -> DashboardAccountsInput? {
         DashboardManagedCodexAccounts.collect(config: self.config, accountStoreURL: self.accountsURL)
+    }
+
+    /// Installs the stores where the built CLI looks for them. `names` maps account positions to names.
+    func install(names: [Int: String] = [:]) throws -> [String: String] {
+        let appDirectory = self.root.appendingPathComponent("Library/Application Support/CodexBar")
+        try FileManager.default.createDirectory(at: appDirectory, withIntermediateDirectories: true)
+        for url in [self.accountsURL, self.cacheURL] {
+            try FileManager.default.copyItem(at: url, to: appDirectory.appendingPathComponent(url.lastPathComponent))
+        }
+        var provider = try #require(self.config.providerConfig(for: UsageProvider.codex.instanceID))
+        if !names.isEmpty {
+            provider.codexAccountNames = names.reduce(into: [:]) { result, name in
+                result[self.visibleAccount(name.key).customNameKey] = name.value
+            }
+        }
+        let configURL = self.root.appendingPathComponent("config.json")
+        try CodexBarConfigStore(fileURL: configURL).save(CodexBarConfig(providers: [provider]))
+        return try CodexCredentialFileAccess.FixtureScope(roots: [self.root]).childEnvironment(base: [
+            "HOME": self.root.path,
+            "CFFIXED_USER_HOME": self.root.path,
+            "CODEX_HOME": self.root.appendingPathComponent(".codex").path,
+            "CODEXBAR_CONFIG": configURL.path,
+            "PATH": "/usr/bin:/bin",
+            "CODEXBAR_TEST_SESSION_FILE_ISOLATION": "1",
+            "CODEXBAR_SUPPRESS_TEST_KEYCHAIN_ACCESS": "1",
+            "CODEXBAR_DISABLE_KEYCHAIN_ACCESS": "1",
+        ])
+    }
+
+    private func visibleAccount(_ index: Int) -> CodexVisibleAccount {
+        let account = self.accounts[index]
+        return CodexVisibleAccount(
+            id: account.email,
+            email: account.email,
+            workspaceAccountID: account.workspaceAccountID,
+            storedAccountID: account.id,
+            selectionSource: .managedAccount(id: account.id),
+            isActive: index == 0,
+            isLive: false,
+            canReauthenticate: false,
+            canRemove: false)
+    }
+
+    func dashboard(_ arguments: [String], environment: [String: String]) throws -> Data {
+        let process = Process()
+        process.executableURL = TestBuildProducts.executableURL(named: "CodexBarCLI")
+        process.arguments = ["dashboard", "--timeout", "10"] + arguments
+        process.environment = environment
+        let stdout = Pipe()
+        process.standardOutput = stdout
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let bytes = stdout.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0)
+        return bytes
+    }
+
+    static func labels(_ bytes: Data) throws -> [String] {
+        let json = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        let row = try #require((json["providers"] as? [[String: Any]])?.first)
+        return try #require(row["accounts"] as? [[String: Any]]).compactMap { $0["label"] as? String }
+    }
+
+    /// The CLI takes a fixed port, so ask the system for one that is free now.
+    static func freePort() throws -> UInt16 {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        try #require(descriptor >= 0)
+        defer { close(descriptor) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafeMutablePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(descriptor, $0, length) == 0 && getsockname(descriptor, $0, &length) == 0
+            }
+        }
+        try #require(bound)
+        return UInt16(bigEndian: address.sin_port)
     }
 
     func remove() { try? FileManager.default.removeItem(at: self.root) }
