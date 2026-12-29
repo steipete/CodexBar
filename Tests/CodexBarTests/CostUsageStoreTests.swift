@@ -977,6 +977,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "20c1baf42b2f6359",
         "5244eb532b8e5c54",
         "2099e6f803627a07",
         "65f8a18c9c961e44",
@@ -2165,12 +2166,14 @@ extension CostUsageStoreTests {
         #expect(await store.fetchMetadata().catchUpPending == false)
     }
 
-    @Test
-    func `byte budget removes only data outside the requested window`() async throws {
+    @Test(arguments: [false, true])
+    func `byte budget removes only data outside the requested window`(detached: Bool) async throws {
         let fixture = try StoreFixture()
         defer { fixture.remove() }
         let store = CostUsageStore(cacheRoot: fixture.root)
-        let stale = Self.file(path: "/rollouts/stale.jsonl", day: "2026-06-01", updatedAt: 0)
+        let path = "/rollouts/stale.jsonl" + (detached ? ".codexbar-retained-" + UUID().uuidString : "")
+        var stale = Self.file(path: path, day: "2026-06-01", updatedAt: 0)
+        if detached { stale.scanState.fileIdentity = CostUsageFileUsage.retainedCodexHistoryIdentity }
         let current = Self.file(path: "/rollouts/current.jsonl", day: "2026-08-01", updatedAt: 1)
         for file in [stale, current] {
             #expect(await store.upsertFile(file))

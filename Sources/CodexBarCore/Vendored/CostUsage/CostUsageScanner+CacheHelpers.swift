@@ -200,6 +200,10 @@ extension CostUsageScanner {
         rows.map { row in
             var row = row
             if let previous = previousRow(row) {
+                if previous.isUnpriced == true {
+                    let (tokens, overflow) = row.input.addingReportingOverflow(row.output)
+                    row.unpricedTokens = overflow ? Int.max : max(1, tokens)
+                }
                 row.pricingModel = row.pricingModel ?? previous.pricingModel
                 row.pricingMode = row.pricingMode ?? previous.pricingMode
             }
@@ -1050,8 +1054,15 @@ extension CostUsageScanner {
                   cached.days.isEmpty == false,
                   input.metadata.size < cached.size || (cached.codexScanFileId != nil
                       && input.metadata.fileId != nil && cached.codexScanFileId != input.metadata.fileId)
+                  || (input.metadata.mtimeUnixMs != cached.mtimeUnixMs
+                      && context.resources.scanHistoryHydrator.lostForkRows(
+                          cached,
+                          session: session,
+                          path: input.metadata.path,
+                          parsed: source.parsed.rows,
+                          range: context.range))
         {
-            // A shorter/replaced owner can retain its session ID but lose request ownership.
+            // The former owner can keep the same session ID while losing requests.
             context.resources.scanHistoryHydrator.invalidateForkCopies(
                 of: session, replacing: input.metadata.path, cache: &cache)
         }

@@ -199,6 +199,20 @@ extension CostUsageScanner {
             self.backfill.paths.sort { $0.name < $1.name }
         }
 
+        /// A known fork can contain today's requests even when its start date is
+        /// outside discovery. Keep the active decoder at the end of the stack.
+        func enqueueDisplacedForks(_ paths: [String], check: CancellationCheck?) throws {
+            guard !paths.isEmpty, !self.pending else { return }
+            var queued = Set(self.backfill.paths.map(\.path))
+            var entries: [(name: String, path: String, modified: Int64)] = []
+            for path in paths.sorted() where queued.insert(path).inserted {
+                try check?()
+                guard let stamp = try? CostUsageClaudeFileStamp.readIfPresent(atPath: path + ".zst") else { continue }
+                entries.append(((path as NSString).lastPathComponent + ".zst", path, stamp.modifiedSeconds))
+            }
+            self.backfill.paths.insert(contentsOf: entries, at: 0)
+        }
+
         private func list(_ directory: String, cache: CostUsageCache, check: CancellationCheck?) throws {
             guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return }
             let base = CostUsageScanner.codexPathKey(standardizedPath: directory) + "/"

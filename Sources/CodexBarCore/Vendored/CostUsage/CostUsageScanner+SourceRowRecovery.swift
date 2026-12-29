@@ -150,7 +150,10 @@ extension CostUsageScanner {
         }
         for row in preserveCachedRows ? migratedCached?.codexRequests?.requiredRows ?? [] : [] {
             pendingPricing[Self.codexUsageRowKey(sessionId: migratedCached?.sessionId, row: row)] =
-                CodexPricingEvidence(pricingModel: row.pricingModel, pricingMode: row.pricingMode)
+                CodexPricingEvidence(
+                    pricingModel: row.pricingModel,
+                    pricingMode: row.pricingMode,
+                    isUnpriced: (row.unpricedTokens ?? 0) > 0 ? true : nil)
         }
         return pendingPricing
     }

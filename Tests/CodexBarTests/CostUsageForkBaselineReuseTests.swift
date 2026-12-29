@@ -804,6 +804,7 @@ struct CostUsageForkBaselineReuseTests {
             slice: Int64,
             timed: Bool = false,
             since: Date? = nil,
+            forceRescan: Bool = false,
             recorder: CostUsageScanner.CodexScanWorkRecorder? = nil,
             check: CostUsageScanner.CancellationCheck? = nil) throws
             -> (child: CostUsageFileUsage, pending: Bool, report: CostUsageDailyReport)
@@ -815,6 +816,7 @@ struct CostUsageForkBaselineReuseTests {
                 maxCodexSessionFileBytes: slice,
                 maxCodexScanBytesPerRefresh: 0)
             options.refreshMinIntervalSeconds = 0
+            options.forceRescan = forceRescan
             if let archives {
                 options.readCodexArchives = true
                 options.codexArchivePause = archives
@@ -849,8 +851,10 @@ struct CostUsageForkBaselineReuseTests {
 }
 
 extension CostUsageForkBaselineReuseTests {
-    @Test
-    func `rewriting a fork owner with the same session ID recovers shared requests from its copy`() throws {
+    @Test(arguments: [false, true], [false, true])
+    func `rewriting a fork owner with the same session ID recovers shared requests from its copy`(
+        inPlace: Bool, copyFirst: Bool) throws
+    {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let fixture = try Fixture(env: env)
@@ -868,18 +872,37 @@ extension CostUsageForkBaselineReuseTests {
         #expect(prior.files[copy.path]?.codexRows?.count == 1)
         let firstLines = try String(contentsOf: child, encoding: .utf8)
             .split(separator: "\n").prefix(2).joined(separator: "\n") + "\n"
-        try Data(firstLines.utf8).write(to: child, options: .atomic)
+        if inPlace {
+            let stamp = CostUsageScanner.codexFileMetadata(fileURL: child)
+            let kept = try #require(String(data: prefix, encoding: .utf8)).split(separator: "\n").prefix(9)
+            var shorter = Data(kept.joined(separator: "\n").utf8)
+            shorter.append(0x0A)
+            let padding = Data("{\"type\":\"padding\"}".utf8)
+            shorter.append(padding)
+            shorter.append(Data(repeating: 0x20, count: prefix.count - shorter.count - 1))
+            shorter.append(0x0A)
+            let writer = try FileHandle(forWritingTo: child)
+            try writer.write(contentsOf: shorter)
+            try writer.close()
+            let current = CostUsageScanner.codexFileMetadata(fileURL: child)
+            #expect(current.fileId == stamp.fileId)
+            #expect(current.size == stamp.size)
+        } else {
+            try Data(firstLines.utf8).write(to: child, options: .atomic)
+        }
         try FileManager.default.setAttributes(
-            [.modificationDate: fixture.day.addingTimeInterval(80)], ofItemAtPath: child.path)
-        var restored = try fixture.scan(pass: 2, slice: 0)
-        for pass in 3...5 where restored.pending {
-            restored = try fixture.scan(pass: pass, slice: 0)
+            [.modificationDate: fixture.day.addingTimeInterval(copyFirst ? -3 : 80)], ofItemAtPath: child.path)
+        let slice: Int64 = inPlace ? 1024 : 0
+        var restored = try fixture.scan(pass: 2, slice: slice)
+        for pass in 3...24 where restored.pending {
+            restored = try fixture.scan(pass: pass, slice: slice)
         }
         #expect(!restored.pending)
         #expect(restored.report.summary?.totalTokens == 270)
         let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         #expect(saved.files.values.filter { $0.sessionId == "child" }
             .compactMap { $0.codexRows?.count }.reduce(0, +) == 17)
+        #expect(try fixture.scan(pass: 25, slice: slice).report.summary?.totalTokens == 270)
     }
 
     @Test(arguments: [false, true])
@@ -938,6 +961,11 @@ extension CostUsageForkBaselineReuseTests {
         try FileManager.default.setAttributes(
             [.modificationDate: fixture.day.addingTimeInterval(82)], ofItemAtPath: returned.path)
         #expect(try fixture.scan(pass: 5, slice: 0, since: earlier).report.summary?.totalTokens == 660)
+        try FileManager.default.removeItem(at: returned)
+        let reset = try fixture.scan(pass: 6, slice: 0, since: earlier, forceRescan: true)
+        #expect(reset.report.summary?.totalTokens == 490)
+        let rebuilt = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(!rebuilt.files.values.contains { $0.isRetainedCodexHistory })
     }
 }
 
@@ -1072,5 +1100,55 @@ extension CostUsageForkBaselineReuseTests {
         let next = try fixture.scan(pass: 1, slice: olderPartial ? 0 : 1024)
         #expect(next.child.codexScanComplete == true)
         #expect(next.report.summary?.totalTokens == 276)
+    }
+}
+
+extension CostUsageForkBaselineReuseTests {
+    @Test
+    func `an older archive recovers current fork rows and preserves its explicitly unpriced tail`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env, readArchives: true)
+        let owner = fixture.parent.deletingLastPathComponent().appendingPathComponent("child.jsonl")
+        _ = try fixture.scan(pass: 0, slice: 0)
+        let contents = try String(contentsOf: owner, encoding: .utf8)
+            + env.jsonl([Fixture.token(env, day: fixture.day, input: 270, second: 41)])
+        let copy = try env.writeCodexSessionFile(
+            day: fixture.day.addingTimeInterval(-3 * 86400), filename: "rollout-2026-08-29.jsonl", contents: contents)
+        try FileManager.default.setAttributes(
+            [.modificationDate: fixture.day.addingTimeInterval(-1)], ofItemAtPath: copy.path)
+        #expect(try fixture.scan(pass: 1, slice: 0).report.summary?.totalTokens == 270)
+        var cached = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        var tail = try #require(cached.files[copy.path]?.codexRows?.first)
+        #expect(cached.files[copy.path]?.codexRows?.count == 1)
+        tail.unpricedTokens = 10
+        tail.pricingMode = nil
+        tail.pricingModel = nil
+        cached.files[copy.path]?.codexRows = [tail]
+        _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cached)
+        try CostUsageArchivedRolloutTests.frame(contents).write(to: copy.appendingPathExtension("zst"))
+        try FileManager.default.removeItem(at: copy)
+        try FileManager.default.removeItem(at: owner)
+        #expect(try fixture.scan(pass: 2, slice: 1024).pending)
+        #expect(try fixture.scan(pass: 3, slice: 1024).pending)
+        let partial = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(partial.files[copy.path]?.codexScanComplete == false)
+        #expect(partial.files[copy.path]?.codexScanFileId == "zstd:partial")
+        #expect(partial.files[copy.path]?.codexRows?.first?.unpricedTokens == 10)
+        fixture.archives?.discard()
+        var result = try fixture.scan(pass: 4, slice: 1024)
+        for pass in 5...18 where result.pending {
+            result = try fixture.scan(pass: pass, slice: 1024)
+        }
+        #expect(!result.pending)
+        #expect(result.report.summary?.totalTokens == 270)
+        let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let archive = try #require(saved.files[copy.path])
+        #expect(archive.codexScanComplete == true)
+        #expect(archive.codexRows?.count == 17)
+        #expect(archive.codexRows?.first { $0.eventIndex == tail.eventIndex }?.unpricedTokens == 10)
+        let reopened = try fixture.scan(pass: 19, slice: 0)
+        #expect(reopened.report.summary?.totalTokens == 270)
+        #expect(reopened.report.data.first?.unpricedRequestCount == 1)
     }
 }

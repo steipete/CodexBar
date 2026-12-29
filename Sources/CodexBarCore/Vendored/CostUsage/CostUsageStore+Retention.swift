@@ -359,9 +359,7 @@ extension CostUsageStore {
         var result = sqlite3_step(statement)
         while result == SQLITE_ROW {
             guard let path = self.columnText(statement, at: 0) else { throw StoreError.invalidData }
-            if CostUsageScanner.isArchivedCodexRollout(path) || CostUsageScanner.isRetainedCodexHistoryPath(path) {
-                return true
-            }
+            if CostUsageScanner.isArchivedCodexRollout(path) { return true }
             result = sqlite3_step(statement)
         }
         guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
@@ -408,9 +406,7 @@ extension CostUsageStore {
             } else {
                 false
             }
-            let archived = self.columnText(statement, at: 1).map {
-                CostUsageScanner.isArchivedCodexRollout($0) || CostUsageScanner.isRetainedCodexHistoryPath($0)
-            } == true
+            let archived = self.columnText(statement, at: 1).map(CostUsageScanner.isArchivedCodexRollout) == true
             let protected = touchesWindow || recentlyActive || archived
             if !protected {
                 let fileID = sqlite3_column_int64(statement, 0)

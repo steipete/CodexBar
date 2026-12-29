@@ -2261,14 +2261,6 @@ enum CostUsageScanner {
         }
     }
 
-    static func isRetainedCodexHistoryPath(_ path: String) -> Bool {
-        let marker = ".codexbar-retained-"
-        guard let range = path.range(of: marker, options: .backwards),
-              path[..<range.lowerBound].hasSuffix(".jsonl")
-        else { return false }
-        return UUID(uuidString: String(path[range.upperBound...])) != nil
-    }
-
     static func isArchivedCodexRollout(_ path: String) -> Bool {
         guard path.lowercased().hasSuffix(".jsonl"), !FileManager.default.fileExists(atPath: path) else {
             return false
@@ -5835,6 +5827,24 @@ enum CostUsageScanner {
             }
         }
 
+        /// A rewrite can preserve both the inode and the byte count. Compare ownership
+        /// against the parsed prefix before deduplication can filter out sibling requests.
+        func lostForkRows(
+            _ cached: CostUsageFileUsage,
+            session: String,
+            path: String,
+            parsed: [CodexUsageRow],
+            range: CostUsageDayRange) -> Bool
+        {
+            guard let copies = self.pathsBySessionID[session], copies.count > 1 else { return false }
+            guard let rows = cached.codexRequests?.requiredRows else { return true }
+            var seen = CodexScanState()
+            CostUsageScanner.rememberCodexRows(parsed, sessionId: session, fileIdentity: path, state: &seen)
+            let missing = CostUsageScanner.uniqueCodexRows(
+                rows: rows.filter { range.scans($0.day) }, sessionId: session, fileIdentity: path, state: &seen)
+            return !missing.isEmpty
+        }
+
         /// When an owner disappears or changes session, surviving copies
         /// may have ceded their entire prefix to it in a prior pass.
         func invalidateForkCopies(of session: String, replacing path: String? = nil, cache: inout CostUsageCache) {
@@ -6319,7 +6329,7 @@ enum CostUsageScanner {
             let archives = CodexArchives(roots: plan.roots, options: options, range: range)
             try checkCancellation?()
             if options.forceRescan {
-                let archived = cache.files.filter { $0.value.codexArchived == true }
+                let archived = cache.files.filter { $0.value.codexArchived == true && !$0.value.isRetainedCodexHistory }
                 for path in cache.files.keys where archived[path] == nil {
                     history.removeHistory(path: path)
                 }
@@ -6645,9 +6655,15 @@ enum CostUsageScanner {
                 headParseObserver: self.codexSessionHeadParseObserverStore?.observer,
                 checkCancellation: checkCancellation)
             var archiveRoots = CodexSessionFolders(roots: plan.roots)
+            var displacedArchives: [String] = []
             for (path, usage) in cache.files where usage.codexArchived == true && !usage.isRetainedCodexHistory {
                 guard let id = usage.sessionId, archiveRoots.contain(session: path) else { continue }
                 fileIndex.rememberArchive(path: path, sessionId: id)
+                if (usage.codexForkAccountingState != nil && usage.codexScanComplete == false)
+                    || (usage.forkedFromId != nil && usage.hasBufferedCodexForkRetryLines)
+                {
+                    displacedArchives.append(path)
+                }
             }
             let inheritedResolver = CodexInheritedTotalsResolver(
                 fileIndex: fileIndex,
@@ -6683,6 +6699,7 @@ enum CostUsageScanner {
                 Set(activeLookbackState.rootPaths)
             {
                 try archives.discover(roots: plan.roots, cache: cache, budget: scanBudget, check: checkCancellation)
+                try archives.enqueueDisplacedForks(displacedArchives, check: checkCancellation)
             }
             let scanResult = try Self.scanCodexFiles(
                 filesScheduledForRefresh,
