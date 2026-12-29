@@ -61,6 +61,25 @@ extension CostUsageScanner {
         }
     }
 
+    /// A later token_count may have matched a response after its row was written.
+    /// Preserve those aliases with their owner, without carrying live parser state.
+    static func retainedCodexMirrorLedger(
+        rows: [CodexUsageRow],
+        usage: CostUsageFileUsage,
+        path: String,
+        history: CodexScanHistoryHydrator) throws -> CostUsageFileUsage.RequestLedger?
+    {
+        guard usage.codexRequestLedger != nil else { return nil }
+        let owners = Set(rows.compactMap(\.responseID))
+        guard !owners.isEmpty else { return nil }
+        guard let ledger = history.requestLedgers(of: [path: usage])?[path] else {
+            throw CostUsageStore.StoreError.invalidData
+        }
+        guard let mirrors = ledger.mirroredResponses?.filter({ owners.contains($0.value) }),
+              !mirrors.isEmpty else { return nil }
+        return .loaded(.init(mirroredResponses: mirrors))
+    }
+
     /// Reconcile both scan orders against responses that actually contributed a row.
     static func reconcileCodexRequestMirrors(cache: inout CostUsageCache, context: CodexFileScanContext) throws {
         // Even a bounded pass reconciles before saving. Cancellation never publishes a partial
@@ -69,7 +88,8 @@ extension CostUsageScanner {
             file.storedAggregates == nil && file.hasCurrentCodexParser ? file.sessionId ?? path : nil
         })
         let paths = Set(cache.files.compactMap { path, file in scopes.contains(file.sessionId ?? path) ? path : nil })
-        try context.resources.scanHistoryHydrator.loadRows(paths, cache: &cache)
+        let history = context.resources.scanHistoryHydrator
+        try history.loadRows(paths, cache: &cache)
         // Copies belong to the same session as their response, so other sessions need no lookup at all.
         var respondingScopes: Set<String> = []
         for (path, file) in cache.files where file.hasCurrentCodexParser && paths.contains(path)
@@ -81,16 +101,18 @@ extension CostUsageScanner {
         for (path, file) in cache.files where file.hasCurrentCodexParser {
             let scope = file.sessionId ?? path
             guard respondingScopes.contains(scope), let rows = file.codexRequests?.requiredRows else { continue }
+            // A recovered copy can restore earlier days during a narrow refresh.
+            // Match and remove mirrors over the same days that were replayed.
+            let range = history.recoveryContext(for: file.sessionId, context: context, cache: cache).range
             let indices = rows.indices.filter { index in
                 rows[index].responseID == nil && rows[index].requestMirrorKeys?.isEmpty == false
-                    && CostUsageDayRange.isInRange(
-                        dayKey: rows[index].day, since: context.range.scanSinceKey, until: context.range.scanUntilKey)
+                    && range.scans(rows[index].day)
             }
             if !indices.isEmpty { copiesByScope[scope, default: []].append((path, indices)) }
         }
         guard !copiesByScope.isEmpty else { return }
         // Another process changed the store: this scan cannot be saved, and the next one gets here again.
-        guard let ledgers = context.resources.scanHistoryHydrator.requestLedgers(
+        guard let ledgers = history.requestLedgers(
             of: cache.files.filter { path, file in
                 file.hasCurrentCodexParser && copiesByScope[file.sessionId ?? path] != nil
             })
@@ -121,6 +143,8 @@ extension CostUsageScanner {
                         .compactMap({ responses[$0].flatMap { owned[$0] } }).first
                     else { continue }
                     removals[copy.path, default: []].insert(index)
+                    // A returning copy cannot reprice a request from a displaced session.
+                    guard cache.files[match.path]?.isRetainedCodexHistory != true else { continue }
                     var targets = replacements[match.path] ?? cache.files[match.path]?.codexRequests?.requiredRows ?? []
                     let target = targets[match.index]
                     if target.model == row.model, target.knownCostNanos == nil, target.unpricedTokens == nil,
@@ -143,7 +167,8 @@ extension CostUsageScanner {
                 .compactMap { index, row in
                     removals[path]?.contains(index) == true ? nil : row
                 }
-            let updated = Self.codexFileUsageByFilteringRows(old, rows: rows, context: context)
+            let recovery = history.recoveryContext(for: old.sessionId, context: context, cache: cache)
+            let updated = Self.codexFileUsageByFilteringRows(old, rows: rows, context: recovery)
             Self.applyFileDays(cache: &cache, fileDays: old.days, sign: -1)
             cache.files[path] = updated
             Self.applyFileDays(cache: &cache, fileDays: updated.days, sign: 1)

@@ -783,3 +783,102 @@ struct CostUsageCodexRequestLedgerTests {
         ]]
     }
 }
+
+extension CostUsageCodexRequestLedgerTests {
+    @Test(arguments: [false, true])
+    func `a returning legacy page matches the retained fork response across midnight`(existingCopy: Bool) throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Shanghai"))
+        let start = try #require(ISO8601DateFormatter().date(from: Self.timestampA))
+        let today = start.addingTimeInterval(4 * 86400 - 3600)
+        let timestamp = env.isoString(for: today)
+        let before = env.isoString(for: start.addingTimeInterval(-60))
+        let baseline = [100, 0, 0, 0]
+        let parent = try env.writeCodexSessionFile(day: today, filename: "parent.jsonl", contents: env.jsonl([
+            ["type": "session_meta", "timestamp": before, "payload": ["id": "parent"]],
+            Self.legacy(timestamp: before, usage: baseline, total: baseline),
+        ]))
+        var header = Self.header()
+        header[0]["payload"] = [
+            "id": "synthetic-thread", "forked_from_id": "parent", "timestamp": Self.timestampA,
+        ]
+        let usage = [100, 20, 10, 4]
+        let total = [200, 20, 10, 4]
+        let owned = Self.record(id: "owned", usage: usage, total: total)
+        let mirror = Self.legacy(timestamp: Self.timestampB, usage: usage, total: total)
+        let recent = Self.record(id: "recent", timestamp: timestamp, usage: [10, 0, 0, 0], total: [210, 20, 10, 4])
+        let file = try env.writeCodexSessionFile(
+            day: today, filename: "fork.jsonl", contents: env.jsonl(header + [owned, mirror, recent]))
+        try FileManager.default.setAttributes([.modificationDate: start], ofItemAtPath: file.path)
+        try FileManager.default.setAttributes([.modificationDate: today], ofItemAtPath: parent.path)
+
+        var options = CostUsageScanner.Options(
+            codexSessionsRoot: env.codexSessionsRoot,
+            cacheRoot: env.cacheRoot,
+            codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"),
+            calendar: calendar)
+        options.refreshMinIntervalSeconds = 0
+        func fetch(since: Date) -> CostUsageDailyReport {
+            CostUsageScanner.loadDailyReport(provider: .codex, since: since, until: today, now: today, options: options)
+        }
+        func cache() -> CostUsageCache {
+            CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome, calendar: calendar)
+        }
+        #expect(fetch(since: start).summary?.totalTokens == 220)
+        let original = try #require(cache().files[file.path])
+        let row = try #require(original.codexRows?.first { $0.responseID == "owned" })
+        let aliases = try #require(original.codexRequestLedgerState?.mirroredResponses)
+        #expect(aliases.values.contains("recent"))
+        let retained = aliases.filter { $0.value == "owned" }
+        #expect(!Set(retained.keys).subtracting(row.requestMirrorKeys ?? []).isEmpty)
+
+        let returned = file.deletingLastPathComponent().appendingPathComponent("returned.jsonl")
+        if existingCopy {
+            // Publish the copy with its mirror removed before the next refresh
+            // invalidates its checkpoint and replays the earlier day.
+            try Data(env.jsonl(header + [mirror]).utf8).write(to: returned)
+            #expect(fetch(since: start).summary?.totalTokens == 220)
+            #expect(cache().files[returned.path]?.codexRows?.isEmpty == true)
+        }
+        let replacement = try env.jsonl([
+            ["type": "session_meta", "timestamp": timestamp, "payload": ["id": "replacement"]],
+            Self.record(id: "new", owner: "replacement", timestamp: timestamp, usage: baseline, total: baseline),
+        ])
+        try Data(replacement.utf8).write(to: file, options: .atomic)
+        #expect(fetch(since: today).summary?.totalTokens == 100)
+        let former = try #require(cache().files.values.first { $0.isRetainedCodexHistory })
+        #expect(former.codexRequestLedgerState == CostUsageScanner.CodexRequestLedgerState(mirroredResponses: retained))
+        #expect(former.codexRows == [row])
+
+        if existingCopy {
+            let siblingRows = cache().files.values.filter { $0.sessionId == "synthetic-thread" }
+                .flatMap { $0.codexRows ?? [] }
+            #expect(siblingRows == [row])
+        } else {
+            // A new legacy-only page reports a different tier for the old turn.
+            header.insert([
+                "type": "event_msg", "timestamp": Self.timestampA,
+                "payload": ["type": "thread_settings_applied", "thread_settings": ["service_tier": "priority"]],
+            ], at: 1)
+            try Data(env.jsonl(header + [mirror]).utf8).write(to: returned)
+        }
+        let report = fetch(since: start)
+        #expect(report.summary?.totalTokens == 310)
+        #expect(report.data.first { $0.date == "2026-08-29" }?.totalTokens == 210)
+        let rows = cache().files.values.filter { $0.sessionId == "synthetic-thread" }.flatMap { $0.codexRows ?? [] }
+        #expect(rows == [row])
+        #expect(fetch(since: start).data == report.data)
+
+        // Detached rows belong to the current reporting calendar. Rebuilding in a
+        // different zone only has the parent and replacement rollouts as sources.
+        try FileManager.default.removeItem(at: returned)
+        #expect(fetch(since: start).summary?.totalTokens == 310)
+        options.calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        #expect(fetch(since: start).summary?.totalTokens == 200)
+        options.calendar = calendar
+        #expect(fetch(since: start).summary?.totalTokens == 200)
+        #expect(!cache().files.values.contains { $0.isRetainedCodexHistory })
+    }
+}

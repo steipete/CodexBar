@@ -1049,7 +1049,7 @@ extension CostUsageScanner {
         repeat {
             retainedPath = path + ".codexbar-retained-" + UUID().uuidString
         } while cache.files[retainedPath] != nil
-        var retained = CostUsageFileUsage(
+        var retained = try CostUsageFileUsage(
             mtimeUnixMs: usage.mtimeUnixMs,
             size: 0,
             days: days,
@@ -1072,6 +1072,8 @@ extension CostUsageScanner {
             codexScanFileId: CostUsageFileUsage.retainedCodexHistoryIdentity,
             codexScanTargetSize: 0,
             codexScanComplete: true,
+            codexRequestLedger: Self.retainedCodexMirrorLedger(
+                rows: rows, usage: hydrated, path: path, history: history),
             codexArchived: true)
         retained = retained.refreshingCodexWorkspaceUsageFingerprint()
         cache.files[retainedPath] = retained

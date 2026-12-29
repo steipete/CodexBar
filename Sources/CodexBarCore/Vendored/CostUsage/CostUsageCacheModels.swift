@@ -529,8 +529,9 @@ struct CostUsageFileUsage: Codable, Equatable {
 
     var codexArchived: Bool?
 
-    /// An immutable ledger left by a former session at a reused path.
-    /// It is not a scan input or a fork parent. Ordinary store retention still applies.
+    /// Cached charges from a former session at a reused path. They have no
+    /// scan source and expire with ordinary eviction, a forced rebuild or a
+    /// reporting time zone change. Never use them as a fork parent.
     static let retainedCodexHistoryIdentity = "retained-history"
 
     var isRetainedCodexHistory: Bool {
