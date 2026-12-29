@@ -6765,7 +6765,9 @@ enum CostUsageScanner {
             // A displaced sibling may already have been visited, or be outside
             // the selected page. Give it another turn under the usual budget.
             let displaced = scanContext.resources.scanHistoryHydrator.pendingForkCopies(in: cache)
-            Self.appendCodexActiveLookbackPaths(displaced, state: &activeLookbackState)
+            // An unchanged child that waited twice still needs another turn. An archive
+            // paused in this pass can keep discovery alive without listing that child again.
+            Self.appendCodexActiveLookbackPaths(displaced + scanResult.waitingForks, state: &activeLookbackState)
             filePathsInScan.formUnion(displaced.map { Self.codexPathKey($0) })
             // Paged scans omit ordinary missing-file cleanup. Preserve only physically listed
             // rollouts observed missing during reconciliation, using the existing one-pass handoff.
@@ -6778,7 +6780,7 @@ enum CostUsageScanner {
                 }
             }
             let hasDeferredWork = !displaced.isEmpty || history.needsArchiveReplay || pagedMoveHandoff
-                || scanResult.hasWaitingForks
+                || !scanResult.waitingForks.isEmpty || archives.waitingForParent
                 || scanBudget.resumedPartialFileCount > 0
                 || scanBudget.deferredByBudgetFileCount > 0
                 || scanBudget.deferredByTimeBudgetFileCount > 0
@@ -7145,7 +7147,7 @@ enum CostUsageScanner {
     }
 
     private struct CodexFileScanResult {
-        let hasWaitingForks: Bool
+        let waitingForks: [URL]
         let scannedPaths: Set<String>
         let attemptedPaths: Set<String>
         let processedPaths: Set<String>
@@ -7271,10 +7273,9 @@ enum CostUsageScanner {
             attemptedPaths.union(retries.map(\.url.path)), cache: &cache, context: context)
         processedPaths.formUnion(redundant)
         attemptedPaths.formUnion(redundant)
-        waitingForParent.removeAll { redundant.contains($0.url.path) }
         try Self.reconcileCodexRequestMirrors(cache: &cache, context: context)
         return CodexFileScanResult(
-            hasWaitingForks: !waitingForParent.isEmpty || archives.waitingForParent,
+            waitingForks: retries.map(\.url).filter { !processedPaths.contains($0.path) },
             scannedPaths: scannedPaths,
             attemptedPaths: attemptedPaths,
             processedPaths: processedPaths,

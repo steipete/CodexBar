@@ -902,6 +902,8 @@ extension CostUsageForkBaselineReuseTests {
         if split {
             let first = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
             #expect(first.files[sibling.path]?.codexScanComplete == false)
+            let waiting = CostUsageScanner.codexPathKey(folder.appendingPathComponent("child.jsonl"))
+            #expect(first.codexActiveLookbackState?.pendingFilePaths.contains(waiting) == true)
             partial = try fixture.scan(pass: 2, slice: 1024)
         }
         #expect(partial.pending)
@@ -923,6 +925,8 @@ extension CostUsageForkBaselineReuseTests {
         #expect(!complete.pending)
         let final = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         let independent = try #require(final.files[sibling.path])
+        let child = try #require(final.files[folder.appendingPathComponent("child.jsonl").path])
+        #expect(child.codexForkAccountingState?.inheritedTotals?.input == (late ? 120 : 100))
         #expect(!independent.hasPartialCodexParent)
         #expect(independent.codexForkAccountingState?.inheritedTotals?.input == (late ? 120 : 100))
         #expect(complete.report.summary?.totalTokens == (late ? 270 : 310))
