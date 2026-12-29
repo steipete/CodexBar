@@ -34,14 +34,33 @@ enum ProviderAccentPalette {
 
     /// The user override for a provider, or nil when the provider keeps its shipped color.
     static func override(for provider: UsageProvider) -> ProviderColor? {
+        self.override(for: provider.instanceID)
+    }
+
+    private static func override(for instanceID: ProviderInstanceID) -> ProviderColor? {
         self.lock.lock()
         defer { self.lock.unlock() }
-        return self.overrides[provider.instanceID]
+        return self.overrides[instanceID]
     }
 
     /// The color to paint with: the user override when one exists, otherwise the shipped brand color.
     static func color(for provider: UsageProvider) -> ProviderColor {
         self.override(for: provider) ?? ProviderDescriptorRegistry.descriptor(for: provider).branding.color
+    }
+
+    /// The manifest icon tint for a user plugin, or the neutral fallback when unparsable.
+    static func manifestColor(for plugin: UserProviderPlugin) -> ProviderColor {
+        ProviderColor(hexString: plugin.manifest.icon.tint) ?? ProviderColor(hex: 0x6B7280)
+    }
+
+    /// The accent for a user plugin: the config override when set, otherwise the manifest icon tint.
+    static func color(for plugin: UserProviderPlugin) -> ProviderColor {
+        self.color(forPluginID: plugin.manifest.id, manifestTint: self.manifestColor(for: plugin))
+    }
+
+    /// The accent for a plugin ID: the config override when set, otherwise the manifest tint.
+    static func color(forPluginID id: ProviderInstanceID, manifestTint: ProviderColor) -> ProviderColor {
+        self.override(for: id) ?? manifestTint
     }
 
     static func _test_reset() {

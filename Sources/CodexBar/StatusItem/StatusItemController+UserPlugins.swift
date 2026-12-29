@@ -379,7 +379,7 @@ struct UserPluginMenuCardView: View {
     }
 
     private var tint: Color {
-        let color = ProviderColor(hexString: self.plugin.manifest.icon.tint) ?? ProviderColor(hex: 0x6B7280)
+        let color = ProviderAccentPalette.color(for: self.plugin)
         return Color(red: color.red, green: color.green, blue: color.blue)
     }
 

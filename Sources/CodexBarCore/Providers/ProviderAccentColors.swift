@@ -30,12 +30,22 @@ public enum ProviderAccentColors {
     /// Collects the overrides a config carries. Values that do not parse as `#RRGGBB` are dropped, so a
     /// hand-edited config file degrades to the shipped color instead of failing to load.
     public static func overrides(in config: CodexBarConfig) -> [ProviderInstanceID: ProviderColor] {
-        config.providers.reduce(into: [:]) { result, provider in
+        var result = config.providers.reduce(into: [ProviderInstanceID: ProviderColor]()) { result, provider in
             guard let raw = provider.accentColor,
                   let color = ProviderColor(hexString: raw)
             else { return }
             result[provider.id] = color
         }
+        // Include plugin records retained in unknownProviders once discovery recognizes the plugin ID.
+        for unknown in config.unavailableProviders {
+            guard let id = ProviderInstanceID(rawValue: unknown.id),
+                  result[id] == nil,
+                  let raw = config.providerConfig(for: id)?.accentColor,
+                  let color = ProviderColor(hexString: raw)
+            else { continue }
+            result[id] = color
+        }
+        return result
     }
 
     /// Reads a single mirrored override. Returns nil when the provider keeps its shipped color.

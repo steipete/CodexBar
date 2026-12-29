@@ -10,6 +10,7 @@ enum ProviderSwitcherSelection: Hashable {
 final class ProviderSwitcherView: NSView {
     private struct Segment {
         let selection: ProviderSwitcherSelection
+        let pluginTint: ProviderColor?
         let image: NSImage?
         let title: String
     }
@@ -70,12 +71,14 @@ final class ProviderSwitcherView: NSView {
             icon?.size = NSSize(width: 16, height: 16)
             return Segment(
                 selection: .provider(provider.instanceID),
+                pluginTint: nil,
                 image: icon,
                 title: fullTitle)
         }
         segments.append(contentsOf: pluginProviders.map { plugin in
             Segment(
                 selection: .provider(plugin.manifest.id),
+                pluginTint: ProviderAccentPalette.manifestColor(for: plugin),
                 image: showsIcons ? Self.pluginSwitcherImage(plugin, iconProvider: pluginIconProvider) : nil,
                 title: plugin.manifest.name)
         })
@@ -90,6 +93,7 @@ final class ProviderSwitcherView: NSView {
             segments.insert(
                 Segment(
                     selection: .overview,
+                    pluginTint: nil,
                     image: overviewIcon,
                     title: L("Overview")),
                 at: 0)
@@ -155,7 +159,7 @@ final class ProviderSwitcherView: NSView {
             self.addSubview(button)
             self.addQuotaIndicator(
                 to: button,
-                selection: segment.selection,
+                segment: segment,
                 remainingPercent: self.remainingPercent(for: segment.selection))
         }
         self.selectedSegmentIndex = selected.flatMap { selected in
@@ -475,9 +479,9 @@ final class ProviderSwitcherView: NSView {
                         self.quotaIndicators[key] = indicator
                     }
                     // A new accent color must not wait for usage to move.
-                    indicator.fill.layer?.backgroundColor = Self.quotaIndicatorColor(for: segment.selection).cgColor
+                    indicator.fill.layer?.backgroundColor = Self.quotaIndicatorColor(for: segment).cgColor
                 } else {
-                    self.addQuotaIndicator(to: button, selection: segment.selection, remainingPercent: remaining)
+                    self.addQuotaIndicator(to: button, segment: segment, remainingPercent: remaining)
                 }
             } else if let indicator = self.quotaIndicators.removeValue(forKey: key) {
                 indicator.track.removeFromSuperview()
@@ -765,11 +769,19 @@ extension ProviderSwitcherView {
             self.quotaIndicators[ObjectIdentifier(button)].map { ObjectIdentifier($0.fillWidthConstraint) }
         }
     }
+
+    func _test_quotaIndicatorColors() -> [NSColor] {
+        self.buttons.compactMap { button in
+            self.quotaIndicators[ObjectIdentifier(button)]
+                .flatMap { $0.fill.layer?.backgroundColor }
+                .flatMap { NSColor(cgColor: $0)?.usingColorSpace(.deviceRGB) }
+        }
+    }
 }
 #endif
 
 extension ProviderSwitcherView {
-    private func addQuotaIndicator(to view: NSView, selection: ProviderSwitcherSelection, remainingPercent: Double?) {
+    private func addQuotaIndicator(to view: NSView, segment: Segment, remainingPercent: Double?) {
         guard let remainingPercent else { return }
 
         let track = NSView()
@@ -782,7 +794,7 @@ extension ProviderSwitcherView {
 
         let fill = NSView()
         fill.wantsLayer = true
-        fill.layer?.backgroundColor = Self.quotaIndicatorColor(for: selection).cgColor
+        fill.layer?.backgroundColor = Self.quotaIndicatorColor(for: segment).cgColor
         fill.layer?.cornerRadius = Self.quotaIndicatorHeight / 2
         fill.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner]
         fill.translatesAutoresizingMaskIntoConstraints = false
@@ -817,9 +829,20 @@ extension ProviderSwitcherView {
             fillRatio: ratio)
     }
 
-    private static func quotaIndicatorColor(for selection: ProviderSwitcherSelection) -> NSColor {
-        guard let provider = selection.provider else { return .secondaryLabelColor }
-        let color = ProviderAccentPalette.color(for: provider)
+    private static func quotaIndicatorColor(for segment: Segment) -> NSColor {
+        let color: ProviderColor? = switch segment.selection {
+        case let .provider(instanceID):
+            if let provider = instanceID.firstPartyProvider {
+                ProviderAccentPalette.color(for: provider)
+            } else if let pluginTint = segment.pluginTint {
+                ProviderAccentPalette.color(forPluginID: instanceID, manifestTint: pluginTint)
+            } else {
+                nil
+            }
+        case .overview:
+            nil
+        }
+        guard let color else { return .secondaryLabelColor }
         return NSColor(deviceRed: color.red, green: color.green, blue: color.blue, alpha: 1)
     }
 

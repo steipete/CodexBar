@@ -204,6 +204,8 @@ defineProvider({
   Plugin tabs show a quota gauge using the [menu-bar percentage preference](#menu-bar-percentage). With Auto, they
   use the most constrained reported seven-day window, otherwise the first available primary, secondary, tertiary,
   or extra window. They follow the used/remaining display preference; unknown usage stays unavailable.
+  The gauge, card bars, and charts use the plugin's accent color: the `accentColor` override on the plugin's
+  `providers` entry in the config file when set, otherwise the manifest `icon.tint`.
   Merged meter icons use the primary window for the thick lane and the secondary window for the
   thin lane, following the used/remaining preference. When both are absent, the existing tertiary/extra-window
   single-meter fallback remains.
