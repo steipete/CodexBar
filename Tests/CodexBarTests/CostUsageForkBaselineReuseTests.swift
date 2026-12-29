@@ -983,7 +983,16 @@ extension CostUsageForkBaselineReuseTests {
         var saved = try fixture.readGrandchild(leaf)
         let original = saved.size
         #expect(original > 3072)
-        #expect(saved.parsedBytes == (initiallyComplete ? original : 1024))
+        // A buffered fork may get another slice once its parent is available in the same refresh.
+        // Measure subsequent progress from the actual persisted checkpoint.
+        let initialOffset = try #require(saved.parsedBytes)
+        #expect(saved.codexScanComplete == initiallyComplete)
+        #expect(saved.codexTokenIndexAnchor?.indexedBytes == initialOffset)
+        if initiallyComplete {
+            #expect(initialOffset == original)
+        } else {
+            #expect(initialOffset == 1024 || initialOffset == 2048)
+        }
         #expect(saved.codexForkAccountingState?.inheritedTotals?.input == 260)
 
         // The leaf has new work of its own while its root changes on every pass.
