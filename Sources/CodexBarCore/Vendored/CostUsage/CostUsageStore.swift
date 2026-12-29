@@ -121,19 +121,9 @@ actor CostUsageStore {
         base: CostUsageStore.baseSchemaVersion,
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
-    static let compatiblePredecessorParserHashes: Set<String> = [
-        // Earlier builds of the subtotal fix use the same ledger format.
-        // The startup-replay builds can have saved incorrect report prices; adopt their rows but invalidate reports.
-        "edae2eb2df3dad7d",
-        "b29c97211aca8d49",
-        "249e94195990b546",
-        "95029708477b4aab",
-        "5e4a7bdf052638ae",
-        "dfe84ab5a7150ece",
-        "af2d40d27487f437",
-        "a6e039c17642a340",
-        "1fad2ab4b93e4045",
-        "44e91865a734cc24",
+    static let compatiblePredecessorParserHashes = compatibleLedgerPredecessors
+        .union(CostUsageCodexPreviousReport.replayPredecessors)
+    private static let compatibleLedgerPredecessors: Set<String> = [
         "51c1ffae8e10465f",
         "f73e4ddd891a7e1f", // More stable subtotal sums and comparisons can reuse existing rows and reports.
         "000d57e92ab78515", // Loads stored requests only when a scan needs them; the ledger stays the same.
