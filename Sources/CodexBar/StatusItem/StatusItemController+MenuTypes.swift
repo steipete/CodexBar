@@ -53,7 +53,7 @@ struct OverviewMenuCardRowView: View {
                         bottomPadding: 6,
                         width: self.width,
                         showsSectionDividers: Self.showsSectionDividers,
-                        compactMetrics: self.layout == .compact)
+                        overviewLayout: self.layout)
                 }
             }
             if let storageText {

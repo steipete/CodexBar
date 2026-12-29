@@ -528,7 +528,7 @@ private struct UsageMenuCardUsageContentView: View {
     let layoutModel: UsageMenuCardView.Model
     let showBottomDivider: Bool
     var showsSectionDividers = true
-    var compactMetrics = false
+    var overviewLayout: MergedOverviewLayout = .detailed
     @Environment(\.menuItemHighlighted) private var isHighlighted
 
     /// Doubao ships Coding Plan and Agent Plan subscriptions, each with personal
@@ -560,12 +560,12 @@ private struct UsageMenuCardUsageContentView: View {
                 title: UsageMenuCardView.popupMetricTitle(provider: self.model.provider, metric: metric),
                 progressColor: self.model.progressColor,
                 isRetainedMeasurement: self.model.showsRetainedMeasurement,
-                compact: self.compactMetrics)
+                compact: self.overviewLayout == .compact)
         }
     }
 
     var body: some View {
-        let showsSupplemental = self.model.showsOverviewSupplementalContent(compact: self.compactMetrics)
+        let showsSupplemental = self.model.showsOverviewSupplementalContent(compact: self.overviewLayout == .compact)
         let quotaNotes = self.model.quotaSubscriptionNotes
         VStack(alignment: .leading, spacing: 12) {
             if let split = self.doubaoSplitMetrics {
@@ -590,7 +590,9 @@ private struct UsageMenuCardUsageContentView: View {
                 }
                 LimitResetCreditsContent(presentation: resetCredits)
             }
-            if showsSupplemental {
+            if self.overviewLayout == .usageSummary, let dashboard = self.model.inlineUsageDashboard {
+                InlineUsageDashboardContent(model: dashboard.usageSummary)
+            } else if showsSupplemental {
                 self.model.supplementalContent(stacked: true, highlighted: self.isHighlighted)
                 if let cloudCredits = self.model.cloudCredits {
                     if self.model.hasUsageContentAboveCloudCredits, self.showsSectionDividers {
@@ -658,7 +660,7 @@ struct UsageMenuCardUsageSectionView: View {
     let bottomPadding: CGFloat
     let width: CGFloat
     var showsSectionDividers = true
-    var compactMetrics = false
+    var overviewLayout: MergedOverviewLayout = .detailed
     @Environment(\.menuCardRefreshMonitor) private var refreshMonitor
 
     var body: some View {
@@ -668,7 +670,7 @@ struct UsageMenuCardUsageSectionView: View {
             layoutModel: self.layoutModel,
             showBottomDivider: self.showBottomDivider,
             showsSectionDividers: self.showsSectionDividers,
-            compactMetrics: self.compactMetrics)
+            overviewLayout: self.overviewLayout)
             .cardSection(width: self.width, top: UsageMenuCardLayout.usageSectionTopPadding, bottom: self.bottomPadding)
     }
 }

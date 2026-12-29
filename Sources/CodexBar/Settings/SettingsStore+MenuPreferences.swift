@@ -55,11 +55,13 @@ enum UsageBarsFillOption: String, CaseIterable {
 
 enum MergedOverviewLayout: String, CaseIterable {
     case detailed
+    case usageSummary
     case compact
 
     var label: String {
         switch self {
         case .detailed: L("overview_layout_detailed")
+        case .usageSummary: L("Usage summary")
         case .compact: L("overview_layout_compact")
         }
     }

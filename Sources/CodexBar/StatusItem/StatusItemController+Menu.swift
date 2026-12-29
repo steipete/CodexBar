@@ -335,9 +335,10 @@ extension StatusItemController {
         let t0 = CACurrentMediaTime()
         defer { self.logChartRenderDurationIfSlow("addOverviewRows(\(rows.count))", startedAt: t0) }
 
+        let layout = self.settings.mergedOverviewLayout
         let spendProviders = providerScopes.spend
         let spendProviderCount = self.overviewSpendSubscriptionCount(providers: spendProviders)
-        if spendProviderCount > 0 {
+        if layout != .usageSummary, spendProviderCount > 0 {
             let spendModel = self.overviewSpendDashboardModel(providers: spendProviders)
             let knownCounts = self.overviewSpendKnownSubscriptionCounts(
                 providers: spendProviders,
@@ -394,8 +395,9 @@ extension StatusItemController {
                 }
                 continue
             }
-            let storageText = row.accountID == nil ? self.store.storageFootprintText(for: provider) : nil
-            let submenu = row.accountID == nil ? self.makeOverviewRowSubmenu(
+            let showsDetails = row.accountID == nil && layout != .usageSummary
+            let storageText = showsDetails ? self.store.storageFootprintText(for: provider) : nil
+            let submenu = showsDetails ? self.makeOverviewRowSubmenu(
                 provider: provider,
                 model: model,
                 width: menuWidth) : nil
@@ -404,7 +406,7 @@ extension StatusItemController {
                     model: model,
                     storageText: storageText,
                     width: menuWidth,
-                    layout: self.settings.mergedOverviewLayout),
+                    layout: layout),
                 id: identifier,
                 width: menuWidth,
                 heightCacheScope: provider.rawValue,
@@ -412,7 +414,7 @@ extension StatusItemController {
                     section: "overview",
                     additional: [
                         UsageMenuCardView.Model.heightFingerprintField("storage", storageText),
-                        "layout=\(self.settings.mergedOverviewLayout.rawValue)",
+                        "layout=\(layout.rawValue)",
                     ]),
                 submenu: submenu,
                 containsInteractiveControls: model.containsInteractiveControls,

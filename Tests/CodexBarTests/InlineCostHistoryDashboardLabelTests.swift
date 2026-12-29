@@ -60,6 +60,12 @@ struct InlineCostHistoryDashboardLabelTests {
         #expect(dashboard.quotaWindows.map(\.title) == ["Current window", "Previous window"])
         #expect(dashboard.quotaWindows.map(\.value) == ["$10.00 · 1K", "$4.00 · 400"])
         #expect(dashboard.detailLines.contains(L("antigravity_quota_window_note")))
+
+        let summary = dashboard.usageSummary
+        #expect(summary.kpis.map(\.value) == ["$10.00", "$14.00", "1K", "1.4K"])
+        #expect(summary.points == dashboard.points)
+        #expect(summary.quotaWindows.isEmpty)
+        #expect(summary.detailLines.isEmpty)
     }
 
     @Test
@@ -760,6 +766,12 @@ extension InlineCostHistoryDashboardLabelTests {
         #expect(dashboard.quotaWindows.map(\.title) == ["Current window", "Previous window"])
         #expect(dashboard.quotaWindows.map(\.value) == ["$10.00 · 1K", "$4.00 · 400"])
         let currentRange = try #require(dashboard.quotaWindows.first?.range)
+        let summary = dashboard.usageSummary
+        #expect(summary.kpis.map(\.title) == ["Today", "30d", "Latest tokens", "30d tokens"])
+        #expect(summary.points.count == 30)
+        #expect(summary.points == dashboard.points)
+        #expect(summary.quotaWindows.isEmpty)
+        #expect(summary.detailLines.isEmpty)
         #expect(currentRange.contains("11"))
         #expect(currentRange.contains("18"))
     }

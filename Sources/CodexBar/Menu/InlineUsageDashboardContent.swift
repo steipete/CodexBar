@@ -65,6 +65,20 @@ struct InlineUsageDashboardModel: Equatable {
     /// Nil for token/points dashboards.
     var currencyCode: String?
     var chartTitle: String?
+    var summaryKPIs: [KPI]?
+
+    /// Keep the original daily series, including missing values and per-day hover details.
+    var usageSummary: Self {
+        Self(
+            accessibilityLabel: self.accessibilityLabel,
+            valueStyle: self.valueStyle,
+            kpis: self.summaryKPIs ?? self.kpis,
+            points: self.points,
+            detailLines: [],
+            barColor: self.barColor,
+            currencyCode: self.currencyCode,
+            chartTitle: self.chartTitle)
+    }
 }
 
 extension UsageMenuCardView.Model {
@@ -306,16 +320,19 @@ extension UsageMenuCardView.Model {
             title: tokenHistoryTitle,
             value: (snapshot.last30DaysTokens.map(UsageFormatter.tokenCountString) ?? "—") + historySuffix,
             emphasis: false)
+        let latestTokens = InlineUsageDashboardModel.KPI(
+            title: L("Latest tokens"),
+            value: (latest?.totalTokens.map(UsageFormatter.tokenCountString) ?? "—")
+                + UsageFormatter.incompleteUsageSuffix(latest?.incompleteRequestCount ?? 0),
+            emphasis: false)
+        let totals = [todayKPI, historyCost, latestTokens, historyTokens]
+        var summaryKPIs = totals
         var kpis: [InlineUsageDashboardModel.KPI]
         if let requests = snapshot.last30DaysRequests {
             let count = UsageFormatter.tokenCountString(requests)
             kpis = [todayKPI, historyCost, historyTokens, .init(title: L("Requests"), value: count, emphasis: false)]
+            if snapshot.last30DaysTokens == nil { summaryKPIs = kpis }
         } else {
-            let latestTokens = InlineUsageDashboardModel.KPI(
-                title: L("Latest tokens"),
-                value: (latest?.totalTokens.map(UsageFormatter.tokenCountString) ?? "—")
-                    + UsageFormatter.incompleteUsageSuffix(latest?.incompleteRequestCount ?? 0),
-                emphasis: false)
             if let week = weeks.first(where: { $0.isCurrent }) {
                 let title = L("Current window")
                 let tokens = L("%@ tokens", title)
@@ -331,7 +348,7 @@ extension UsageMenuCardView.Model {
                 kpis = [todayKPI, weekCost, latestTokens, weekTokens]
                 if historyDays > 7 { kpis += [historyCost, historyTokens] }
             } else {
-                kpis = [todayKPI, historyCost, latestTokens, historyTokens]
+                kpis = totals
             }
         }
         // Provider-specific by design: Cursor separates metered billing from its local token estimate.
@@ -342,6 +359,7 @@ extension UsageMenuCardView.Model {
                     value: convertedString(meteredCostUSD),
                     emphasis: true),
                 at: 0)
+            summaryKPIs = kpis
         }
         return InlineUsageDashboardModel(
             accessibilityLabel: L("%@: %@", providerName, accessibilityCostLabel),
@@ -356,7 +374,8 @@ extension UsageMenuCardView.Model {
                     calendar: input.costUsageBucketCalendar)
             },
             currencyCode: displayCurrencyCode,
-            chartTitle: L("Daily spend · %@", period))
+            chartTitle: L("Daily spend · %@", period),
+            summaryKPIs: summaryKPIs)
     }
 
     private static func redeemedWeeklyResetInstants(from snapshot: UsageSnapshot?) -> [Date] {
