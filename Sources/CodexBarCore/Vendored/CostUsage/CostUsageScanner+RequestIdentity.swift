@@ -278,9 +278,7 @@ extension CostUsageScanner {
         for owner in candidates {
             guard let original = owner.timestampUnixMs, original <= time,
                   let typedKey = owner.requestMirrorKeys?.first, let response = owner.responseID else { continue }
-            let date = Date(timeIntervalSince1970: Double(original) / 1000)
-            var timestamps = [date.ISO8601Format(.init(includingFractionalSeconds: true))]
-            if original.isMultiple(of: 1000) { timestamps.append(date.ISO8601Format()) }
+            let timestamps = Self.originalCodexTimestamps(original)
             guard timestamps.contains(where: {
                 Self.codexMirrorKey(turnID: turn, usage: last, total: total, timestamp: $0) == typedKey
             }) else { continue }
@@ -288,6 +286,30 @@ extension CostUsageScanner {
             match = response
         }
         return match
+    }
+
+    private static func originalCodexTimestamps(_ milliseconds: Int64) -> [String] {
+        // Format the fractional part from integers so converting through
+        // binary floating point cannot move a saved timestamp by a millisecond.
+        let (seconds, remainder) = milliseconds.quotientAndRemainder(dividingBy: 1000)
+        let whole = seconds - (remainder < 0 ? 1 : 0)
+        let fraction = String(1000 + (remainder < 0 ? 1000 + remainder : remainder)).suffix(3)
+        let stamp = Date(timeIntervalSince1970: Double(whole)).ISO8601Format()
+        let precise = "\(stamp.dropLast()).\(fraction)Z"
+        return remainder == 0 ? [stamp, precise] : [precise]
+    }
+
+    /// Unreleased stores could detach typed responses without their aliases.
+    /// The counter-independent key proves whether the saved milliseconds can
+    /// represent the exact spelling used by the original response.
+    static func canRestoreDetachedCodexIdentity(_ row: CodexUsageRow) -> Bool {
+        guard row.responseID != nil else { return true }
+        guard let time = row.timestampUnixMs, let keys = row.requestMirrorKeys, keys.count >= 2 else { return false }
+        let usage = CostUsageCodexTotals(
+            input: row.input, cached: row.cached, output: row.output, reasoning: row.reasoning)
+        return Self.originalCodexTimestamps(time).contains {
+            keys[1] == Self.codexMirrorKey(turnID: row.turnID, usage: usage, total: nil, timestamp: $0)
+        }
     }
 
     private struct RetainedRequest: Hashable {
@@ -310,9 +332,9 @@ extension CostUsageScanner {
         [scope, "response", responseID].joined(separator: "\u{1F}")
     }
 
-    private static func codexCrossFileRowKey(
+    static func codexCrossFileRowKey(
         sessionId: String?,
-        fileIdentity: String,
+        fileIdentity: String = "",
         row: CodexUsageRow) -> String
     {
         // Page-local event indices restart; timestamps distinguish new requests from archived copies.

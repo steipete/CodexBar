@@ -1348,3 +1348,86 @@ extension CostUsageCodexSourceRecoveryTests {
         #expect(await reopened.rebuildCount == 0)
     }
 }
+
+extension CostUsageCodexSourceRecoveryTests {
+    @Test(arguments: ["00.123456Z", "00.123457Z", "01.123456Z"])
+    func `an unknown legacy price stays with the exact request during a same session rewrite`(
+        suffix: String) throws
+    {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 9, day: 10)
+        let lines = try Self.sourceLines(inputs: [200_000], day: day, env: env)
+        func contents(_ time: String) -> String {
+            let stamp = env.isoString(for: day)
+            var records = lines
+            records[records.count - 1] = lines[lines.count - 1].replacingOccurrences(
+                of: stamp, with: String(stamp.dropLast(3)) + time)
+            return records.joined(separator: "\n") + "\n"
+        }
+        let originalTime = "00.123456Z"
+        let file = try env.writeCodexSessionFile(
+            day: day, filename: "rewrite.jsonl", contents: contents(originalTime))
+        let options = Self.options(env: env)
+        let initial = Self.report(day: day, options: options)
+        let price = try #require(initial.summary?.totalCostUSD)
+        #expect(price > 0)
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        var row = try #require(cache.files[file.path]?.codexRows?.first)
+        #expect(row.responseID == nil)
+        #expect(row.requestMirrorKeys?.first != nil)
+        row.unpricedTokens = 200_000
+        cache.files[file.path]?.codexRows = [row]
+        #expect(!CostUsageStoreAccess.replace(
+            cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache).catchUpRequired)
+
+        try Data(contents(suffix).utf8).write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: day.addingTimeInterval(60)], ofItemAtPath: file.path)
+        let report = Self.report(day: day, options: options, elapsed: 120)
+        let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let replayed = try #require(saved.files[file.path]?.codexRows?.first)
+        #expect(report.summary?.totalTokens == 200_000)
+        #expect(replayed.unpricedTokens == (suffix == originalTime ? 200_000 : nil))
+        #expect(report.summary?.totalCostUSD == (suffix == originalTime ? nil : price))
+        #expect(Self.report(day: day, options: options, elapsed: 180).data == report.data)
+    }
+}
+
+extension CostUsageCodexSourceRecoveryTests {
+    @Test
+    func `a pending legacy price from an older release only follows an unchanged continuation`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 9, day: 10)
+        let lines = try Self.sourceLines(inputs: [200_000], day: day, env: env)
+        let file = try env.writeCodexSessionFile(
+            day: day, filename: "old-price.jsonl", contents: lines.joined(separator: "\n") + "\n")
+        let metadata = CostUsageScanner.codexFileMetadata(fileURL: file)
+        let parsed = CostUsageScanner.parseCodexFile(fileURL: file, range: .init(since: day, until: day))
+        let row = try #require(parsed.rows.first)
+        let key = CostUsageScanner.codexUsageRowKey(sessionId: parsed.sessionId, row: row)
+        var cached = CostUsageFileUsage(
+            mtimeUnixMs: metadata.mtimeUnixMs,
+            size: metadata.size,
+            days: [:],
+            sessionId: parsed.sessionId,
+            codexPendingPricing: [key: .init(pricingModel: "gpt-5.4", pricingMode: "priority")],
+            codexScanFileId: metadata.fileId,
+            codexScanComplete: false)
+        func replay(continuing: Bool) -> String? {
+            var pending = CostUsageScanner.codexPendingReplayPrices(
+                cached: cached, metadata: metadata, sessionId: parsed.sessionId, continuing: continuing)
+            let rows = CostUsageScanner.codexRowsWithRetainedPricing(
+                parsed.rows,
+                source: (nil, parsed, nil),
+                pendingPricing: &pending,
+                sessionId: parsed.sessionId,
+                priorityTurns: [:])
+            return rows.first?.pricingMode
+        }
+        #expect(replay(continuing: true) == "priority")
+        #expect(replay(continuing: false) == "standard")
+        cached.mtimeUnixMs -= 1
+        #expect(replay(continuing: true) == "standard")
+    }
+}

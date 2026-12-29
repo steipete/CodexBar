@@ -787,7 +787,7 @@ struct CostUsageCodexRequestLedgerTests {
 extension CostUsageCodexRequestLedgerTests {
     @Test(arguments: [false, true])
     func `a returning legacy page matches the retained fork response across midnight`(existingCopy: Bool) throws {
-        try self.checkReturningPage(existingCopy: existingCopy)
+        try self.checkReturningPage(existingCopy: existingCopy, precise: true)
     }
 
     @Test(arguments: ["ac8a06d1c4d3e611", "5244eb532b8e5c54", "2099e6f803627a07"], [false, true])
@@ -797,8 +797,19 @@ extension CostUsageCodexRequestLedgerTests {
         try self.checkReturningPage(existingCopy: false, parserHash: parserHash, legacyFirst: legacyFirst)
     }
 
+    @Test(arguments: ["ac8a06d1c4d3e611", "5244eb532b8e5c54", "2099e6f803627a07"], [false, true])
+    func `an old cache without exact timestamp evidence still keeps its verifiable requests`(
+        parserHash: String, mixed: Bool) throws
+    {
+        try self.checkReturningPage(existingCopy: false, parserHash: parserHash, precise: true, mixed: mixed)
+    }
+
     private func checkReturningPage(
-        existingCopy: Bool, parserHash: String? = nil, legacyFirst: Bool = false) throws
+        existingCopy: Bool,
+        parserHash: String? = nil,
+        legacyFirst: Bool = false,
+        precise: Bool = false,
+        mixed: Bool = false) throws
     {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
@@ -819,12 +830,21 @@ extension CostUsageCodexRequestLedgerTests {
         ]
         let usage = [100, 20, 10, 4]
         let total = [200, 20, 10, 4]
+        let first = precise ? "2026-08-29T15:59:00.123456Z" : Self.timestampA
         let owned = Self.record(
-            id: "owned", timestamp: legacyFirst ? Self.timestampB : Self.timestampA, usage: usage, total: total)
+            id: "owned", timestamp: legacyFirst ? Self.timestampB : first, usage: usage, total: total)
         let legacyTime = legacyFirst ? Self.timestampA : Self.timestampB
         let mirror = Self.legacy(timestamp: legacyTime, usage: usage, total: total)
-        let pair = legacyFirst ? [mirror, owned] : [owned, mirror]
-        let recent = Self.record(id: "recent", timestamp: timestamp, usage: [10, 0, 0, 0], total: [210, 20, 10, 4])
+        var pair = legacyFirst ? [mirror, owned] : [owned, mirror]
+        if mixed {
+            pair.append(Self.record(
+                id: "kept", timestamp: "2026-08-29T16:01:05.123Z", usage: [7, 0, 0, 0], total: [207, 20, 10, 4]))
+        }
+        let recent = Self.record(
+            id: "recent",
+            timestamp: timestamp,
+            usage: [10, 0, 0, 0],
+            total: [mixed ? 217 : 210, 20, 10, 4])
         let file = try env.writeCodexSessionFile(
             day: today, filename: "fork.jsonl", contents: env.jsonl(header + pair + [recent]))
         try FileManager.default.setAttributes([.modificationDate: start], ofItemAtPath: file.path)
@@ -842,12 +862,12 @@ extension CostUsageCodexRequestLedgerTests {
         func cache() -> CostUsageCache {
             CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome, calendar: calendar)
         }
-        #expect(fetch(since: start).summary?.totalTokens == 220)
+        #expect(fetch(since: start).summary?.totalTokens == (mixed ? 227 : 220))
         let original = try #require(cache().files[file.path])
         let row = try #require(original.codexRows?.first { $0.responseID == "owned" })
         let aliases = try #require(original.codexRequestLedgerState?.mirroredResponses)
         #expect(aliases.values.contains("recent"))
-        let retained = aliases.filter { $0.value == "owned" }
+        let retained = aliases.filter { $0.value != "recent" }
         if !legacyFirst {
             #expect(!Set(retained.keys).subtracting(row.requestMirrorKeys ?? []).isEmpty)
         }
@@ -868,7 +888,7 @@ extension CostUsageCodexRequestLedgerTests {
         #expect(fetch(since: today).summary?.totalTokens == 100)
         let former = try #require(cache().files.values.first { $0.isRetainedCodexHistory })
         #expect(former.codexRequestLedgerState == CostUsageScanner.CodexRequestLedgerState(mirroredResponses: retained))
-        #expect(former.codexRows == [row])
+        #expect(former.codexRows == original.codexRows?.filter { $0.responseID != "recent" })
 
         if let parserHash {
             // Upgrade the store while the original page is gone and before
@@ -885,6 +905,21 @@ extension CostUsageCodexRequestLedgerTests {
                 parserHash: parserHash)
             try writer.execute("UPDATE meta SET value = '\(parserHash)' WHERE key = 'parser_hash'")
             try writer.execute("PRAGMA user_version = \(version)")
+            if precise {
+                let remaining = cache().files[path]
+                if mixed {
+                    let kept = try #require(original.codexRows?.first { $0.responseID == "kept" })
+                    #expect(remaining?.codexRows == [kept])
+                } else {
+                    #expect(remaining == nil)
+                }
+                #expect(fetch(since: start).summary?.totalTokens == (mixed ? 207 : 200))
+                try Data(env.jsonl(header + [mirror]).utf8).write(to: returned)
+                let expected = mixed ? 317 : 310
+                #expect(fetch(since: start).summary?.totalTokens == expected)
+                #expect(fetch(since: start).summary?.totalTokens == expected)
+                return
+            }
             let adopted = try #require(cache().files[path])
             #expect(adopted.codexRows == [row])
             #expect(adopted.codexRequestLedger == nil)

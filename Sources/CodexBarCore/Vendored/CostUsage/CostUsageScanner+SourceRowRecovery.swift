@@ -19,8 +19,11 @@ extension CostUsageScanner {
         return Self.codexRowsWithPricingMetadata(
             rows,
             priorityTurns: priorityTurns,
-            preservingPricingFrom: { pendingPricing.removeValue(forKey: Self.codexUsageRowKey(
-                sessionId: sessionId, row: $0)) })
+            preservingPricingFrom: { row in
+                let key = Self.codexReplayPricingKey(sessionId: sessionId, row: row)
+                if let current = pendingPricing.removeValue(forKey: key) { return current }
+                return pendingPricing.removeValue(forKey: Self.codexUsageRowKey(sessionId: sessionId, row: row))
+            })
     }
 
     static func retainCodexSourcePricing(
@@ -132,6 +135,34 @@ extension CostUsageScanner {
             preserveCachedRows: preserveCachedRows)
     }
 
+    private static let replayPricingPrefix = "replay:"
+
+    /// Older releases saved pending prices by ordinal. Only consume these
+    /// during a validated continuation of the same unchanged scan target.
+    static func codexPendingReplayPrices(
+        cached: CostUsageFileUsage?,
+        metadata: CodexFileMetadata,
+        sessionId: String?,
+        continuing: Bool) -> [String: CodexPricingEvidence]
+    {
+        guard let cached, let pending = cached.codexPendingPricing, cached.sessionId == sessionId,
+              cached.codexScanFileId != nil, cached.codexScanFileId == metadata.fileId else { return [:] }
+        if continuing, cached.codexScanComplete == false || cached.hasBufferedCodexForkRetryLines,
+           cached.size == metadata.size, cached.mtimeUnixMs == metadata.mtimeUnixMs
+        {
+            return pending
+        }
+        return pending.filter { $0.key.hasPrefix(Self.replayPricingPrefix) }
+    }
+
+    /// A rewrite can keep the same turn, ordinal and amounts. A legacy
+    /// observation's mirror key also covers sub-millisecond timestamps.
+    private static func codexReplayPricingKey(sessionId: String?, row: CodexUsageRow) -> String {
+        let key = Self.replayPricingPrefix + Self.codexCrossFileRowKey(sessionId: sessionId, row: row)
+        guard row.responseID == nil, let observation = row.requestMirrorKeys?.first else { return key }
+        return key + "\u{1F}" + observation
+    }
+
     static func codexRescanPendingPricing(
         migratedCached: CostUsageFileUsage?,
         metadata: CodexFileMetadata,
@@ -139,17 +170,10 @@ extension CostUsageScanner {
         preserveCachedRows: Bool) -> [String: CodexPricingEvidence]
     {
         // Trace pruning must not erase observed pricing for an unchanged request.
-        var pendingPricing: [String: CodexPricingEvidence] = if let cached = migratedCached,
-                                                                cached.codexScanFileId != nil,
-                                                                cached.codexScanFileId == metadata.fileId,
-                                                                cached.sessionId == sessionId
-        {
-            cached.codexPendingPricing ?? [:]
-        } else {
-            [:]
-        }
+        var pendingPricing = Self.codexPendingReplayPrices(
+            cached: migratedCached, metadata: metadata, sessionId: sessionId, continuing: false)
         for row in preserveCachedRows ? migratedCached?.codexRequests?.requiredRows ?? [] : [] {
-            pendingPricing[Self.codexUsageRowKey(sessionId: migratedCached?.sessionId, row: row)] =
+            pendingPricing[Self.codexReplayPricingKey(sessionId: migratedCached?.sessionId, row: row)] =
                 CodexPricingEvidence(
                     pricingModel: row.pricingModel,
                     pricingMode: row.pricingMode,

@@ -871,7 +871,8 @@ extension CostUsageScanner {
             sessionId: sessionId,
             fileIdentity: input.metadata.path,
             state: &state)
-        var pendingPricing = cached.codexPendingPricing ?? [:]
+        var pendingPricing = Self.codexPendingReplayPrices(
+            cached: cached, metadata: input.metadata, sessionId: sessionId, continuing: true)
         var sourcePricing = increment.pricing
         if sourcePricing != nil, let observedSessionId = delta.sessionId, observedSessionId != cached.sessionId {
             sourcePricing = [:]

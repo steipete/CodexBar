@@ -1094,7 +1094,7 @@ extension CostUsageStore {
             calendar: calendar)
     }
 
-    private static func fileAggregates(
+    static func fileAggregates(
         _ usage: CostUsageFileUsage,
         recorder: CostUsageStoreReadWorkRecorder?) -> [CostUsageStoreDayAggregate]
     {
