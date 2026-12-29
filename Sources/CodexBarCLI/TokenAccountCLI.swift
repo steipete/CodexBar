@@ -262,6 +262,11 @@ struct TokenAccountCLIContext {
         self.codexAccountReconciler().loadVisibleAccounts()
     }
 
+    var codexAccountNames: [String: String] {
+        // Provider-specific by design: only Codex accounts can be renamed in Settings.
+        self.providerConfig(for: .codex)?.codexAccountNames ?? [:]
+    }
+
     func applyCodexVisibleAccountLabel(_ snapshot: UsageSnapshot, account: CodexVisibleAccount) -> UsageSnapshot {
         // Provider-specific by design: reconciled Codex accounts carry workspace labels outside token-account config.
         let existing = snapshot.identity(for: .codex)

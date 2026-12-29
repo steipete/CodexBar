@@ -74,7 +74,8 @@ enum DashboardManagedCodexAccounts {
             return DashboardAccountsInput(
                 accounts: nil, adapterError: "Could not read saved Codex account usage.", weeklyWorkDays: nil)
         }
-        let activeSource = config.providerConfig(for: Self.provider.instanceID)?.codexActiveSource ?? .liveSystem
+        let providerConfig = config.providerConfig(for: Self.provider.instanceID)
+        let activeSource = providerConfig?.codexActiveSource ?? .liveSystem
         let visible = CodexVisibleAccountProjection(
             visibleAccounts: accounts.map { account in
                 CodexVisibleAccount(
@@ -92,6 +93,9 @@ enum DashboardManagedCodexAccounts {
             activeVisibleAccountID: nil,
             liveVisibleAccountID: nil,
             hasUnreadableAddedAccountStore: false)
+        let customLabels = visible.applyingCustomNames(providerConfig?.codexAccountNames ?? [:]).visibleAccounts
+            .filter { $0.customName != nil }
+            .reduce(into: [String: String]()) { $0[$1.id] = $1.displayName }
         let now = Date()
         let projected = zip(accounts, visible.visibleAccounts).map { account, label in
             let record = records.filter { $0.matches(account) }.max {
@@ -113,6 +117,7 @@ enum DashboardManagedCodexAccounts {
                 sourceLabel: nil,
                 now: now)
         }
-        return DashboardAccountsInput(accounts: projected, adapterError: nil, weeklyWorkDays: nil)
+        return DashboardAccountsInput(
+            accounts: projected, adapterError: nil, weeklyWorkDays: nil, customLabels: customLabels)
     }
 }

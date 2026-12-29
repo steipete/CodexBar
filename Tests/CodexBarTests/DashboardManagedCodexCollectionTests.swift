@@ -64,6 +64,62 @@ struct DashboardManagedCodexCollectionTests {
         #expect(!text.contains("/synthetic/private"))
     }
 
+    @Test(arguments: [false, true])
+    func `dashboard CLI labels a renamed account with its name only in full identity`(live: Bool) throws {
+        let fixture = try ManagedDashboardFixture()
+        defer { fixture.remove() }
+        let appDirectory = fixture.root.appendingPathComponent("Library/Application Support/CodexBar")
+        try FileManager.default.createDirectory(at: appDirectory, withIntermediateDirectories: true)
+        for url in [fixture.accountsURL, fixture.cacheURL] {
+            try FileManager.default.copyItem(at: url, to: appDirectory.appendingPathComponent(url.lastPathComponent))
+        }
+        let renamed = CodexVisibleAccount(
+            id: "renamed",
+            email: fixture.accounts[1].email,
+            workspaceAccountID: fixture.accounts[1].workspaceAccountID,
+            storedAccountID: fixture.accounts[1].id,
+            selectionSource: .managedAccount(id: fixture.accounts[1].id),
+            isActive: false,
+            isLive: false,
+            canReauthenticate: false,
+            canRemove: false)
+        let codex = UsageProvider.codex.instanceID
+        var provider = try #require(fixture.config.providerConfig(for: codex))
+        provider.codexAccountNames = [renamed.customNameKey: "Client work"]
+        let configURL = fixture.root.appendingPathComponent("config.json")
+        try CodexBarConfigStore(fileURL: configURL).save(CodexBarConfig(providers: [provider]))
+        func labels(identity: String) throws -> [String] {
+            let process = Process()
+            process.executableURL = TestBuildProducts.executableURL(named: "CodexBarCLI")
+            process.arguments = ["dashboard", "--timeout", "10", "--no-cost", "--identity", identity] +
+                (live ? ["--all-accounts"] : [])
+            process.environment = try CodexCredentialFileAccess.FixtureScope(roots: [fixture.root])
+                .childEnvironment(base: [
+                    "HOME": fixture.root.path,
+                    "CFFIXED_USER_HOME": fixture.root.path,
+                    "CODEX_HOME": fixture.root.appendingPathComponent(".codex").path,
+                    "CODEXBAR_CONFIG": configURL.path,
+                    "PATH": "/usr/bin:/bin",
+                    "CODEXBAR_TEST_SESSION_FILE_ISOLATION": "1",
+                    "CODEXBAR_SUPPRESS_TEST_KEYCHAIN_ACCESS": "1",
+                    "CODEXBAR_DISABLE_KEYCHAIN_ACCESS": "1",
+                ])
+            let stdout = Pipe()
+            process.standardOutput = stdout
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            let bytes = stdout.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            let json = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            let row = try #require((json["providers"] as? [[String: Any]])?.first)
+            return try #require(row["accounts"] as? [[String: Any]]).compactMap { $0["label"] as? String }
+        }
+        #expect(try labels(identity: "full") == ["first@example.com — Work", "Client work"])
+        #expect(try labels(identity: "redacted") == (live
+                ? ["Account 1", "Account 2"]
+                : ["redacted@example.com — Work", "redacted@example.net — Personal"]))
+    }
+
     @Test
     func `reads app written snapshots with stable IDs and independent errors`() throws {
         let fixture = try ManagedDashboardFixture()

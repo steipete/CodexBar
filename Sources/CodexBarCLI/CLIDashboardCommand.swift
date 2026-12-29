@@ -85,7 +85,8 @@ struct DashboardSnapshotProducer: Sendable {
                 accountCollections[provider] = DashboardAccountsInput(
                     accounts: collection.accounts,
                     adapterError: collection.adapterError,
-                    weeklyWorkDays: self.weeklyWorkDays())
+                    weeklyWorkDays: self.weeklyWorkDays(),
+                    customLabels: collection.customLabels)
             }
         }
         let generatedAt = self.now()
