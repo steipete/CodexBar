@@ -783,3 +783,184 @@ struct CostUsageCodexRequestLedgerTests {
         ]]
     }
 }
+
+extension CostUsageCodexRequestLedgerTests {
+    @Test(arguments: [false, true])
+    func `a returning legacy page matches the retained fork response across midnight`(existingCopy: Bool) throws {
+        try self.checkReturningPage(existingCopy: existingCopy, precise: true)
+    }
+
+    @Test(arguments: ["ac8a06d1c4d3e611", "5244eb532b8e5c54", "2099e6f803627a07"], [false, true])
+    func `a legacy copy returns after upgrading a detached response without its aliases`(
+        parserHash: String, legacyFirst: Bool) throws
+    {
+        try self.checkReturningPage(existingCopy: false, parserHash: parserHash, legacyFirst: legacyFirst)
+    }
+
+    @Test(arguments: ["ac8a06d1c4d3e611", "5244eb532b8e5c54", "2099e6f803627a07"], [false, true])
+    func `an old cache without exact timestamp evidence still keeps its verifiable requests`(
+        parserHash: String, mixed: Bool) throws
+    {
+        try self.checkReturningPage(existingCopy: false, parserHash: parserHash, precise: true, mixed: mixed)
+    }
+
+    private func checkReturningPage(
+        existingCopy: Bool,
+        parserHash: String? = nil,
+        legacyFirst: Bool = false,
+        precise: Bool = false,
+        mixed: Bool = false) throws
+    {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Shanghai"))
+        let start = try #require(ISO8601DateFormatter().date(from: Self.timestampA))
+        let today = start.addingTimeInterval(4 * 86400 - 3600)
+        let timestamp = env.isoString(for: today)
+        let before = env.isoString(for: start.addingTimeInterval(-60))
+        let baseline = [100, 0, 0, 0]
+        let parent = try env.writeCodexSessionFile(day: today, filename: "parent.jsonl", contents: env.jsonl([
+            ["type": "session_meta", "timestamp": before, "payload": ["id": "parent"]],
+            Self.legacy(timestamp: before, usage: baseline, total: baseline),
+        ]))
+        var header = Self.header()
+        header[0]["payload"] = [
+            "id": "synthetic-thread", "forked_from_id": "parent", "timestamp": Self.timestampA,
+        ]
+        let usage = [100, 20, 10, 4]
+        let total = [200, 20, 10, 4]
+        let first = precise ? "2026-08-29T15:59:00.123456Z" : Self.timestampA
+        let owned = Self.record(
+            id: "owned", timestamp: legacyFirst ? Self.timestampB : first, usage: usage, total: total)
+        let legacyTime = legacyFirst ? Self.timestampA : Self.timestampB
+        let mirror = Self.legacy(timestamp: legacyTime, usage: usage, total: total)
+        var pair = legacyFirst ? [mirror, owned] : [owned, mirror]
+        if mixed {
+            pair.append(Self.record(
+                id: "kept", timestamp: "2026-08-29T16:01:05.123Z", usage: [7, 0, 0, 0], total: [207, 20, 10, 4]))
+        }
+        let recent = Self.record(
+            id: "recent",
+            timestamp: timestamp,
+            usage: [10, 0, 0, 0],
+            total: [mixed ? 217 : 210, 20, 10, 4])
+        let file = try env.writeCodexSessionFile(
+            day: today, filename: "fork.jsonl", contents: env.jsonl(header + pair + [recent]))
+        try FileManager.default.setAttributes([.modificationDate: start], ofItemAtPath: file.path)
+        try FileManager.default.setAttributes([.modificationDate: today], ofItemAtPath: parent.path)
+
+        var options = CostUsageScanner.Options(
+            codexSessionsRoot: env.codexSessionsRoot,
+            cacheRoot: env.cacheRoot,
+            codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"),
+            calendar: calendar)
+        options.refreshMinIntervalSeconds = 0
+        func fetch(since: Date) -> CostUsageDailyReport {
+            CostUsageScanner.loadDailyReport(provider: .codex, since: since, until: today, now: today, options: options)
+        }
+        func cache() -> CostUsageCache {
+            CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome, calendar: calendar)
+        }
+        #expect(fetch(since: start).summary?.totalTokens == (mixed ? 227 : 220))
+        let original = try #require(cache().files[file.path])
+        let row = try #require(original.codexRows?.first { $0.responseID == "owned" })
+        let aliases = try #require(original.codexRequestLedgerState?.mirroredResponses)
+        #expect(aliases.values.contains("recent"))
+        let retained = aliases.filter { $0.value != "recent" }
+        if !legacyFirst {
+            #expect(!Set(retained.keys).subtracting(row.requestMirrorKeys ?? []).isEmpty)
+        }
+
+        let returned = file.deletingLastPathComponent().appendingPathComponent("returned.jsonl")
+        if existingCopy {
+            // Publish the copy with its mirror removed before the next refresh
+            // invalidates its checkpoint and replays the earlier day.
+            try Data(env.jsonl(header + [mirror]).utf8).write(to: returned)
+            #expect(fetch(since: start).summary?.totalTokens == 220)
+            #expect(cache().files[returned.path]?.codexRows?.isEmpty == true)
+        }
+        let replacement = try env.jsonl([
+            ["type": "session_meta", "timestamp": timestamp, "payload": ["id": "replacement"]],
+            Self.record(id: "new", owner: "replacement", timestamp: timestamp, usage: baseline, total: baseline),
+        ])
+        try Data(replacement.utf8).write(to: file, options: .atomic)
+        #expect(fetch(since: today).summary?.totalTokens == 100)
+        let former = try #require(cache().files.values.first { $0.isRetainedCodexHistory })
+        #expect(former.codexRequestLedgerState == CostUsageScanner.CodexRequestLedgerState(mirroredResponses: retained))
+        #expect(former.codexRows == original.codexRows?.filter { $0.responseID != "recent" })
+
+        if let parserHash {
+            // Upgrade the store while the original page is gone and before
+            // a returning copy can supply any evidence of the old counter.
+            var old = cache()
+            let path = try #require(old.files.first { $0.value.isRetainedCodexHistory }?.key)
+            old.files[path]?.codexRequestLedger = nil
+            #expect(!CostUsageStoreAccess.replace(
+                cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: old, calendar: calendar).catchUpRequired)
+            let store = CostUsageStore(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            let writer = try BaselineSQLiteConnection(url: store.databaseURL)
+            let version = CostUsageStore.combinedSchemaVersion(
+                base: CostUsageStore.baseSchemaVersion,
+                parserHash: parserHash)
+            try writer.execute("UPDATE meta SET value = '\(parserHash)' WHERE key = 'parser_hash'")
+            try writer.execute("PRAGMA user_version = \(version)")
+            if precise {
+                let remaining = cache().files[path]
+                if mixed {
+                    let kept = try #require(original.codexRows?.first { $0.responseID == "kept" })
+                    #expect(remaining?.codexRows == [kept])
+                } else {
+                    #expect(remaining == nil)
+                }
+                #expect(fetch(since: start).summary?.totalTokens == (mixed ? 207 : 200))
+                try Data(env.jsonl(header + [mirror]).utf8).write(to: returned)
+                let expected = mixed ? 317 : 310
+                #expect(fetch(since: start).summary?.totalTokens == expected)
+                #expect(fetch(since: start).summary?.totalTokens == expected)
+                return
+            }
+            let adopted = try #require(cache().files[path])
+            #expect(adopted.codexRows == [row])
+            #expect(adopted.codexRequestLedger == nil)
+            #expect(fetch(since: start).summary?.totalTokens == 310)
+        }
+        if existingCopy {
+            let siblingRows = cache().files.values.filter { $0.sessionId == "synthetic-thread" }
+                .flatMap { $0.codexRows ?? [] }
+            #expect(siblingRows == [row])
+        } else {
+            // A new legacy-only page reports a different tier for the old turn.
+            header.insert([
+                "type": "event_msg", "timestamp": Self.timestampA,
+                "payload": ["type": "thread_settings_applied", "thread_settings": ["service_tier": "priority"]],
+            ], at: 1)
+            try Data(env.jsonl(header + [mirror]).utf8).write(to: returned)
+        }
+        let report = fetch(since: start)
+        #expect(report.summary?.totalTokens == 310)
+        #expect(report.data.first { $0.date == "2026-08-29" }?.totalTokens == (legacyFirst ? 100 : 210))
+        let rows = cache().files.values.filter { $0.sessionId == "synthetic-thread" }.flatMap { $0.codexRows ?? [] }
+        #expect(rows == [row])
+        #expect(fetch(since: start).data == report.data)
+
+        // Detached rows belong to the current reporting calendar. Rebuilding in a
+        // different zone only has the parent and replacement rollouts as sources.
+        try FileManager.default.removeItem(at: returned)
+        #expect(fetch(since: start).summary?.totalTokens == 310)
+        if parserHash != nil {
+            // Same turn, amount, and timestamp as the legacy copy, but a
+            // different cumulative counter. Both requests must be billed.
+            let distinct = Self.legacy(timestamp: legacyTime, usage: usage, total: [300, 40, 20, 8])
+            try Data(env.jsonl(Self.header() + [distinct]).utf8).write(to: returned)
+            #expect(fetch(since: start).summary?.totalTokens == 420)
+            #expect(fetch(since: start).summary?.totalTokens == 420)
+            return
+        }
+        options.calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        #expect(fetch(since: start).summary?.totalTokens == 200)
+        options.calendar = calendar
+        #expect(fetch(since: start).summary?.totalTokens == 200)
+        #expect(!cache().files.values.contains { $0.isRetainedCodexHistory })
+    }
+}

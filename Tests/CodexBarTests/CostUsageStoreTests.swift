@@ -977,6 +977,14 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "5244eb532b8e5c54",
+        "2099e6f803627a07",
+        "65f8a18c9c961e44",
+        "f88ad83764f8683e",
+        "550c0db6b1684353",
+        "cc3d8d0e8ae2e448",
+        "a8679c5d17aa5555",
+        "f73e4ddd891a7e1f",
         "000d57e92ab78515",
         "1365854c5b67ffb9",
         "3c556c3058ee3a4d",
@@ -1164,6 +1172,11 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "f88ad83764f8683e",
+            "550c0db6b1684353",
+            "cc3d8d0e8ae2e448",
+            "a8679c5d17aa5555",
+            "f73e4ddd891a7e1f",
             "000d57e92ab78515",
             "1365854c5b67ffb9",
             "3c556c3058ee3a4d",
@@ -1410,6 +1423,38 @@ extension CostUsageStoreTests {
 
         #expect(await store.fetchMetadata() == .empty)
         #expect(await store.rebuildCount == 1)
+    }
+
+    @Test(arguments: ["1230869f8de4673d", "20c1baf42b2f6359", "3d831a6a448c16d9", "82861b047cd448c7"])
+    func `pre-release fork replay checkpoints are invalidated without dropping retained history`(
+        parserHash: String) async throws
+    {
+        let fixture = try StoreFixture()
+        defer { fixture.remove() }
+        let version = CostUsageStore.combinedSchemaVersion(
+            base: CostUsageStore.baseSchemaVersion,
+            parserHash: parserHash)
+        let old = CostUsageStore(cacheRoot: fixture.root, schemaVersion: version, parserHash: parserHash)
+        var leaf = Self.file(path: fixture.root.appendingPathComponent("leaf.jsonl").path, day: "2026-08-01")
+        leaf.parsedBytes = leaf.size
+        leaf.anchor = nil
+        leaf.scanState.resumePayload = nil
+        var history = Self.file(path: leaf.path + ".codexbar-retained-history", day: "2026-08-01")
+        history.scanState.fileIdentity = CostUsageFileUsage.retainedCodexHistoryIdentity
+        #expect(await old.upsertFile(leaf))
+        #expect(await old.upsertFile(history))
+        var complete = Self.metadata()
+        complete.catchUpPending = false
+        #expect(await old.setMetadata(complete))
+
+        let current = CostUsageStore(cacheRoot: fixture.root)
+        #expect(await current.fetchFile(path: leaf.path) == nil)
+        #expect(await current.fetchFile(path: history.path) == history)
+        let metadata = await current.fetchMetadata()
+        #expect(metadata.previousReportPayload == nil)
+        #expect(metadata.scanInventoryPaths == nil)
+        #expect(metadata.lastScanUnixMs == 0)
+        #expect(metadata.catchUpPending)
     }
 
     @Test
@@ -2152,12 +2197,14 @@ extension CostUsageStoreTests {
         #expect(await store.fetchMetadata().catchUpPending == false)
     }
 
-    @Test
-    func `byte budget removes only data outside the requested window`() async throws {
+    @Test(arguments: [false, true])
+    func `byte budget removes only data outside the requested window`(detached: Bool) async throws {
         let fixture = try StoreFixture()
         defer { fixture.remove() }
         let store = CostUsageStore(cacheRoot: fixture.root)
-        let stale = Self.file(path: "/rollouts/stale.jsonl", day: "2026-06-01", updatedAt: 0)
+        let path = "/rollouts/stale.jsonl" + (detached ? ".codexbar-retained-" + UUID().uuidString : "")
+        var stale = Self.file(path: path, day: "2026-06-01", updatedAt: 0)
+        if detached { stale.scanState.fileIdentity = CostUsageFileUsage.retainedCodexHistoryIdentity }
         let current = Self.file(path: "/rollouts/current.jsonl", day: "2026-08-01", updatedAt: 1)
         for file in [stale, current] {
             #expect(await store.upsertFile(file))

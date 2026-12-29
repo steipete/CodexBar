@@ -789,11 +789,12 @@ extension CostUsageCodexSourceRecoveryTests {
     private static func report(
         day: Date,
         options: CostUsageScanner.Options,
-        elapsed: Double = 0) -> CostUsageDailyReport
+        elapsed: Double = 0,
+        since: Date? = nil) -> CostUsageDailyReport
     {
         CostUsageScanner.loadDailyReport(
             provider: .codex,
-            since: day,
+            since: since ?? day,
             until: day,
             now: day.addingTimeInterval(elapsed),
             options: options)
@@ -1346,5 +1347,163 @@ extension CostUsageCodexSourceRecoveryTests {
         #expect(view.previousReport(range: fixture.range, rootsFingerprint: fingerprint) == previous)
         #expect(await reopened.readSnapshot() == snapshot)
         #expect(await reopened.rebuildCount == 0)
+    }
+
+    @Test(arguments: ["00.123456Z", "00.123457Z", "01.123456Z"], [false, true])
+    func `an unknown legacy price stays with the exact request during a same session rewrite`(
+        suffix: String, bare: Bool) throws
+    {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 9, day: 10)
+        var lines = try Self.sourceLines(inputs: [200_000], day: day, env: env)
+        if bare {
+            lines[lines.count - 1] = try env.jsonl([[
+                "timestamp": env.isoString(for: day),
+                "usage": ["prompt_tokens": 200_000, "completion_tokens": 0],
+            ]])
+        }
+        func contents(_ time: String) -> String {
+            let stamp = env.isoString(for: day)
+            var records = lines
+            records[records.count - 1] = lines[lines.count - 1].replacingOccurrences(
+                of: stamp, with: String(stamp.dropLast(3)) + time)
+            return records.joined(separator: "\n") + "\n"
+        }
+        let originalTime = "00.123456Z"
+        let file = try env.writeCodexSessionFile(
+            day: day, filename: "rewrite.jsonl", contents: contents(originalTime))
+        let options = Self.options(env: env)
+        let initial = Self.report(day: day, options: options)
+        let price = try #require(initial.summary?.totalCostUSD)
+        #expect(price > 0)
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        var row = try #require(cache.files[file.path]?.codexRows?.first)
+        #expect(row.responseID == nil)
+        let observation = try #require(row.requestMirrorKeys?.first)
+        #expect(observation.hasPrefix(CostUsageScanner.bareUsagePricingPrefix) == bare)
+        row.unpricedTokens = 200_000
+        cache.files[file.path]?.codexRows = [row]
+        #expect(!CostUsageStoreAccess.replace(
+            cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache).catchUpRequired)
+
+        try Data(contents(suffix).utf8).write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: day.addingTimeInterval(60)], ofItemAtPath: file.path)
+        let report = Self.report(day: day, options: options, elapsed: 120)
+        let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let replayed = try #require(saved.files[file.path]?.codexRows?.first)
+        #expect(report.summary?.totalTokens == 200_000)
+        #expect((replayed.requestMirrorKeys?.first == observation) == (suffix == originalTime))
+        #expect(replayed.unpricedTokens == (suffix == originalTime ? 200_000 : nil))
+        #expect(report.summary?.totalCostUSD == (suffix == originalTime ? nil : price))
+        #expect(Self.report(day: day, options: options, elapsed: 180).data == report.data)
+    }
+
+    enum BarePadding: CaseIterable, Sendable {
+        case none, before, after
+    }
+
+    @Test(arguments: BarePadding.allCases, [false, true])
+    func `a wider scan verifies the source before restoring an older bare request price`(
+        padding: BarePadding, rewrite: Bool) throws
+    {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 9, day: 10)
+        var lines = try Self.sourceLines(inputs: [], day: day, env: env)
+        let timestamp = String(env.isoString(for: day).dropLast(3)) + "00.123456Z"
+        try lines.append(env.jsonl([[
+            "timestamp": timestamp,
+            "usage": ["prompt_tokens": 100_000, "completion_tokens": 0],
+        ]]))
+        if padding != .none {
+            let note = try env.jsonl([["type": "padding", "text": String(repeating: "x", count: 80 * 1024)]])
+            lines.insert(note, at: padding == .before ? lines.count - 1 : lines.count)
+        }
+        let contents = lines.joined(separator: "\n")
+        let file = try env.writeCodexSessionFile(day: day, filename: "old-bare.jsonl", contents: contents)
+        try FileManager.default.setAttributes([.modificationDate: day], ofItemAtPath: file.path)
+        let options = Self.options(env: env)
+        _ = Self.report(day: day, options: options)
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let anchor = try #require(cache.files[file.path]?.codexTokenIndexAnchor)
+        #expect((anchor.windowStart == 0) == (padding == .none))
+        var old = try #require(cache.files[file.path]?.codexRows?.first)
+        old.requestMirrorKeys = nil
+        old.pricingMode = "priority"
+        cache.files[file.path]?.codexRows = [old]
+        #expect(!CostUsageStoreAccess.replace(
+            cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache).catchUpRequired)
+        if rewrite {
+            let handle = try FileHandle(forWritingTo: file)
+            try handle.write(contentsOf: Data(contents.replacingOccurrences(of: ".123456Z", with: ".123457Z").utf8))
+            try handle.close()
+        }
+        // Before the request, padding leaves its timestamp inside the anchor even with a restored stamp.
+        // After the request, the tail still matches and the changed stamp must prevent reuse.
+        if rewrite || padding == .none {
+            let modified = padding == .before ? day : day.addingTimeInterval(60)
+            try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: file.path)
+        }
+        let metadata = CostUsageScanner.codexFileMetadata(fileURL: file)
+        #expect(CostUsageScanner.codexTokenIndexAnchorMatches(anchor, fileURL: file, metadata: metadata)
+            == (!rewrite || padding == .after))
+        let report = Self.report(day: day, options: options, elapsed: 120, since: day.addingTimeInterval(-86400))
+        let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let row = try #require(saved.files[file.path]?.codexRows?.first)
+        #expect(row.pricingMode == (rewrite ? "standard" : "priority"))
+        #expect(row.requestMirrorKeys?.first?.hasPrefix(CostUsageScanner.bareUsagePricingPrefix) == true)
+        #expect(report.summary?.totalTokens == 100_000)
+        let cost = try #require(report.summary?.totalCostUSD)
+        #expect(abs(cost - (rewrite ? 0.25 : 0.50)) < 1e-9)
+    }
+
+    @Test(arguments: [false, true])
+    func `a pending legacy price from an older release follows a touched checkpoint but not a restart`(
+        rewritePrefix: Bool) throws
+    {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 9, day: 10)
+        let lines = try Self.sourceLines(inputs: [100_000, 200_000], day: day, env: env)
+        let prefix = " " + lines.dropLast().joined(separator: "\n") + "\n"
+        let file = try env.writeCodexSessionFile(
+            day: day, filename: "old-price.jsonl", contents: prefix + (lines.last ?? "") + "\n")
+        let parsed = CostUsageScanner.parseCodexFile(fileURL: file, range: .init(since: day, until: day))
+        let last = try #require(parsed.rows.last)
+        let key = CostUsageScanner.codexUsageRowKey(sessionId: parsed.sessionId, row: last)
+        var options = Self.options(env: env)
+        options.maxCodexSessionFileBytes = Int64(prefix.utf8.count)
+        _ = Self.report(day: day, options: options)
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let partial = try #require(cache.files[file.path])
+        #expect(partial.codexScanComplete == false)
+        #expect(partial.codexRows?.map(\.input) == [100_000])
+        // v0.88.3 kept the unread request's price by ordinal after its trace was pruned.
+        cache.files[file.path]?.codexPendingPricing = [key: .init(pricingModel: "gpt-5.4", pricingMode: "priority")]
+        #expect(!CostUsageStoreAccess.replace(
+            cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache).catchUpRequired)
+        if rewritePrefix {
+            // Equivalent JSON in the same inode at the same size, but a different resume anchor.
+            let handle = try FileHandle(forWritingTo: file)
+            try handle.write(contentsOf: Data([0x09]))
+            try handle.close()
+        }
+        try FileManager.default.setAttributes([.modificationDate: day.addingTimeInterval(60)], ofItemAtPath: file.path)
+        let metadata = CostUsageScanner.codexFileMetadata(fileURL: file)
+        #expect(metadata.fileId == partial.codexScanFileId)
+        #expect(metadata.size == partial.size)
+        #expect(metadata.mtimeUnixMs != partial.mtimeUnixMs)
+        options.maxCodexSessionFileBytes = 0
+        let report = Self.report(day: day, options: options, elapsed: 120)
+        let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let usage = try #require(saved.files[file.path])
+        #expect(usage.codexScanComplete == true)
+        #expect(usage.codexPendingPricing == nil)
+        #expect(usage.codexRows?.last?.pricingMode == (rewritePrefix ? "standard" : "priority"))
+        #expect(report.summary?.totalTokens == 300_000)
+        let cost = try #require(report.summary?.totalCostUSD)
+        #expect(abs(cost - (rewritePrefix ? 0.75 : 1.25)) < 1e-9)
+        #expect(Self.report(day: day, options: options, elapsed: 180).data == report.data)
     }
 }

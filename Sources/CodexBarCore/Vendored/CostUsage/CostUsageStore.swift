@@ -122,6 +122,15 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        // Exclude intermediate nested-fork builds that could persist incomplete request coverage at EOF.
+        "5244eb532b8e5c54",
+        "2099e6f803627a07",
+        "65f8a18c9c961e44", // Preserve rows and checkpoints from the earlier fork recovery build.
+        "f88ad83764f8683e",
+        "550c0db6b1684353",
+        "cc3d8d0e8ae2e448",
+        "a8679c5d17aa5555",
+        "f73e4ddd891a7e1f",
         "000d57e92ab78515", // Loads stored requests only when a scan needs them; the ledger stays the same.
         "1365854c5b67ffb9", // Reports keep exact request times only for quota weeks; the ledger stays the same.
         "3c556c3058ee3a4d", // Reads the same rows with fewer copies.
@@ -241,6 +250,11 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "f88ad83764f8683e",
+            "550c0db6b1684353",
+            "cc3d8d0e8ae2e448",
+            "a8679c5d17aa5555",
+            "f73e4ddd891a7e1f",
             "000d57e92ab78515",
             "1365854c5b67ffb9",
             "3c556c3058ee3a4d",
@@ -957,7 +971,10 @@ extension CostUsageStore {
         let knownParser = Self.compatiblePredecessorParserHashes.contains(storedHash)
             || storedHash == self.expectedParserHash
         let preservesArchives = try !isCurrent && versionMatches && !knownParser
-            && Self.readFiles(database).contains { CostUsageScanner.isArchivedCodexRollout($0.path) }
+            && Self.readFiles(database).contains {
+                CostUsageScanner.isArchivedCodexRollout($0.path)
+                    || $0.scanState.fileIdentity == CostUsageFileUsage.retainedCodexHistoryIdentity
+            }
         let canAdoptPredecessor = self.expectedParserHash == CodexParserHash.value
             && self.expectedSchemaVersion == Self.schemaVersion
             && versionMatches && (knownParser || preservesArchives)
@@ -1004,8 +1021,12 @@ extension CostUsageStore {
             try self.migrateHomeScope(database)
         }
         try Self.execute(database, Self.requestLedgersTableSQL)
-        if storedHash != self.expectedParserHash, !Self.compatiblePredecessorParserHashes.contains(storedHash) {
-            try self.preserveArchivedRowsAfterParserChange(database)
+        let resetLiveFiles = !Self.compatiblePredecessorParserHashes.contains(storedHash)
+        // Only these two compatible development builds ever detached rows
+        // without saving their mirror ledger. Released stores skip this work.
+        let detachedWithoutAliases = storedHash == "5244eb532b8e5c54" || storedHash == "2099e6f803627a07"
+        if storedHash != self.expectedParserHash, resetLiveFiles || detachedWithoutAliases {
+            try self.preserveArchivedRowsAfterParserChange(database, resetLiveFiles: resetLiveFiles)
         }
         if Self.incompatibleRetainedReportPredecessorParserHashes.contains(storedHash) {
             let rows = try Self.prepare(database, "SELECT home, payload FROM scan_metadata")
@@ -1030,7 +1051,60 @@ extension CostUsageStore {
         try Self.execute(database, "PRAGMA user_version = \(self.expectedSchemaVersion)")
     }
 
-    private func preserveArchivedRowsAfterParserChange(_ database: OpaquePointer) throws {
+    /// A pre-release detached response with neither a saved ledger nor a
+    /// verifiable timestamp cannot be reconciled when its source returns.
+    /// Remove just those rows in the adoption transaction. Valid requests
+    /// in the same file keep their payloads, billing dates and prices.
+    private static func invalidateUnverifiableResponses(
+        _ database: OpaquePointer,
+        file: CostUsageStoreFile,
+        home: String) throws -> (changed: Bool, empty: Bool)
+    {
+        let path = file.path
+        let ledgers = try Self.readRequestLedgers(database, path: path, home: home, recorder: nil)
+        guard ledgers[path] == nil else { return (false, false) }
+        var kept: [CostUsageStoreUsageRow] = []
+        var rejected: [CostUsageScanner.CodexUsageRow] = []
+        let decoder = JSONDecoder()
+        var strings = CostUsageScanner.CodexUsageRow.Strings()
+        for var record in try Self.readUsageRows(database, path: path, home: home) {
+            // Skip an unreadable generation. A single optional repair must
+            // never turn a row decoding error into a whole-store rebuild.
+            guard let row = try? record.payload.withUnsafeBytes({
+                try CostUsageScanner.CodexUsageRow(payload: $0, decoder: decoder, strings: &strings)
+            }) else { return (false, false) }
+            if CostUsageScanner.canRestoreDetachedCodexIdentity(row) {
+                record.rowIndex = kept.count
+                kept.append(record)
+            } else {
+                rejected.append(row)
+            }
+        }
+        guard !rejected.isEmpty else { return (false, false) }
+        guard !kept.isEmpty else { return (true, true) }
+        let removed = CostUsageFileUsage(
+            mtimeUnixMs: 0,
+            size: 0,
+            days: CostUsageScanner.codexFileDays(rows: rejected),
+            codexRequests: .loaded(rejected))
+        let deltas = Self.fileAggregates(removed, recorder: nil).map(Self.negatedAggregate)
+        try Self.replaceUsageRows(database, path: path, rows: kept, home: home)
+        try Self.mergeDayAggregatesIn(database, deltas: deltas, path: path, home: home)
+        var updated = file
+        let days = try Self.readFileDayAggregates(database, path: path, home: home).map(\.aggregate.day)
+        updated.coverageSinceDay = days.min()
+        updated.coverageUntilDay = days.max()
+        if let data = updated.scanState.detailsPayload,
+           var details = try? decoder.decode(StoredFileDetails.self, from: data)
+        {
+            details.workspaceFingerprint = nil
+            updated.scanState.detailsPayload = try JSONEncoder().encode(details)
+        }
+        try Self.upsertFileIn(database, file: updated, home: home)
+        return (true, false)
+    }
+
+    private func preserveArchivedRowsAfterParserChange(_ database: OpaquePointer, resetLiveFiles: Bool) throws {
         let owner = try Self.prepare(database, "SELECT home FROM files WHERE path = ?")
         let delete = try Self.prepare(database, "DELETE FROM files WHERE path = ?")
         defer { sqlite3_finalize(owner); sqlite3_finalize(delete) }
@@ -1038,10 +1112,18 @@ extension CostUsageStore {
         for file in try Self.readFiles(database)
             where !file.belongsToOpenCodeLocalHistory && !CostUsageScanner.isArchivedCodexRollout(file.path)
         {
+            let detached = file.scanState.fileIdentity == CostUsageFileUsage.retainedCodexHistoryIdentity
+            guard resetLiveFiles || detached else { continue }
             sqlite3_reset(owner)
             Self.bind(file.path, to: owner, at: 1)
             guard sqlite3_step(owner) == SQLITE_ROW, let home = Self.columnText(owner, at: 0) else {
                 throw StoreError.invalidData
+            }
+            if detached {
+                let change = try Self.invalidateUnverifiableResponses(database, file: file, home: home)
+                if !change.changed { continue }
+                changedHomes.insert(home)
+                if !change.empty { continue }
             }
             changedHomes.insert(home)
             sqlite3_reset(delete)

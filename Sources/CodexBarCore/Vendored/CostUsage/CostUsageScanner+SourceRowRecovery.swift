@@ -19,8 +19,11 @@ extension CostUsageScanner {
         return Self.codexRowsWithPricingMetadata(
             rows,
             priorityTurns: priorityTurns,
-            preservingPricingFrom: { pendingPricing.removeValue(forKey: Self.codexUsageRowKey(
-                sessionId: sessionId, row: $0)) })
+            preservingPricingFrom: { row in
+                if let key = Self.codexReplayPricingKey(sessionId: sessionId, row: row),
+                   let current = pendingPricing.removeValue(forKey: key) { return current }
+                return pendingPricing.removeValue(forKey: Self.codexUsageRowKey(sessionId: sessionId, row: row))
+            })
     }
 
     static func retainCodexSourcePricing(
@@ -98,22 +101,87 @@ extension CostUsageScanner {
             shouldStopReading: context.scanBudget.map { budget in
                 { bytesRead in budget.shouldYield(additionalBytes: bytesRead) }
             },
-            inheritedTotalsResolver: context.resources.inheritedResolver.inheritedTotals(for:atOrBefore:),
+            inheritedResolver: context.resources.inheritedResolver,
             checkCancellation: context.checkCancellation)
     }
 
     static func codexRescanSessionMetadata(
-        cached: CostUsageFileUsage?,
+        cachedSession: CostUsageCodexSessionMetadata?,
+        cachedSessionID: String?,
+        cachedForkedFromID: String?,
         parsed: CostUsageCodexSessionMetadata) -> CostUsageCodexSessionMetadata
     {
-        let metadata = cached?.codexSession ?? CostUsageCodexSessionMetadata(
-            sessionId: cached?.sessionId,
-            forkedFromId: cached?.forkedFromId,
+        let metadata = cachedSession ?? CostUsageCodexSessionMetadata(
+            sessionId: cachedSessionID,
+            forkedFromId: cachedForkedFromID,
             cwd: nil,
             title: nil,
             startedAtUnixMs: nil,
             latestActivityUnixMs: nil)
         return metadata.merging(parsed)
+    }
+
+    static func codexArchivePendingPricing(
+        cached: CostUsageFileUsage?,
+        metadata: CodexFileMetadata,
+        sessionId: String?,
+        preserveCachedRows: Bool) -> [String: CodexPricingEvidence]
+    {
+        guard let sessionId, cached?.sessionId == sessionId else { return [:] }
+        return Self.codexRescanPendingPricing(
+            migratedCached: cached,
+            metadata: metadata,
+            sessionId: sessionId,
+            preserveCachedRows: preserveCachedRows)
+    }
+
+    private static let replayPricingPrefix = "replay:"
+
+    /// Old pending prices identify the turn, ordinal, day, model and usage, but have
+    /// no timestamp. The incremental reader has verified the file ID, frozen target
+    /// and resume anchor. A touch does not invalidate that evidence. A restart does.
+    static func codexPendingReplayPrices(
+        cached: CostUsageFileUsage?,
+        metadata: CodexFileMetadata,
+        sessionId: String?,
+        validatedContinuation: Bool) -> [String: CodexPricingEvidence]
+    {
+        guard let cached, let pending = cached.codexPendingPricing, cached.sessionId == sessionId,
+              cached.codexScanFileId != nil, cached.codexScanFileId == metadata.fileId else { return [:] }
+        if validatedContinuation, cached.codexScanComplete == false || cached.hasBufferedCodexForkRetryLines,
+           cached.size <= metadata.size, let offset = cached.parsedBytes, offset > 0,
+           cached.codexTokenIndexAnchor?.indexedBytes == offset
+        {
+            return pending
+        }
+        return pending.filter { $0.key.hasPrefix(Self.replayPricingPrefix) }
+    }
+
+    /// A rewrite can keep the same turn, ordinal and amounts. A legacy
+    /// observation's mirror key also covers sub-millisecond timestamps.
+    private static func codexReplayPricingKey(sessionId: String?, row: CodexUsageRow) -> String? {
+        let key = Self.replayPricingPrefix + Self.codexCrossFileRowKey(sessionId: sessionId, row: row)
+        if row.responseID != nil { return key }
+        // Old bare rows have only rounded milliseconds. They cannot prove a match after a rewrite.
+        guard let observation = row.requestMirrorKeys?.first else { return nil }
+        return key + "\u{1F}" + observation
+    }
+
+    /// Earlier bare rows have no exact key. A matching tail requires an unchanged
+    /// file stamp. After a touch or append, verify the entire original prefix.
+    private static func verifiedBareSource(
+        _ cached: CostUsageFileUsage?, metadata: CodexFileMetadata, sessionId: String?) -> Bool
+    {
+        guard let cached, let sessionId, cached.sessionId == sessionId,
+              cached.codexArchived != true, cached.codexScanComplete == true,
+              let fileID = metadata.fileId, cached.codexScanFileId == fileID,
+              cached.size <= metadata.size, let anchor = cached.codexTokenIndexAnchor,
+              anchor.indexedBytes == cached.size else { return false }
+        if anchor.windowStart > 0, cached.size != metadata.size || cached.mtimeUnixMs != metadata.mtimeUnixMs {
+            return false
+        }
+        return Self.codexTokenIndexAnchorMatches(
+            anchor, fileURL: URL(fileURLWithPath: metadata.path), metadata: metadata)
     }
 
     static func codexRescanPendingPricing(
@@ -123,18 +191,24 @@ extension CostUsageScanner {
         preserveCachedRows: Bool) -> [String: CodexPricingEvidence]
     {
         // Trace pruning must not erase observed pricing for an unchanged request.
-        var pendingPricing: [String: CodexPricingEvidence] = if let cached = migratedCached,
-                                                                cached.codexScanFileId != nil,
-                                                                cached.codexScanFileId == metadata.fileId,
-                                                                cached.sessionId == sessionId
-        {
-            cached.codexPendingPricing ?? [:]
-        } else {
-            [:]
-        }
+        var pendingPricing = Self.codexPendingReplayPrices(
+            cached: migratedCached, metadata: metadata, sessionId: sessionId, validatedContinuation: false)
+        var verifiedSource: Bool?
         for row in preserveCachedRows ? migratedCached?.codexRequests?.requiredRows ?? [] : [] {
-            pendingPricing[Self.codexUsageRowKey(sessionId: migratedCached?.sessionId, row: row)] =
-                CodexPricingEvidence(pricingModel: row.pricingModel, pricingMode: row.pricingMode)
+            let key: String
+            if let exact = Self.codexReplayPricingKey(sessionId: migratedCached?.sessionId, row: row) {
+                key = exact
+            } else {
+                if verifiedSource == nil {
+                    verifiedSource = Self.verifiedBareSource(migratedCached, metadata: metadata, sessionId: sessionId)
+                }
+                guard verifiedSource == true, row.eventIndex != nil else { continue }
+                key = Self.codexUsageRowKey(sessionId: sessionId, row: row)
+            }
+            pendingPricing[key] = CodexPricingEvidence(
+                pricingModel: row.pricingModel,
+                pricingMode: row.pricingMode,
+                isUnpriced: (row.unpricedTokens ?? 0) > 0 ? true : nil)
         }
         return pendingPricing
     }

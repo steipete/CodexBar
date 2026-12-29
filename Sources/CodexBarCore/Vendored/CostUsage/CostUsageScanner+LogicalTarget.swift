@@ -37,6 +37,40 @@ extension CostUsageScanner {
         return targetSize
     }
 
+    /// At physical EOF a matching tail cannot rule out edits to earlier requests.
+    /// A frozen target inside an already observed file is still part of the same scan.
+    static func canExtendCodexFork(_ cached: CostUsageFileUsage) -> Bool {
+        guard cached.codexScanComplete == true, !cached.hasBufferedCodexForkRetryLines,
+              let target = cached.codexScanTargetSize, cached.parsedBytes == target, target <= cached.size,
+              let anchor = cached.codexTokenIndexAnchor, anchor.indexedBytes == target,
+              let saved = cached.codexForkAccountingState, saved.appendContext != nil, !saved.metadata.isSubagentThread,
+              let id = cached.sessionId, saved.metadata.sessionId == id,
+              let parent = cached.forkedFromId, saved.metadata.forkedFromId == parent,
+              saved.metadata.forkTimestamp != nil,
+              cached.forkBaselineDependencyKey?.hasPrefix("file|") == true else { return false }
+        return target < cached.size || anchor.windowStart == 0
+    }
+
+    static func matchesCodexForkPrefix(
+        _ cached: CostUsageFileUsage, fileURL: URL, checkCancellation: CancellationCheck?) throws -> Bool
+    {
+        guard let saved = cached.codexForkAccountingState?.metadata,
+              let leaf = try parseCodexSessionMetadata(fileURL: fileURL, checkCancellation: checkCancellation),
+              !leaf.isSubagentThread, leaf.sessionId == saved.sessionId, leaf.forkedFromId == saved.forkedFromId,
+              leaf.forkTimestamp == saved.forkTimestamp, leaf.historyBaseThreadId == saved.historyBaseThreadId,
+              (leaf.requestSessionID ?? leaf.sessionId) ==
+              (cached.codexRequestLedgerState?.sessionID ?? cached.sessionId),
+              let end = cached.parsedBytes, end > 0,
+              let handle = try? FileHandle(forReadingFrom: fileURL) else { return false }
+        defer { try? handle.close() }
+        do {
+            try handle.seek(toOffset: UInt64(end - 1))
+            return try handle.read(upToCount: 1)?.first == 0x0A
+        } catch {
+            return false
+        }
+    }
+
     static func isValidatedCodexFrozenTargetTail(
         metadata: CodexFileMetadata,
         cached: CostUsageFileUsage) -> Bool

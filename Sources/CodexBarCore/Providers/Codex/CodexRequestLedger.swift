@@ -196,7 +196,7 @@ public struct CodexRequestLedger: Codable, Sendable {
             let parsed = try CostUsageScanner.parseCodexFileCancellable(
                 fileURL: file,
                 range: range,
-                inheritedTotalsResolver: resolver.inheritedTotals(for:atOrBefore:),
+                inheritedResolver: resolver,
                 ownedRequestObserver: { observation, model, evidence in
                     guard OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: model) else { return }
                     guard let timestamp = CostUsageScanner.dateFromTimestamp(observation.timestamp) else {

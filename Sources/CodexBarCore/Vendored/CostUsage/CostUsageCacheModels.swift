@@ -440,7 +440,9 @@ struct CostUsageFileUsage: Codable, Equatable {
     /// Which requests of a session file were counted, and which copies of them to expect.
     /// This is most of what the store knows about a file, and only a file that grew needs it.
     enum RequestLedger: Codable, Equatable {
-        case loaded(CostUsageScanner.CodexRequestLedgerState)
+        /// Archive parsing can resolve a parent deep in the JSONL reader. Avoid reserving the
+        /// entire request ledger in every temporary file checkpoint on that worker's stack.
+        indirect case loaded(CostUsageScanner.CodexRequestLedgerState)
         /// `CodexScanHistoryHydrator` loads it before the file is scanned.
         case stored
     }
@@ -527,6 +529,15 @@ struct CostUsageFileUsage: Codable, Equatable {
 
     var codexArchived: Bool?
 
+    /// Cached charges from a former session at a reused path. They have no
+    /// scan source and expire with ordinary eviction, a forced rebuild or a
+    /// reporting time zone change. Never use them as a fork parent.
+    static let retainedCodexHistoryIdentity = "retained-history"
+
+    var isRetainedCodexHistory: Bool {
+        self.codexScanFileId == Self.retainedCodexHistoryIdentity
+    }
+
     /// Reports need the turn performance of every file, so it stays outside the rest of the request ledger.
     var codexRequestLedgerState: CostUsageScanner.CodexRequestLedgerState? {
         get {
@@ -560,9 +571,16 @@ struct CostUsageFileUsage: Codable, Equatable {
         self.hasBufferedCodexSubagentLines || self.hasBufferedCodexUnresolvedForkLines
     }
 
+    static let partialParentSuffix = "|partial"
+
+    var hasPartialCodexParent: Bool {
+        self.forkBaselineDependencyKey?.hasSuffix(Self.partialParentSuffix) == true
+    }
+
     var hasPendingCodexForkRetry: Bool {
+        if self.codexArchived != true, self.hasPartialCodexParent { return true }
         // A confirmed missing parent settles scheduling. Keep its buffer for dependency changes.
-        self.hasBufferedCodexForkRetryLines
+        return self.hasBufferedCodexForkRetryLines
             && (self.forkBaselineDependencyKey == nil || !CostUsageScanner.isUnresolvedMissingParentFork(self))
     }
 
