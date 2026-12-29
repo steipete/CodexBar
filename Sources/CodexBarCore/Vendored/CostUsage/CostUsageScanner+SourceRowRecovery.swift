@@ -167,6 +167,20 @@ extension CostUsageScanner {
         return key + "\u{1F}" + observation
     }
 
+    /// Earlier bare rows have no exact key. Only a full-file anchor can vouch for
+    /// the original request sequence on a rescan. A matching tail alone cannot.
+    private static func verifiedBareSource(
+        _ cached: CostUsageFileUsage?, metadata: CodexFileMetadata, sessionId: String?) -> Bool
+    {
+        guard let cached, let sessionId, cached.sessionId == sessionId,
+              cached.codexArchived != true, cached.codexScanComplete == true,
+              let fileID = metadata.fileId, cached.codexScanFileId == fileID,
+              cached.size <= metadata.size, let anchor = cached.codexTokenIndexAnchor,
+              anchor.windowStart == 0, anchor.indexedBytes == cached.size else { return false }
+        return Self.codexTokenIndexAnchorMatches(
+            anchor, fileURL: URL(fileURLWithPath: metadata.path), metadata: metadata)
+    }
+
     static func codexRescanPendingPricing(
         migratedCached: CostUsageFileUsage?,
         metadata: CodexFileMetadata,
@@ -176,8 +190,18 @@ extension CostUsageScanner {
         // Trace pruning must not erase observed pricing for an unchanged request.
         var pendingPricing = Self.codexPendingReplayPrices(
             cached: migratedCached, metadata: metadata, sessionId: sessionId, validatedContinuation: false)
+        var verifiedSource: Bool?
         for row in preserveCachedRows ? migratedCached?.codexRequests?.requiredRows ?? [] : [] {
-            guard let key = Self.codexReplayPricingKey(sessionId: migratedCached?.sessionId, row: row) else { continue }
+            let key: String
+            if let exact = Self.codexReplayPricingKey(sessionId: migratedCached?.sessionId, row: row) {
+                key = exact
+            } else {
+                if verifiedSource == nil {
+                    verifiedSource = Self.verifiedBareSource(migratedCached, metadata: metadata, sessionId: sessionId)
+                }
+                guard verifiedSource == true, row.eventIndex != nil else { continue }
+                key = Self.codexUsageRowKey(sessionId: sessionId, row: row)
+            }
             pendingPricing[key] = CodexPricingEvidence(
                 pricingModel: row.pricingModel,
                 pricingMode: row.pricingMode,

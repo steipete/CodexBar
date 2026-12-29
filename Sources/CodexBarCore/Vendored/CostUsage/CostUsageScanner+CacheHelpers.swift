@@ -1274,7 +1274,7 @@ extension CostUsageScanner {
         input: CodexFileScanInput,
         context: CodexFileScanContext) -> CostUsageFileUsage
     {
-        let forkBaselineDependencyKey = Self.codexForkBaselineDependencyKey(
+        let forkBaselineDependencyKey = parsed.archiveForkDependencyKey ?? Self.codexForkBaselineDependencyKey(
             parentSessionId: parsed.forkedFromId,
             dependsOnParentTotals: parsed.dependsOnParentTotals,
             inheritedResolver: context.resources.inheritedResolver)

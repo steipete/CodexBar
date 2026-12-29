@@ -1403,6 +1403,46 @@ extension CostUsageCodexSourceRecoveryTests {
 
 extension CostUsageCodexSourceRecoveryTests {
     @Test(arguments: [false, true])
+    func `a bare request from an older release needs a complete unchanged source to retain its price`(
+        rewrite: Bool) throws
+    {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 9, day: 10)
+        var lines = try Self.sourceLines(inputs: [], day: day, env: env)
+        let timestamp = String(env.isoString(for: day).dropLast(3)) + "00.123456Z"
+        try lines.append(env.jsonl([[
+            "timestamp": timestamp,
+            "usage": ["prompt_tokens": 100_000, "completion_tokens": 0],
+        ]]))
+        let contents = lines.joined(separator: "\n")
+        let file = try env.writeCodexSessionFile(day: day, filename: "old-bare.jsonl", contents: contents)
+        let options = Self.options(env: env)
+        _ = Self.report(day: day, options: options)
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        var old = try #require(cache.files[file.path]?.codexRows?.first)
+        old.requestMirrorKeys = nil
+        old.pricingMode = "priority"
+        cache.files[file.path]?.codexRows = [old]
+        #expect(!CostUsageStoreAccess.replace(
+            cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache).catchUpRequired)
+        if rewrite {
+            let handle = try FileHandle(forWritingTo: file)
+            try handle.write(contentsOf: Data(contents.replacingOccurrences(of: ".123456Z", with: ".123457Z").utf8))
+            try handle.close()
+        }
+        try FileManager.default.setAttributes([.modificationDate: day.addingTimeInterval(60)], ofItemAtPath: file.path)
+        let report = Self.report(day: day, options: options, elapsed: 120)
+        let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let row = try #require(saved.files[file.path]?.codexRows?.first)
+        #expect(row.pricingMode == (rewrite ? "standard" : "priority"))
+        #expect(row.requestMirrorKeys?.first?.hasPrefix(CostUsageScanner.bareUsagePricingPrefix) == true)
+        #expect(report.summary?.totalTokens == 100_000)
+        let cost = try #require(report.summary?.totalCostUSD)
+        #expect(abs(cost - (rewrite ? 0.25 : 0.50)) < 1e-9)
+    }
+
+    @Test(arguments: [false, true])
     func `a pending legacy price from an older release follows a touched checkpoint but not a restart`(
         rewritePrefix: Bool) throws
     {

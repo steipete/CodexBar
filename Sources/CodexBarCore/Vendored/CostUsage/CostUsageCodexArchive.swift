@@ -126,6 +126,7 @@ extension CostUsageScanner {
         }
 
         private(set) var resolved: Set<String> = []
+        private(set) var waitingForParent = false
         private let scope: Scope
         private let enabled: Bool
         private let paused: Pause
@@ -238,6 +239,29 @@ extension CostUsageScanner {
             self.enabled && !self.pending && !self.backfill.paths.isEmpty
         }
 
+        /// The archive frame is immutable, but the first read may only have seen a parent
+        /// prefix. Verify its cutoff before skipping the frame on the next pass.
+        private func keepCompletedFork(
+            _ path: String, context: CodexFileScanContext, cache: inout CostUsageCache) throws -> Bool
+        {
+            guard cache.files[path]?.hasPartialCodexParent == true else { return true }
+            let file = URL(fileURLWithPath: path, isDirectory: false)
+            guard CostUsageScanner.hydrateCodexScanHistory(for: file, context: context, cache: &cache),
+                  let usage = cache.files[path] else { throw CostUsageStore.StoreError.invalidData }
+            let resolver = context.resources.inheritedResolver
+            switch try resolver.refreshForkDependency(usage) {
+            case .waitForParent:
+                self.waitingForParent = true
+                return true
+            case let .validated(key):
+                cache.files[path]?.forkBaselineDependencyKey = key
+                resolver.updateCachedUsage(fileURL: file, usage: cache.files[path])
+                return true
+            case .useExistingChecks:
+                return false
+            }
+        }
+
         func scan(context: CodexFileScanContext, cache: inout CostUsageCache, state: inout CodexScanState) throws {
             defer {
                 if self.pending {
@@ -259,7 +283,8 @@ extension CostUsageScanner {
                 visited = true
                 defer { if !self.pending { self.backfill.paths.removeLast() } }
                 if let usage = cache.files[path], usage.codexScanComplete != false, usage.size > 0,
-                   usage.codexScanFileId != "zstd", usage.codexScanFileId != "zstd:unreadable"
+                   usage.codexScanFileId != "zstd", usage.codexScanFileId != "zstd:unreadable",
+                   try self.keepCompletedFork(path, context: context, cache: &cache)
                 {
                     if usage.codexArchived == true, usage.hasBufferedCodexForkRetryLines {
                         self.backfill.forks.append(path)
@@ -436,6 +461,7 @@ extension CostUsageScanner {
                 archiveResult: parsed,
                 retainedArchivePricing: retainedPricing)
             let usage = cache.files[path]
+            if usage?.hasPartialCodexParent == true { self.waitingForParent = true }
             context.resources.inheritedResolver.updateCachedUsage(fileURL: file, usage: usage)
             context.resources.scanHistoryHydrator.update(path: path, usage: usage)
             if let id = usage?.sessionId { self.resolved.insert(id) }
@@ -477,6 +503,12 @@ extension CodexArchiveReader {
             shouldStopReading: { context.scanBudget?.shouldYield(additionalBytes: $0) == true },
             inheritedResolver: resolver,
             checkCancellation: context.checkCancellation)
+        // A later slice has a new resolver which may have visited a different child.
+        // Keep the key from the slice that actually observed this fork's parent.
+        if result.forkAccountingState != nil {
+            result.archiveForkDependencyKey = previous?.archiveForkDependencyKey
+                ?? result.forkedFromId.flatMap { resolver.dependencyKeyUsed(for: $0) }
+        }
         if let previous {
             let replaced = result.replacedLegacyRowIndices
             result.rows = previous.rows.filter { row in !replaced.contains(row.eventIndex ?? -1) } + result.rows

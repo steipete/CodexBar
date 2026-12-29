@@ -330,6 +330,7 @@ enum CostUsageScanner {
         let bufferedSubagentLines: [CodexBufferedFastLine]?
         let bufferedUnresolvedForkLines: [CodexBufferedFastLine]?
         var rowSourceEndOffsets: [Int: Int64] = [:]
+        var archiveForkDependencyKey: String?
         var forkAccountingState: CodexForkAccountingState?
         var requestLedgerState: CodexRequestLedgerState?
         var replacedLegacyRowIndices: Set<Int> = []
@@ -1719,7 +1720,10 @@ enum CostUsageScanner {
                 cutoffTimestamp: cutoffTimestamp,
                 cutoffDate: cutoffDate)
             if inherited == nil, resolution.isFork, resolution.forkOrigin == nil { return .unresolved }
-            self.resolvedDependencyKeys[sessionId] = dependencyKey
+            // The physical file stamp already covers the unread tail. Recheck the
+            // cutoff when indexing catches up, even if the parent never grows again.
+            self.resolvedDependencyKeys[sessionId] = resolution.isComplete ? dependencyKey :
+                dependencyKey.map { $0 + CostUsageFileUsage.partialParentSuffix }
             return .resolved(inherited)
         }
 
@@ -1816,6 +1820,7 @@ enum CostUsageScanner {
             _ key: String, prefix: String, metadata: CodexFileMetadata, nested: Bool) -> Bool
         {
             guard key.hasPrefix(prefix) else { return false }
+            if key.hasSuffix(CostUsageFileUsage.partialParentSuffix) { return true }
             let stamp = key.dropFirst(prefix.count).split(
                 separator: "|",
                 maxSplits: 2,
@@ -6698,6 +6703,7 @@ enum CostUsageScanner {
                 fileIndex.rememberArchive(path: path, sessionId: id)
                 if (usage.codexForkAccountingState != nil && usage.codexScanComplete == false)
                     || (usage.forkedFromId != nil && usage.hasBufferedCodexForkRetryLines)
+                    || usage.hasPartialCodexParent
                 {
                     displacedArchives.append(path)
                 }
@@ -7268,7 +7274,7 @@ enum CostUsageScanner {
         waitingForParent.removeAll { redundant.contains($0.url.path) }
         try Self.reconcileCodexRequestMirrors(cache: &cache, context: context)
         return CodexFileScanResult(
-            hasWaitingForks: !waitingForParent.isEmpty,
+            hasWaitingForks: !waitingForParent.isEmpty || archives.waitingForParent,
             scannedPaths: scannedPaths,
             attemptedPaths: attemptedPaths,
             processedPaths: processedPaths,

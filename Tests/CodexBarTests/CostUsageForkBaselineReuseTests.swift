@@ -855,12 +855,18 @@ extension CostUsageForkBaselineReuseTests {
     func `only a copy waits when independent forks share a covered parent cutoff`(
         archiveCopy: Bool, archiveSibling: Bool) throws
     {
+        for late in [false, true] {
+            try Self.checkIndependentFork(archiveCopy: archiveCopy, archiveSibling: archiveSibling, late: late)
+        }
+    }
+
+    private static func checkIndependentFork(archiveCopy: Bool, archiveSibling: Bool, late: Bool) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let fixture = try Fixture(env: env, readArchives: archiveCopy || archiveSibling)
         #expect(try fixture.scan(pass: 0, slice: 0).report.summary?.totalTokens == 260)
         try fixture.appendPadding()
-        try fixture.appendParent(input: 120, second: 30)
+        try fixture.appendParent(input: 120, second: late ? 1 : 30)
 
         // Live files run before archives, exercising both orders against the same parent index.
         let folder = fixture.parent.deletingLastPathComponent()
@@ -878,7 +884,7 @@ extension CostUsageForkBaselineReuseTests {
         let prefix = original.split(separator: "\n").prefix(2).joined(separator: "\n") + "\n"
         let copy = try write("copy", contents: prefix, archived: archiveCopy)
         let fork = env.isoString(for: fixture.day.addingTimeInterval(1))
-        let siblingRecords = try env.jsonl([
+        var siblingRecords = try env.jsonl([
             [
                 "type": "session_meta",
                 "timestamp": fork,
@@ -886,9 +892,18 @@ extension CostUsageForkBaselineReuseTests {
             ],
             Fixture.token(env, day: fixture.day, input: 130, second: 21),
         ])
+        let split = archiveSibling && !archiveCopy && late
+        if split {
+            siblingRecords += try env.jsonl([["type": "padding", "text": String(repeating: "x", count: 1200)]])
+        }
         let sibling = try write("sibling", contents: siblingRecords, archived: archiveSibling)
 
-        let partial = try fixture.scan(pass: 1, slice: 1024)
+        var partial = try fixture.scan(pass: 1, slice: 1024)
+        if split {
+            let first = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            #expect(first.files[sibling.path]?.codexScanComplete == false)
+            partial = try fixture.scan(pass: 2, slice: 1024)
+        }
         #expect(partial.pending)
         let cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         #expect(cache.files[fixture.parent.path]?.codexScanComplete == false)
@@ -896,17 +911,22 @@ extension CostUsageForkBaselineReuseTests {
         #expect(cache.files[copy.path]?.forkBaselineDependencyKey == nil)
         #expect(cache.files[copy.path]?.days.isEmpty == true)
         #expect(cache.files[sibling.path]?.codexForkAccountingState?.inheritedTotals?.input == 100)
-        #expect(cache.files[sibling.path]?.forkBaselineDependencyKey != nil)
+        #expect(cache.files[sibling.path]?.hasPartialCodexParent == true)
         #expect(cache.files[sibling.path]?.days[fixture.dayKey]?["gpt-5.4"] == [30, 0, 0])
         #expect(partial.report.summary?.totalTokens == 290)
 
         var complete = partial
-        for pass in 2...8 where complete.pending {
+        for pass in (split ? 3 : 2)...16 where complete.pending {
             complete = try fixture.scan(pass: pass, slice: 1024)
             #expect((complete.report.summary?.totalTokens ?? 0) <= 310)
         }
         #expect(!complete.pending)
-        #expect(complete.report.summary?.totalTokens == 310)
+        let final = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let independent = try #require(final.files[sibling.path])
+        #expect(!independent.hasPartialCodexParent)
+        #expect(independent.codexForkAccountingState?.inheritedTotals?.input == (late ? 120 : 100))
+        #expect(complete.report.summary?.totalTokens == (late ? 270 : 310))
+        #expect(try fixture.scan(pass: 20, slice: 0).report.summary?.totalTokens == (late ? 270 : 310))
     }
 
     @Test(arguments: [false, true], [false, true])

@@ -571,9 +571,16 @@ struct CostUsageFileUsage: Codable, Equatable {
         self.hasBufferedCodexSubagentLines || self.hasBufferedCodexUnresolvedForkLines
     }
 
+    static let partialParentSuffix = "|partial"
+
+    var hasPartialCodexParent: Bool {
+        self.forkBaselineDependencyKey?.hasSuffix(Self.partialParentSuffix) == true
+    }
+
     var hasPendingCodexForkRetry: Bool {
+        if self.codexArchived != true, self.hasPartialCodexParent { return true }
         // A confirmed missing parent settles scheduling. Keep its buffer for dependency changes.
-        self.hasBufferedCodexForkRetryLines
+        return self.hasBufferedCodexForkRetryLines
             && (self.forkBaselineDependencyKey == nil || !CostUsageScanner.isUnresolvedMissingParentFork(self))
     }
 
