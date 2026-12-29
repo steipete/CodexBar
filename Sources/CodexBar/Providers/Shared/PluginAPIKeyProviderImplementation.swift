@@ -75,6 +75,23 @@ struct PluginAPIKeyProviderImplementation: ProviderImplementation {
                     ]))]
                 } ?? []))
         }
+        for field in self.spec.configFields {
+            let binding: Binding<String> = switch field.kind {
+            case .plain:
+                context.providerConfigBinding(.pluginSetting(field.key))
+            case .secure:
+                context.providerConfigBinding(.pluginSecret(field.key))
+            }
+            fields.append(ProviderSettingsFieldDescriptor(
+                id: field.id,
+                title: field.title,
+                subtitle: field.subtitle,
+                kind: field.kind == .secure ? .secure : .plain,
+                placeholder: field.placeholder,
+                binding: binding,
+                actions: [],
+                isVisible: nil))
+        }
         return fields
     }
 

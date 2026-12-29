@@ -17,6 +17,36 @@ public struct PluginProviderSpec: Sendable {
         public let placeholder: String?
     }
 
+    public struct ConfigField: Sendable {
+        public enum Kind: Sendable {
+            case plain
+            case secure
+        }
+
+        public let id: String
+        public let key: String
+        public let title: String
+        public let subtitle: String
+        public let placeholder: String?
+        public let kind: Kind
+
+        public init(
+            id: String,
+            key: String,
+            title: String,
+            subtitle: String,
+            placeholder: String? = nil,
+            kind: Kind = .plain)
+        {
+            self.id = id
+            self.key = key
+            self.title = title
+            self.subtitle = subtitle
+            self.placeholder = placeholder
+            self.kind = kind
+        }
+    }
+
     public struct WorkspaceField: Sendable {
         public let environmentKey: String
         public let field: TextField
@@ -79,6 +109,8 @@ public struct PluginProviderSpec: Sendable {
     public var webSource: WebSource?
     public var apiKeyField: SecureField?
     public var workspaceField: WorkspaceField?
+    public var configFields: [ConfigField] = []
+    public var configNormalizer: @Sendable (inout ProviderConfig) -> Void = { _ in }
     public var endpoint: Endpoint?
     public var toggles: [Toggle] = []
     public var requiresAPIKeyForFetch = true
@@ -175,7 +207,8 @@ public struct PluginProviderSpec: Sendable {
             presentation: self.presentation,
             fetchPlan: fetchPlan,
             cli: cli,
-            setup: self.setup)
+            setup: self.setup,
+            configNormalizer: self.configNormalizer)
     }
 
     func scriptValues(_ context: ProviderFetchContext) -> ScriptFetchStrategy.Values? {
@@ -194,7 +227,15 @@ public struct PluginProviderSpec: Sendable {
         {
             settings[field.environmentKey] = value
         }
-        return .init(settings: settings, secrets: key.map { [self.environmentKey: $0] } ?? [:])
+        var secrets = key.map { [self.environmentKey: $0] } ?? [:]
+        for field in self.configFields {
+            guard let value = SettingsValue.cleaned(context.env[field.key]) else { continue }
+            switch field.kind {
+            case .plain: settings[field.key] = value
+            case .secure: secrets[field.key] = value
+            }
+        }
+        return .init(settings: settings, secrets: secrets)
     }
 
     func makeStrategy(

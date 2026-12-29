@@ -260,7 +260,16 @@ enum ProviderPluginHTTPResponse {
                 options["form"] == nil ? "application/json" : "application/x-www-form-urlencoded",
                 forHTTPHeaderField: "Content-Type")
         }
-        if let auth = manifest.auth {
+        let omitAuth: Bool
+        if let raw = options["omitAuth"] {
+            guard let number = raw as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
+                throw ProviderPluginError.http("omitAuth must be a boolean")
+            }
+            omitAuth = number.boolValue
+        } else {
+            omitAuth = false
+        }
+        if let auth = manifest.auth, !omitAuth {
             var secretName = auth.secret
             // Provider-specific by design: first-party OpenRouter Activity uses a separately scoped management key,
             // and the broker pins that exceptional credential to the official read-only endpoint.

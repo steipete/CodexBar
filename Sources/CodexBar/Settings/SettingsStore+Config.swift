@@ -10,6 +10,8 @@ enum ProviderConfigStringField: Sendable, Equatable {
     case workspace
     case secretWorkspace(logField: String)
     case cookieHeader
+    case pluginSetting(String)
+    case pluginSecret(String)
 
     fileprivate func read(from config: ProviderConfig?) -> String {
         switch self {
@@ -19,6 +21,8 @@ enum ProviderConfigStringField: Sendable, Equatable {
         case .endpoint: config?.sanitizedEnterpriseHost ?? ""
         case .workspace, .secretWorkspace: config?.sanitizedWorkspaceID ?? ""
         case .cookieHeader: config?.sanitizedCookieHeader ?? ""
+        case let .pluginSetting(key): config?.pluginSettings?[key] ?? ""
+        case let .pluginSecret(key): config?.pluginSecrets?[key] ?? ""
         }
     }
 
@@ -30,6 +34,14 @@ enum ProviderConfigStringField: Sendable, Equatable {
         case .endpoint: config.enterpriseHost = value
         case .workspace, .secretWorkspace: config.workspaceID = value
         case .cookieHeader: config.cookieHeader = value
+        case let .pluginSetting(key):
+            var values = config.pluginSettings ?? [:]
+            values[key] = value
+            config.pluginSettings = values.isEmpty ? nil : values
+        case let .pluginSecret(key):
+            var values = config.pluginSecrets ?? [:]
+            values[key] = value
+            config.pluginSecrets = values.isEmpty ? nil : values
         }
     }
 
@@ -39,7 +51,8 @@ enum ProviderConfigStringField: Sendable, Equatable {
         case .secretKey: "secretKey"
         case .cookieHeader: "cookieHeader"
         case let .secretWorkspace(logField): logField
-        case .region, .endpoint, .workspace: nil
+        case .region, .endpoint, .workspace, .pluginSetting: nil
+        case let .pluginSecret(key): key
         }
     }
 }
