@@ -90,9 +90,9 @@ without it while **Hide personal information** is off. Redacted snapshots and th
 `--all-accounts` never include the name.
 
 Names belong to a login and workspace. When an account saved by an older version has no workspace ID in its metadata,
-saved rows take the ID recorded with that account's saved usage. If there is none, or the records disagree, the row
-keeps its default label: saved rows never read credential files to find a name. Live `--all-accounts` rows can still
-show it.
+saved rows take the ID recorded with that account's saved usage. If there is none, or the records disagree, they use
+the name given to that saved account before its workspace was known, or else the default label. Saved rows never read
+credential files to find a name, so live `--all-accounts` rows can show one that saved rows don't.
 
 Managed Codex IDs remain `codex-managed:<uuid>` in both modes and survive promotion to the live source. Token
 accounts use persisted UUIDs. Other Codex IDs hash durable source metadata (normalized profile-home path or live
