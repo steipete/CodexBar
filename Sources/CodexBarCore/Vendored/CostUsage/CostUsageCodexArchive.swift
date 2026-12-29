@@ -204,6 +204,7 @@ extension CostUsageScanner {
         func enqueueDisplacedForks(_ paths: [String], check: CancellationCheck?) throws {
             guard !paths.isEmpty, !self.pending else { return }
             var queued = Set(self.backfill.paths.map(\.path))
+            queued.formUnion(self.backfill.forks)
             var entries: [(name: String, path: String, modified: Int64)] = []
             for path in paths.sorted() where queued.insert(path).inserted {
                 try check?()
