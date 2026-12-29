@@ -1145,6 +1145,47 @@ extension CostUsageForkBaselineReuseTests {
 }
 
 extension CostUsageForkBaselineReuseTests {
+    @Test
+    func `reassigning the surviving fork during recovery preserves its earlier unique request`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env)
+        let earlier = fixture.day.addingTimeInterval(-2 * 86400)
+        let earlyKey = CostUsageScanner.CostUsageDayRange.dayKey(from: earlier)
+        let folder = fixture.parent.deletingLastPathComponent()
+        let owner = folder.appendingPathComponent("child.jsonl")
+        let copy = folder.appendingPathComponent("rollout-copy.jsonl")
+        #expect(try fixture.scan(pass: 0, slice: 0, since: earlier).report.summary?.totalTokens == 260)
+        try FileManager.default.copyItem(at: owner, to: copy)
+        try fixture.append(Fixture.token(env, day: earlier, input: 270, second: 41), to: copy)
+        try FileManager.default.setAttributes(
+            [.modificationDate: fixture.day.addingTimeInterval(-1)], ofItemAtPath: copy.path)
+        #expect(try fixture.scan(pass: 1, slice: 0, since: earlier).report.summary?.totalTokens == 270)
+        let seed = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let oldRows = try #require(seed.files[copy.path]?.codexRows)
+        #expect(oldRows.count == 1)
+        #expect(oldRows.first?.day == earlyKey)
+
+        // Pruning the owner widens recovery. The replacement must still respect the one-day request.
+        let replacement = try env.jsonl([
+            ["type": "session_meta", "payload": ["id": "standalone"]],
+            Fixture.token(env, day: fixture.day, input: 390, second: 60),
+        ])
+        try Data(replacement.utf8).write(to: copy, options: .atomic)
+        // Keep the owner alive during replacement so its inode cannot be recycled for the new file.
+        try FileManager.default.removeItem(at: owner)
+        #expect(try fixture.scan(pass: 2, slice: 0).report.summary?.totalTokens == 490)
+        let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(saved.files[owner.path] == nil)
+        #expect(saved.files[copy.path]?.sessionId == "standalone")
+        #expect(saved.files[copy.path]?.codexRows?.count == 1)
+        let former = try #require(saved.files.values.first { $0.sessionId == "child" })
+        #expect(former.isRetainedCodexHistory)
+        #expect(former.codexRows == oldRows)
+        #expect(former.codexStandardTokens?[earlyKey] == seed.files[copy.path]?.codexStandardTokens?[earlyKey])
+        #expect(try fixture.scan(pass: 3, slice: 0, since: earlier).report.summary?.totalTokens == 500)
+    }
+
     @Test(arguments: [1024, 8192] as [Int64])
     func `a narrow fork recovery retains earlier requests across buffered replay and reopen`(slice: Int64) throws {
         let env = try CostUsageTestEnvironment()

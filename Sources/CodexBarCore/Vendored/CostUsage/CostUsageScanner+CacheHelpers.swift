@@ -1033,12 +1033,15 @@ extension CostUsageScanner {
         cache: inout CostUsageCache,
         state: inout CodexScanState) throws
     {
-        let days = Self.fileDaysOutsideScanWindow(usage.days, range: context.range)
+        // Recovery may read extra days to restore a surviving copy. A different session at
+        // this path cannot replace those charges, even if they fall inside the recovery window.
+        let range = context.requestedRange
+        let days = Self.fileDaysOutsideScanWindow(usage.days, range: range)
         guard !days.isEmpty, let session = usage.sessionId else { return }
         let history = context.resources.scanHistoryHydrator
         try history.loadRows([path], cache: &cache)
         let hydrated = cache.files[path] ?? usage
-        let rows = hydrated.codexRequests?.requiredRows.filter { !context.range.scans($0.day) } ?? []
+        let rows = hydrated.codexRequests?.requiredRows.filter { !range.scans($0.day) } ?? []
         // The identity is unique for the displaced generation, and is persisted
         // in the same transaction as the replacement. It cannot be enumerated
         // as a real JSONL or compressed file.
@@ -1056,13 +1059,13 @@ extension CostUsageScanner {
             canonicalProjectPath: usage.canonicalProjectPath,
             codexCostCacheComplete: usage.codexCostCacheComplete,
             codexSession: usage.codexSession,
-            codexCostNanos: Self.mapOutsideScanWindow(usage.codexCostNanos, range: context.range),
+            codexCostNanos: Self.mapOutsideScanWindow(usage.codexCostNanos, range: range),
             codexPrioritySurchargeNanos: Self.mapOutsideScanWindow(
-                usage.codexPrioritySurchargeNanos, range: context.range),
-            codexStandardCostNanos: Self.mapOutsideScanWindow(usage.codexStandardCostNanos, range: context.range),
-            codexPriorityCostNanos: Self.mapOutsideScanWindow(usage.codexPriorityCostNanos, range: context.range),
-            codexStandardTokens: Self.mapOutsideScanWindow(usage.codexStandardTokens, range: context.range),
-            codexPriorityTokens: Self.mapOutsideScanWindow(usage.codexPriorityTokens, range: context.range),
+                usage.codexPrioritySurchargeNanos, range: range),
+            codexStandardCostNanos: Self.mapOutsideScanWindow(usage.codexStandardCostNanos, range: range),
+            codexPriorityCostNanos: Self.mapOutsideScanWindow(usage.codexPriorityCostNanos, range: range),
+            codexStandardTokens: Self.mapOutsideScanWindow(usage.codexStandardTokens, range: range),
+            codexPriorityTokens: Self.mapOutsideScanWindow(usage.codexPriorityTokens, range: range),
             codexTurnIDs: Self.codexTurnIDs(rows: rows),
             codexRequests: .loaded(rows),
             codexNextUsageRowIndex: Self.nextCodexUsageRowIndex(rows),

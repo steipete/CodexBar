@@ -960,6 +960,7 @@ enum CostUsageScanner {
     }
 
     struct CodexFileScanContext {
+        let requestedRange: CostUsageDayRange
         var range: CostUsageDayRange
         let forceFullScan: Bool
         let sourceRowRecoveryPathKeys: Set<String>
@@ -6333,6 +6334,7 @@ enum CostUsageScanner {
         if plan.shouldRefresh {
             let previousReport = Self.codexPreviousReportCandidate(
                 cache: cache, range: range, plan: plan, history: history)
+            let requestedRange = range
             let range = scanRange
             let archives = CodexArchives(roots: plan.roots, options: options, range: range)
             try checkCancellation?()
@@ -6689,6 +6691,7 @@ enum CostUsageScanner {
                 projectPathResolver: CodexCanonicalProjectPathResolver(),
                 priorityTurns: plan.priorityTurns)
             let scanContext = CodexFileScanContext(
+                requestedRange: requestedRange,
                 range: range,
                 forceFullScan: options.forceRescan || plan.windowExpanded
                     || plan.priorityMetadataChanged || plan.needsProjectMetadataMigration,
