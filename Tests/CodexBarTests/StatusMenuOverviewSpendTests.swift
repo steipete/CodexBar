@@ -810,9 +810,16 @@ extension StatusMenuTests {
         #expect(try !self.overviewSpendSummaryIsPresent(style: .both, costUsageEnabled: false))
     }
 
+    @Test
+    func `usage summary keeps provider actions without aggregate spend or flyouts`() throws {
+        #expect(try !self.overviewSpendSummaryIsPresent(
+            style: .inlineSummary, costUsageEnabled: true, layout: .usageSummary))
+    }
+
     private func overviewSpendSummaryIsPresent(
         style: CostSummaryDisplayStyle,
-        costUsageEnabled: Bool) throws -> Bool
+        costUsageEnabled: Bool,
+        layout: MergedOverviewLayout = .detailed) throws -> Bool
     {
         self.disableMenuCardsForTesting()
         let settings = self.makeSettings()
@@ -821,6 +828,7 @@ extension StatusMenuTests {
         settings.mergeIcons = true
         settings.selectedMenuProvider = .codex
         settings.mergedMenuLastSelectedWasOverview = true
+        settings.mergedOverviewLayout = layout
         settings.costSummaryDisplayStyle = style
         settings.costUsageEnabled = costUsageEnabled
 
@@ -863,6 +871,14 @@ extension StatusMenuTests {
 
         let menu = controller.makeMenu()
         controller.menuWillOpen(menu)
+        if layout == .usageSummary {
+            let row = try #require(menu.items.first {
+                ($0.representedObject as? String) == "overviewRow-codex"
+            })
+            #expect(row.submenu == nil)
+            #expect(row.isEnabled)
+            #expect(row.action == #selector(StatusItemController.selectOverviewProvider(_:)))
+        }
         let hasSpendSummary = menu.items.contains {
             ($0.representedObject as? String) == "overviewSpendSummary"
         }
