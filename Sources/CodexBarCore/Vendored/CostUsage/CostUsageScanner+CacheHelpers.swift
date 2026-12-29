@@ -630,6 +630,25 @@ extension CostUsageScanner {
             anchor, fileURL: URL(fileURLWithPath: metadata.path), metadata: metadata)
     }
 
+    private static func extendingCodexCheckpoints(
+        _ cached: CostUsageFileUsage,
+        prefix: [CostUsageCodexTokenSnapshot],
+        appended: [CostUsageCodexTokenSnapshot],
+        billingState: CostUsageCodexTokenAccumulatorState) -> [CostUsageCodexTokenCheckpoint]
+    {
+        let checkpoints = cached.codexTokenCheckpoints ?? []
+        var state = billingState
+        if cached.forkedFromId != nil {
+            // Descendants inherit the raw counter. Billing has already subtracted this fork's origin.
+            if !prefix.isEmpty, checkpoints.last?.eventIndex != prefix.count - 1 {
+                return Self.codexTokenCheckpoints(for: prefix + appended)
+            }
+            state = checkpoints.last?.state ?? CodexSnapshotAccumulator().state
+        }
+        return Self.appendingCodexTokenCheckpoints(
+            appended, to: checkpoints, startingEventIndex: prefix.count, initialState: state)
+    }
+
     // swiftlint:disable:next function_body_length
     static func appendCodexFileIncrementIfPossible(
         input: CodexFileScanInput,
@@ -680,7 +699,11 @@ extension CostUsageScanner {
         if cached.codexScanComplete == false, !isResumablePartial, !isFrozenTargetTail {
             return false
         }
-        if !isResumablePartial, !isBufferedForkResume, try Self.parseCodexSessionMetadata(
+        let extendsFork = isFrozenTargetTail && Self.canExtendCodexFork(cached)
+        if extendsFork {
+            guard try Self.matchesCodexForkPrefix(
+                cached, fileURL: input.fileURL, checkCancellation: context.checkCancellation) else { return false }
+        } else if !isResumablePartial, !isBufferedForkResume, try Self.parseCodexSessionMetadata(
             fileURL: input.fileURL,
             checkCancellation: context.checkCancellation)?.isSubagentThread == true
         {
@@ -704,7 +727,7 @@ extension CostUsageScanner {
             || (cached.lastRawTotalsWatermark != nil && cached.hasInterleavedTotals == nil)
             || (initialHasDivergentTotals && cached.lastRawTotalsWatermark == nil)
         let canAppend = (isFrozenTargetTail || input.metadata.size > cached.size)
-            && cached.forkedFromId == nil
+            && (cached.forkedFromId == nil || extendsFork)
             && (initialCountedTotals != nil || hasLedgerUsage)
             && !hasIncompleteInterleaveState
         guard startOffset > 0, startOffset <= input.metadata.size,
@@ -712,7 +735,8 @@ extension CostUsageScanner {
               let nextUsageRowIndex = cached.codexNextUsageRowIndex else { return false }
         let resumesResolvedFork = cached.forkedFromId != nil && !cached.hasBufferedCodexForkRetryLines
         if resumesResolvedFork {
-            guard isResumablePartial,
+            // Rebuild an older partial fork once, before a timestamp-less row can be skipped.
+            guard isResumablePartial || extendsFork, cached.codexForkAccountingState?.appendContext != nil,
                   try Self.canResumeCodexForkAccounting(cached, context: context) else { return false }
         }
         let delta = try Self.parseCodexFileCancellable(
@@ -742,7 +766,12 @@ extension CostUsageScanner {
             },
             inheritedTotalsResolver: context.resources.inheritedResolver.inheritedTotals(for:atOrBefore:),
             checkCancellation: context.checkCancellation)
-        if delta.forkedFromId != nil, !isResumablePartial, !isBufferedForkResume {
+        if resumesResolvedFork {
+            guard let fork = delta.forkAccountingState,
+                  fork.metadata.forkedFromId == cached.forkedFromId, fork.metadata.sessionId == cached.sessionId,
+                  !extendsFork || fork.inheritedTotals == cached.codexForkAccountingState?.inheritedTotals
+            else { return false }
+        } else if delta.forkedFromId != nil, !isResumablePartial, !isBufferedForkResume {
             return false
         }
         let migrated = Self.codexFileUsageWithPricingMetadata(cached, context: context)
@@ -750,7 +779,7 @@ extension CostUsageScanner {
         fileUsage.forkedFromId = fileUsage.forkedFromId ?? migrated.forkedFromId
         let sessionId = fileUsage.sessionId
         // Buffered replay must preserve a newly unresolved dependency so post-parent retry runs.
-        if !isBufferedForkResume, fileUsage.forkBaselineDependencyKey == nil {
+        if resumesResolvedFork || (!isBufferedForkResume && fileUsage.forkBaselineDependencyKey == nil) {
             fileUsage.forkBaselineDependencyKey = migrated.forkBaselineDependencyKey
         }
         let sessionAlreadyContributed = sessionId.map { state.contributingSessionIds.contains($0) } ?? false
@@ -837,11 +866,8 @@ extension CostUsageScanner {
         fileUsage.codexTokenSnapshots = replayOnly ? prefix : prefix + delta.tokenSnapshots
         fileUsage.codexTokenCheckpoints = replayOnly
             ? migratedCached.codexTokenCheckpoints
-            : Self.appendingCodexTokenCheckpoints(
-                delta.tokenSnapshots,
-                to: migratedCached.codexTokenCheckpoints ?? [],
-                startingEventIndex: prefix.count,
-                initialState: initialAccumulatorState)
+            : Self.extendingCodexCheckpoints(
+                migratedCached, prefix: prefix, appended: delta.tokenSnapshots, billingState: initialAccumulatorState)
         fileUsage.codexTokenTimestampsMonotonic = try Self.appendingCodexTokenTimestampsAreMonotonic(
             replayOnly ? [] : delta.tokenSnapshots,
             to: prefix,

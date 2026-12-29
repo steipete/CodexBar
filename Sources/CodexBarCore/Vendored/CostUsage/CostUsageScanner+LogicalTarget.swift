@@ -37,6 +37,38 @@ extension CostUsageScanner {
         return targetSize
     }
 
+    /// A completed, resolved fork can start a new target at a verified JSONL boundary.
+    /// The resolver separately checks the full dependency key before any rows are reused.
+    static func canExtendCodexFork(_ cached: CostUsageFileUsage) -> Bool {
+        guard cached.codexScanComplete == true, !cached.hasBufferedCodexForkRetryLines,
+              let saved = cached.codexForkAccountingState, saved.appendContext != nil, !saved.metadata.isSubagentThread,
+              let id = cached.sessionId, saved.metadata.sessionId == id,
+              let parent = cached.forkedFromId, saved.metadata.forkedFromId == parent,
+              saved.metadata.forkTimestamp != nil,
+              cached.forkBaselineDependencyKey?.hasPrefix("file|") == true else { return false }
+        return true
+    }
+
+    static func matchesCodexForkPrefix(
+        _ cached: CostUsageFileUsage, fileURL: URL, checkCancellation: CancellationCheck?) throws -> Bool
+    {
+        guard let saved = cached.codexForkAccountingState?.metadata,
+              let leaf = try parseCodexSessionMetadata(fileURL: fileURL, checkCancellation: checkCancellation),
+              !leaf.isSubagentThread, leaf.sessionId == saved.sessionId, leaf.forkedFromId == saved.forkedFromId,
+              leaf.forkTimestamp == saved.forkTimestamp, leaf.historyBaseThreadId == saved.historyBaseThreadId,
+              (leaf.requestSessionID ?? leaf.sessionId) ==
+              (cached.codexRequestLedgerState?.sessionID ?? cached.sessionId),
+              let end = cached.parsedBytes, end > 0,
+              let handle = try? FileHandle(forReadingFrom: fileURL) else { return false }
+        defer { try? handle.close() }
+        do {
+            try handle.seek(toOffset: UInt64(end - 1))
+            return try handle.read(upToCount: 1)?.first == 0x0A
+        } catch {
+            return false
+        }
+    }
+
     static func isValidatedCodexFrozenTargetTail(
         metadata: CodexFileMetadata,
         cached: CostUsageFileUsage) -> Bool

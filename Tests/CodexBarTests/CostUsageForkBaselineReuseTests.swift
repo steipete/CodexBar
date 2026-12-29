@@ -757,20 +757,44 @@ struct CostUsageForkBaselineReuseTests {
                 [.modificationDate: self.day.addingTimeInterval(60)], ofItemAtPath: copy.path)
         }
 
-        func appendPadding() throws {
-            let writer = try FileHandle(forWritingTo: self.parent)
+        func writeGrandchild(cutoff: Int) throws -> URL {
+            let fork = self.env.isoString(for: self.day.addingTimeInterval(Double(cutoff)))
+            let metadata: [String: Any] = [
+                "type": "session_meta", "timestamp": fork,
+                "payload": ["id": "grandchild", "forked_from_id": "child", "timestamp": fork],
+            ]
+            let leaf = try self.env.writeCodexSessionFile(
+                day: self.day,
+                filename: "grandchild.jsonl",
+                contents: self.env.jsonl([
+                    metadata,
+                    Self.token(self.env, day: self.day, input: 280, second: 21),
+                    ["type": "padding", "text": String(repeating: "x", count: 3550)],
+                    Self.token(self.env, day: self.day, input: 300, second: 22),
+                ]))
+            try FileManager.default.setAttributes(
+                [.modificationDate: self.day.addingTimeInterval(-2)], ofItemAtPath: leaf.path)
+            return leaf
+        }
+
+        func readGrandchild(_ leaf: URL) throws -> CostUsageFileUsage {
+            let cache = CostUsageStoreAccess.read(cacheRoot: self.env.cacheRoot, home: self.env.codexStoreHome)
+            return try #require(cache.files[leaf.path])
+        }
+
+        func append(_ row: [String: Any], to file: URL) throws {
+            let writer = try FileHandle(forWritingTo: file)
             defer { try? writer.close() }
             try writer.seekToEnd()
-            let row = ["type": "padding", "text": String(repeating: "x", count: 3550)]
             try writer.write(contentsOf: Data(self.env.jsonl([row]).utf8))
         }
 
+        func appendPadding() throws {
+            try self.append(["type": "padding", "text": String(repeating: "x", count: 3550)], to: self.parent)
+        }
+
         func appendParent(input: Int, second: Int) throws {
-            let row = Self.token(self.env, day: self.day, input: input, second: second)
-            let writer = try FileHandle(forWritingTo: self.parent)
-            defer { try? writer.close() }
-            try writer.seekToEnd()
-            try writer.write(contentsOf: Data(self.env.jsonl([row]).utf8))
+            try self.append(Self.token(self.env, day: self.day, input: input, second: second), to: self.parent)
             try FileManager.default.setAttributes(
                 [.modificationDate: self.day.addingTimeInterval(Double(second))], ofItemAtPath: self.parent.path)
         }
@@ -914,5 +938,139 @@ extension CostUsageForkBaselineReuseTests {
         try FileManager.default.setAttributes(
             [.modificationDate: fixture.day.addingTimeInterval(82)], ofItemAtPath: returned.path)
         #expect(try fixture.scan(pass: 5, slice: 0, since: earlier).report.summary?.totalTokens == 660)
+    }
+}
+
+extension CostUsageForkBaselineReuseTests {
+    @Test(arguments: [false, true], [false, true])
+    func `nested forks advance across repeated root growth in either scan order`(
+        initiallyComplete: Bool, leafFirst: Bool) throws
+    {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env)
+        _ = try fixture.scan(pass: 0, slice: 0)
+        let leaf = try fixture.writeGrandchild(cutoff: 20)
+        _ = try fixture.scan(pass: 1, slice: initiallyComplete ? 0 : 1024)
+        var saved = try fixture.readGrandchild(leaf)
+        let original = saved.size
+        #expect(original > 3072)
+        #expect(saved.parsedBytes == (initiallyComplete ? original : 1024))
+        #expect(saved.codexForkAccountingState?.inheritedTotals?.input == 260)
+
+        // The leaf has new work of its own while its root changes on every pass.
+        try fixture.append(Fixture.token(env, day: fixture.day, input: 310, second: 25), to: leaf)
+        let stamp = fixture.day.addingTimeInterval(leafFirst ? 50 : -2)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: leaf.path)
+        for pass in 1...7 {
+            try fixture.appendParent(input: 100 + pass * 10, second: 30 + pass)
+            if leafFirst {
+                try FileManager.default.setAttributes(
+                    [.modificationDate: fixture.day.addingTimeInterval(-1)], ofItemAtPath: fixture.parent.path)
+            }
+            let previous = try #require(saved.parsedBytes)
+            let priorKey = try #require(saved.forkBaselineDependencyKey)
+            let result = try fixture.scan(pass: pass + 1, slice: 1024)
+            saved = try fixture.readGrandchild(leaf)
+            let key = try #require(saved.forkBaselineDependencyKey)
+            let parentKey = try #require(result.child.forkBaselineDependencyKey)
+            #expect(key != priorKey)
+            #expect(key.hasSuffix("|inherited|" + parentKey))
+            let target = previous < original ? original : saved.size
+            #expect(saved.parsedBytes == min(previous + 1024, target))
+            #expect(saved.codexTokenIndexAnchor?.indexedBytes == saved.parsedBytes)
+            #expect(saved.codexForkAccountingState?.inheritedTotals?.input == 260)
+            if pass == 7 {
+                #expect(saved.size > original)
+                #expect(saved.parsedBytes == saved.size)
+                #expect(saved.codexScanComplete == true)
+                #expect(!result.pending)
+                #expect(result.report.summary?.totalTokens == 380)
+            }
+        }
+        #expect(saved.days[fixture.dayKey]?["gpt-5.4"] == [50, 0, 0])
+    }
+
+    @Test
+    func `a late root event changes a grandchild forked before the middle session spent anything`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env)
+        _ = try fixture.scan(pass: 0, slice: 0)
+        let leaf = try fixture.writeGrandchild(cutoff: 2)
+        _ = try fixture.scan(pass: 1, slice: 0)
+        let before = try fixture.readGrandchild(leaf)
+        #expect(before.codexForkAccountingState?.inheritedTotals?.input == 100)
+        try fixture.appendPadding()
+        try fixture.appendParent(input: 105, second: 1)
+        var result = try fixture.scan(pass: 2, slice: 1024)
+        #expect(result.pending)
+        let waiting = try fixture.readGrandchild(leaf)
+        #expect(waiting.forkBaselineDependencyKey == before.forkBaselineDependencyKey)
+        #expect(waiting.parsedBytes == before.parsedBytes)
+        for pass in 3...24 where result.pending {
+            result = try fixture.scan(pass: pass, slice: 1024)
+        }
+        #expect(!result.pending)
+        let after = try fixture.readGrandchild(leaf)
+        #expect(after.codexForkAccountingState?.inheritedTotals?.input == 105)
+        #expect(after.days[fixture.dayKey]?["gpt-5.4"] == [195, 0, 0])
+        #expect(result.report.summary?.totalTokens == 455)
+    }
+
+    @Test
+    func `a last-only middle append advances the raw counter inherited by a nested fork`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env)
+        _ = try fixture.scan(pass: 0, slice: 0)
+        let leaf = try fixture.writeGrandchild(cutoff: 20)
+        _ = try fixture.scan(pass: 1, slice: 0)
+        let middle = leaf.deletingLastPathComponent().appendingPathComponent("child.jsonl")
+        let event: [String: Any] = [
+            "type": "event_msg", "timestamp": env.isoString(for: fixture.day.addingTimeInterval(20)),
+            "payload": ["type": "token_count", "info": [
+                "model": "gpt-5.4",
+                "last_token_usage": ["input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 0],
+            ]],
+        ]
+        try fixture.append(event, to: middle)
+        let result = try fixture.scan(pass: 2, slice: 0)
+        let saved = try fixture.readGrandchild(leaf)
+        #expect(saved.codexForkAccountingState?.inheritedTotals?.input == 270)
+        #expect(saved.days[fixture.dayKey]?["gpt-5.4"] == [30, 0, 0])
+        #expect(result.report.summary?.totalTokens == 300)
+        #expect(!result.pending)
+    }
+
+    @Test(arguments: [false, true])
+    func `a fork append preserves the day of a timestamp-less response across store reads`(
+        olderPartial: Bool) throws
+    {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env)
+        let middle = fixture.parent.deletingLastPathComponent().appendingPathComponent("child.jsonl")
+        try fixture.append([
+            "timestamp": env.isoString(for: fixture.day.addingTimeInterval(30)),
+            "response": ["usage": ["input_tokens": 7, "output_tokens": 3]],
+        ], to: middle)
+        let limit = try Int64(Data(contentsOf: middle).count)
+        let response = ["result": ["usage": ["input_tokens": 5, "output_tokens": 1]]]
+        if olderPartial { try fixture.append(response, to: middle) }
+        try FileManager.default.setAttributes([.modificationDate: fixture.day], ofItemAtPath: middle.path)
+        let seed = try fixture.scan(pass: 0, slice: olderPartial ? limit : 0)
+        #expect(seed.child.codexScanComplete == !olderPartial)
+        if olderPartial {
+            var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            cache.files[middle.path]?.codexForkAccountingState?.appendContext = nil
+            _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
+        } else {
+            #expect(seed.report.summary?.totalTokens == 270)
+            try fixture.append(response, to: middle)
+        }
+        let next = try fixture.scan(pass: 1, slice: olderPartial ? 0 : 1024)
+        #expect(next.child.codexScanComplete == true)
+        #expect(next.report.summary?.totalTokens == 276)
     }
 }

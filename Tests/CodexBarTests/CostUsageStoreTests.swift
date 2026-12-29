@@ -977,6 +977,8 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "5244eb532b8e5c54",
+        "2099e6f803627a07",
         "65f8a18c9c961e44",
         "f88ad83764f8683e",
         "550c0db6b1684353",

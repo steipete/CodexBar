@@ -470,9 +470,15 @@ enum CostUsageScanner {
     }
 
     struct CodexForkAccountingState: Codable, Equatable {
+        struct AppendContext: Codable, Equatable {
+            let lastAcceptedTokenTimestamp: String?
+        }
+
         let metadata: CodexSessionMetadata
         let inheritedTotals: CostUsageCodexTotals?
         let remainingInheritedTotals: CostUsageCodexTotals?
+        /// An older checkpoint cannot distinguish no accepted timestamp from an unsaved one.
+        var appendContext: AppendContext?
     }
 
     struct CodexPricingEvidence: Codable, Equatable {
@@ -1790,8 +1796,23 @@ enum CostUsageScanner {
             case validated(String)
         }
 
-        /// A growing parent changes its file key even when all new events are after this fork.
-        /// Only renew the child's dependency after the complete parent index proves the same baseline.
+        /// The file path can contain separators. Strip the known identity before reading the stamp.
+        private func canRenewDependency(
+            _ key: String, prefix: String, metadata: CodexFileMetadata, nested: Bool) -> Bool
+        {
+            guard key.hasPrefix(prefix) else { return false }
+            let stamp = key.dropFirst(prefix.count).split(
+                separator: "|",
+                maxSplits: 2,
+                omittingEmptySubsequences: false)
+            guard stamp.count == (nested ? 3 : 2), let mtime = Int64(stamp[0]), let size = Int64(stamp[1]),
+                  size >= 0, !nested || stamp[2].hasPrefix("inherited|file|") else { return false }
+            // A nested fork's own file can be unchanged while its ancestor grows.
+            return size < metadata.size || (nested && size == metadata.size && mtime == metadata.mtimeUnixMs)
+        }
+
+        /// Recheck the cutoff only after the parent's index covers the file and its own
+        /// inherited counters have been validated against the current ancestor chain.
         func refreshForkDependency(_ child: CostUsageFileUsage) throws -> ForkRefresh {
             guard let parentID = child.forkedFromId, let childID = child.sessionId,
                   let saved = child.codexForkAccountingState, !saved.metadata.isSubagentThread,
@@ -1801,30 +1822,42 @@ enum CostUsageScanner {
                   let oldKey = child.forkBaselineDependencyKey, oldKey.hasPrefix("file|"),
                   case let .found(url) = try self.fileIndex.lookup(sessionId: parentID),
                   let parent = self.cachedFiles[url.path] ?? self.cachedFiles[url.standardizedFileURL.path],
-                  parent.forkedFromId == nil, parent.codexArchived != true
+                  parent.sessionId == parentID, parent.hasCurrentCodexParser, parent.codexArchived != true
             else { return .useExistingChecks }
 
             let metadata = self.parentMetadata(url)
             guard let id = metadata.fileId, parent.codexScanFileId == id else { return .useExistingChecks }
             let prefix = self.dependencyPrefix(for: parentID, fileURL: url, fileID: id)
-            let suffix = oldKey.dropFirst(prefix.count).split(separator: "|", omittingEmptySubsequences: false)
-            guard oldKey.hasPrefix(prefix), suffix.count == 2, Int64(suffix[0]) != nil,
-                  let size = Int64(suffix[1]), size < metadata.size,
-                  let index = try self.cachedSnapshotResolution(for: parentID, fileURL: url, metadata: metadata),
-                  index.indexedEvents != nil, !index.isFork
-            else { return .useExistingChecks }
-            // An unread tail could still include an event at or before the cutoff. Keep the
-            // child's checkpoint until the normal budgeted scan has covered that tail.
-            let key = self.dependencyKey(for: parentID, fileURL: url, metadata: metadata)
-            guard index.isComplete, parent.mtimeUnixMs == metadata.mtimeUnixMs, parent.size == metadata.size,
-                  index.dependencyKey == key, try self.currentDependencyKey(for: parentID) == key
-            else {
+            guard self.canRenewDependency(
+                oldKey,
+                prefix: prefix,
+                metadata: metadata,
+                nested: parent.forkedFromId != nil),
+                let current = try self.currentDependencyKey(for: parentID), current != oldKey,
+                !CostUsageScanner.codexDependencyIsMissing(current) else { return .useExistingChecks }
+
+            func waitForParent() -> ForkRefresh {
                 self.pendingParentFiles[url.standardizedFileURL.path] = url
                 return .waitForParent
             }
+            let direct = self.dependencyKey(for: parentID, fileURL: url, metadata: metadata)
+            if let ancestorID = parent.forkedFromId {
+                guard let origin = parent.codexForkAccountingState, !origin.metadata.isSubagentThread,
+                      origin.metadata.sessionId == parentID, origin.metadata.forkedFromId == ancestorID,
+                      let inherited = parent.forkBaselineDependencyKey, inherited.hasPrefix("file|")
+                else { return .useExistingChecks }
+                // The child may be visited first. Let the normal budgeted pass renew or reparse
+                // the intermediate fork before consulting its snapshots.
+                guard current == direct + "|inherited|" + inherited else { return waitForParent() }
+            }
+            guard let index = try self.cachedSnapshotResolution(for: parentID, fileURL: url, metadata: metadata),
+                  index.indexedEvents != nil else { return .useExistingChecks }
+            guard index.isComplete, parent.mtimeUnixMs == metadata.mtimeUnixMs, parent.size == metadata.size,
+                  index.dependencyKey == direct else { return waitForParent() }
             guard self.inheritedTotals(from: index, cutoffTimestamp: cutoff, cutoffDate: date) == saved.inheritedTotals
             else { return .useExistingChecks }
-            return .validated(key)
+            guard try self.currentDependencyKey(for: parentID) == current else { return waitForParent() }
+            return .validated(current)
         }
 
         func dependencyKeyUsed(for sessionId: String) -> String? {
@@ -4110,7 +4143,7 @@ enum CostUsageScanner {
         var rows: [CodexUsageRow] = []
         var rowSourceEndOffsets: [Int: Int64] = [:]
         var tokenSnapshots: [CostUsageCodexTokenSnapshot] = []
-        var lastAcceptedTokenTimestamp: String?
+        var lastAcceptedTokenTimestamp = initialForkAccountingState?.appendContext?.lastAcceptedTokenTimestamp
         var requestLedger = initialRequestLedgerState ?? CodexRequestLedgerState()
         var nativeThreadTier: CodexNativePricingTier?
         // A nil value is a started turn without a record; a missing key is an unobserved turn.
@@ -5235,7 +5268,8 @@ enum CostUsageScanner {
                     subagentHistoryStartOrdinal: nil,
                     historyBaseThreadId: historyBaseThreadId),
                 inheritedTotals: inheritedTotals,
-                remainingInheritedTotals: remainingInheritedTotals)
+                remainingInheritedTotals: remainingInheritedTotals,
+                appendContext: .init(lastAcceptedTokenTimestamp: lastAcceptedTokenTimestamp))
         } else {
             nil
         }
@@ -5321,10 +5355,33 @@ enum CostUsageScanner {
         return context.resources.scanHistoryHydrator.isHydrated(for: [fileURL], cache: cache)
     }
 
+    /// The retry pass runs only once. Visit waiting parents first even when the newest
+    /// file is the deepest descendant and the root grows on every pass.
+    private static func parentFirstRetries(
+        _ waiting: [(url: URL, dependency: Bool)], cache: CostUsageCache) -> [(url: URL, dependency: Bool)]
+    {
+        guard waiting.count > 1 else { return waiting }
+        var parents: [String: String] = [:]
+        for item in waiting {
+            guard let file = cache.files[item.url.path], let id = file.sessionId else { continue }
+            parents[id] = file.forkedFromId
+        }
+        let depths = waiting.map { item in
+            var depth = 0
+            var id = cache.files[item.url.path]?.forkedFromId
+            while let session = id, let parent = parents[session], depth < 64 {
+                depth += 1
+                id = parent
+            }
+            return depth
+        }
+        return waiting.indices.sorted { depths[$0] < depths[$1] }.map { waiting[$0] }
+    }
+
     /// Only a reusable child can wait for a parent. A different rollout may now
     /// occupy the path and must be parsed before assigning it any dependency.
     private static func canReuseForkCheckpoint(
-        _ child: CostUsageFileUsage, input: CodexFileScanInput, context: CodexFileScanContext) -> Bool
+        _ child: CostUsageFileUsage, input: CodexFileScanInput, context: CodexFileScanContext) throws -> Bool
     {
         guard child.codexForkAccountingState != nil, child.hasCurrentCodexParser,
               !context.forceFullScan, let id = input.metadata.fileId, child.codexScanFileId == id,
@@ -5332,6 +5389,13 @@ enum CostUsageScanner {
               !Self.cachedCodexFileNeedsPriorityRescan(child, context: context) else { return false }
         if child.codexScanComplete == false {
             return Self.codexResumableScanTargetSize(metadata: input.metadata, cached: child) != nil
+        }
+        if Self.canExtendCodexFork(child), Self.isValidatedCodexFrozenTargetTail(
+            metadata: input.metadata,
+            cached: child)
+        {
+            return try Self.matchesCodexForkPrefix(
+                child, fileURL: input.fileURL, checkCancellation: context.checkCancellation)
         }
         return child.size == input.metadata.size && child.mtimeUnixMs == input.metadata.mtimeUnixMs
             && (child.parsedBytes ?? child.size) == child.size && child.codexJSONLResumeState == nil
@@ -5363,7 +5427,7 @@ enum CostUsageScanner {
             return .deferred
         }
         if !lostCopy, let child = cache.files[input.metadata.path],
-           Self.canReuseForkCheckpoint(child, input: input, context: context)
+           try Self.canReuseForkCheckpoint(child, input: input, context: context)
         {
             switch try context.resources.inheritedResolver.refreshForkDependency(child) {
             case .useExistingChecks: break
@@ -5511,7 +5575,8 @@ enum CostUsageScanner {
         }
         let startOffset = cached.parsedBytes ?? cached.size
         if Self.isValidatedCodexFrozenTargetTail(metadata: metadata, cached: cached),
-           cached.forkedFromId == nil || cached.codexBufferedSubagentLines?.isEmpty == false
+           cached.forkedFromId == nil || Self.canExtendCodexFork(cached) || cached.codexBufferedSubagentLines?
+               .isEmpty == false
         {
             return max(0, metadata.size - startOffset)
         }
@@ -7103,7 +7168,7 @@ enum CostUsageScanner {
 
         // A waiting child has contributed no rows yet. Retry in the same deduplication
         // scope and keep its queue position if the parent still has an unread tail.
-        let retries = waitingForParent
+        let retries = Self.parentFirstRetries(waitingForParent, cache: cache)
         waitingForParent.removeAll()
         for (url, dependency) in retries {
             if dependency {
