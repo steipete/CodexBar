@@ -150,6 +150,14 @@ struct SpendDashboardModel: Equatable, Sendable {
         }
     }
 
+    struct RecordedTokenPoint: Equatable, Sendable {
+        let day: Date
+        let sourceID: String
+        let provider: ProviderInstanceID
+        let tokens: Int?
+        let isPartial: Bool
+    }
+
     struct TokenActivityPoint: Identifiable, Equatable, Sendable {
         let day: Date
         /// `nil` means at least one included source cannot establish coverage for this day.
@@ -278,6 +286,7 @@ struct SpendDashboardModel: Equatable, Sendable {
     private(set) var availableSources: [SourceFilterItem] = []
     private(set) var tokenActivity: [TokenActivityPoint] = []
     private(set) var selectedDay: Date?
+    private(set) var overviewTrend: OverviewTokenTrend?
 
     static let tokenActivityDayCount = 365
 
@@ -290,6 +299,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         preferredCurrencyCode: String = "auto",
         hiddenSourceIDs: Set<String> = [],
         hideNativeCodexWhenOpenCodexPresent: Bool = false,
+        includeOverviewTrend: Bool = false,
         selectedDay: Date? = nil) -> Self
     {
         var seenPlugins: Set<ProviderInstanceID> = []
@@ -367,7 +377,13 @@ struct SpendDashboardModel: Equatable, Sendable {
                 inputs: aggregateInputs,
                 now: now,
                 calendar: calculationCalendar),
-            selectedDay: selectedDay)
+            selectedDay: selectedDay,
+            overviewTrend: includeOverviewTrend
+                ? Self.buildOverviewTrend(
+                    inputs: aggregateInputs,
+                    now: now,
+                    calendar: calculationCalendar)
+                : nil)
     }
 
     private struct ClassifiedInput {
@@ -398,6 +414,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         let totalCost: Double?
         let coveredInterval: ClosedRange<Date>?
         let coveredDayCount: Int
+        let hasValidTokenHistory: Bool
         let hasCompleteTokenHistory: Bool
         let hasCompleteRequestHistory: Bool
         let hasInvalidCostHistory: Bool
@@ -679,10 +696,66 @@ struct SpendDashboardModel: Equatable, Sendable {
             totalCost: totalCost,
             coveredInterval: coveredInterval,
             coveredDayCount: coveredDayCount,
+            hasValidTokenHistory: !hasInvalidTokenHistory && tokenAggregateIsConsistent,
             hasCompleteTokenHistory: hasCompleteTokenHistory,
             hasCompleteRequestHistory: requests != nil &&
                 (snapshot.last30DaysRequests == nil || snapshot.last30DaysRequests == requests),
             hasInvalidCostHistory: invalidCostHistory)
+    }
+
+    private static func buildOverviewTrend(
+        inputs: [ProviderInput],
+        now: Date,
+        calendar: Calendar) -> OverviewTokenTrend?
+    {
+        let weekBounds = CostReportingPeriod.rolling(days: 7).bounds(now: now, calendar: calendar)
+        let monthBounds = CostReportingPeriod.rolling(days: 30).bounds(now: now, calendar: calendar)
+        let weekPoints = Self.recordedTokenPoints(inputs: inputs, bounds: weekBounds, calendar: calendar)
+        let monthPoints = Self.recordedTokenPoints(inputs: inputs, bounds: monthBounds, calendar: calendar)
+        return OverviewTokenTrend(
+            weekPoints: weekPoints,
+            monthPoints: monthPoints,
+            now: now,
+            calendar: calendar)
+    }
+
+    private static func recordedTokenPoints(
+        inputs: [ProviderInput],
+        bounds: ClosedRange<Date>,
+        calendar: Calendar) -> [RecordedTokenPoint]
+    {
+        var points: [RecordedTokenPoint] = []
+        for input in inputs {
+            let summary = Self.inputSummary(input: input, costMultiplier: 1, bounds: bounds, calendar: calendar)
+            guard summary.hasValidTokenHistory else { continue }
+            let byDay = Dictionary(grouping: summary.entries, by: \.day)
+            for (day, dayEntries) in byDay.sorted(by: { $0.key < $1.key }) {
+                let metered = dayEntries.filter {
+                    !$0.entry.hasOnlyIncompleteRequests
+                        && !Self.isUnmeteredCodexForkDay($0.entry, input: input)
+                }
+                let hasKnownGap = metered.count != dayEntries.count
+                    || metered.contains { $0.entry.incompleteRequestCount > 0 || $0.entry.totalTokens == nil }
+                if !metered.isEmpty,
+                   let tokens = Self.completeIntSum(metered.map { Self.nonnegative($0.entry.totalTokens) })
+                {
+                    points.append(RecordedTokenPoint(
+                        day: day,
+                        sourceID: input.id,
+                        provider: input.provider,
+                        tokens: tokens,
+                        isPartial: summary.historyScanIsPartial || hasKnownGap))
+                } else if hasKnownGap {
+                    points.append(RecordedTokenPoint(
+                        day: day,
+                        sourceID: input.id,
+                        provider: input.provider,
+                        tokens: nil,
+                        isPartial: true))
+                }
+            }
+        }
+        return points
     }
 
     private static func providerRows(_ summaries: [InputSummary]) -> [ProviderRow] {

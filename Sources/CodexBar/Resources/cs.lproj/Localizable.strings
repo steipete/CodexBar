@@ -2671,3 +2671,5 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: účtováno %@ · %d požadavek (%@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: účtováno %@ · požadavků: %d (%@)";
 "Claude Code is signed out. Run `claude auth login`." = "V Claude Code nejste přihlášeni. Spusťte `claude auth login`.";
+"overview_trend_recorded_only" = "Pouze dostupné záznamy";
+"overview_trend_recorded_help" = "Zobrazuje denní tokeny zaznamenané pro zapnuté poskytovatele. Dny bez záznamů zůstávají prázdné a někteří poskytovatelé hlásí dokončené dny UTC později.";

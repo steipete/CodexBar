@@ -50,6 +50,7 @@ struct SpendDashboardPublication: Sendable {
         hiddenSourceIDs: Set<String> = [],
         hideNativeCodexWhenOpenCodexPresent: Bool = false,
         selectedDay: Date? = nil,
+        includeOverviewTrend: Bool = false,
         providerScope: Set<UsageProvider>? = nil) -> SpendDashboardModel
     {
         let staleSourceIDs = Set(self.sources.compactMap { source in
@@ -68,6 +69,7 @@ struct SpendDashboardPublication: Sendable {
             preferredCurrencyCode: preferredCurrencyCode,
             hiddenSourceIDs: hiddenSourceIDs,
             hideNativeCodexWhenOpenCodexPresent: hideNativeCodexWhenOpenCodexPresent,
+            includeOverviewTrend: includeOverviewTrend,
             selectedDay: selectedDay)
     }
 

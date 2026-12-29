@@ -121,6 +121,7 @@ extension StatusItemController {
         self.menuSession.removeMenu(key)
         self.menuReadinessSignatures.removeValue(forKey: key)
         self.menuIdentitySignatures.removeValue(forKey: key)
+        self.menuOverviewReportingDays.removeValue(forKey: key)
     }
 
     func cancelMenuWork(_ key: ObjectIdentifier) {
@@ -210,11 +211,34 @@ extension StatusItemController {
         }
     }
 
+    func overviewReportingDayKey() -> String {
+        let publication = self.store.spendDashboardPublication
+        let periodKey = CostReportingPeriod.rolling(days: 30).identity(
+            now: self.overviewNow(),
+            calendar: self.settings.costUsageBucketCalendar)
+        return "\(periodKey)|\(publication.generation)|\(publication.revision)"
+    }
+
+    func recordOverviewReportingDay(for menu: NSMenu, selection: ProviderSwitcherSelection) {
+        let key = ObjectIdentifier(menu)
+        if selection == .overview {
+            self.menuOverviewReportingDays[key] = self.overviewReportingDayKey()
+        } else {
+            self.menuOverviewReportingDays.removeValue(forKey: key)
+        }
+    }
+
+    func overviewReportingDayChanged(in menu: NSMenu) -> Bool {
+        guard let renderedDay = self.menuOverviewReportingDays[ObjectIdentifier(menu)] else { return false }
+        return renderedDay != self.overviewReportingDayKey()
+    }
+
     func refreshMenuForOpenIfNeeded(_ menu: NSMenu, provider: UsageProvider?) {
         self.menuSession.clearNextOpenDeferral(ObjectIdentifier(menu))
         let weeklyOrderChanged = self.weeklyMenuOrderChanged(in: menu)
-        guard weeklyOrderChanged || self.menuNeedsRefresh(menu) else { return }
-        if !weeklyOrderChanged, self.canPreserveStaleMenuContentForInstantOpen(menu) {
+        let overviewDayChanged = self.overviewReportingDayChanged(in: menu)
+        guard weeklyOrderChanged || overviewDayChanged || self.menuNeedsRefresh(menu) else { return }
+        if !weeklyOrderChanged, !overviewDayChanged, self.canPreserveStaleMenuContentForInstantOpen(menu) {
             #if DEBUG
             self.menuLogger.debug(
                 "menu open kept existing content for instant render",

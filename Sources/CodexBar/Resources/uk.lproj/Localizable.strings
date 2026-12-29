@@ -2665,3 +2665,5 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ списано · %2$d запит (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ списано · %2$d запитів (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Ви вийшли з Claude Code. Виконайте `claude auth login`.";
+"overview_trend_recorded_only" = "Лише наявні записи";
+"overview_trend_recorded_help" = "Показує денні токени, записані для увімкнених провайдерів. Дати без записів залишаються порожніми, а деякі провайдери передають завершені дні UTC пізніше.";

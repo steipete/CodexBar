@@ -2655,3 +2655,5 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot：%1$@ 已计费 · %2$d 次请求（%3$@）";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot：%1$@ 已计费 · %2$d 次请求（%3$@）";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code 已退出登录。请运行 `claude auth login`。";
+"overview_trend_recorded_only" = "仅显示可用记录";
+"overview_trend_recorded_help" = "显示已启用提供商的每日已记录令牌。无记录的日期保持空白，部分提供商稍后才报告已完成的 UTC 日期。";

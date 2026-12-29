@@ -166,6 +166,9 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     var closedMenuRebuildRequests = MenuRebuildRequestRegistry<ObjectIdentifier>()
     var openMenuRebuildTasks: [ObjectIdentifier: Task<Void, Never>] = [:]
     var overviewSharePresentation = OverviewSharePresentation()
+    var overviewTrendSelectionState = OverviewTrendSelectionState()
+    var overviewNow: () -> Date = { Date() }
+    var menuOverviewReportingDays: [ObjectIdentifier: String] = [:]
     var openMenuRebuildRequests = MenuRebuildRequestRegistry<ObjectIdentifier>()
     var menuIdentitySignatures: [ObjectIdentifier: String] = [:]
     var codexAccountMenuProjectionRevalidationTask: Task<Void, Never>?

@@ -2667,3 +2667,5 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ ditagih · %2$d permintaan (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ ditagih · %2$d permintaan (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Anda telah keluar dari Claude Code. Jalankan `claude auth login`.";
+"overview_trend_recorded_only" = "Hanya catatan yang tersedia";
+"overview_trend_recorded_help" = "Menampilkan token harian yang tercatat untuk penyedia yang aktif. Tanggal tanpa catatan tetap kosong, dan beberapa penyedia melaporkan hari UTC yang selesai lebih lambat.";

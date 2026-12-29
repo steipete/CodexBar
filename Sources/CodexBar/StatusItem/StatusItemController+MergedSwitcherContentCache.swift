@@ -6,6 +6,7 @@ struct CachedMergedSwitcherMenuContent {
     let codexAccountDisplay: CodexAccountMenuDisplay?
     let tokenAccountDisplay: TokenAccountMenuDisplay?
     let localizationSignature: String
+    var reportingDayKey: String?
     let items: [NSMenuItem]
 
     func matches(
@@ -29,6 +30,7 @@ struct MergedSwitcherContentCacheContext {
     let codexAccountDisplay: CodexAccountMenuDisplay?
     let tokenAccountDisplay: TokenAccountMenuDisplay?
     let contentVersion: Int?
+    var reportingDayKey: String?
 }
 
 extension StatusItemController {
@@ -85,6 +87,9 @@ extension StatusItemController {
             codexAccountDisplay: context.codexAccountDisplay,
             tokenAccountDisplay: context.tokenAccountDisplay,
             localizationSignature: self.lastMenuLocalizationSignature,
+            reportingDayKey: selection == .overview
+                ? (context.reportingDayKey ?? self.overviewReportingDayKey())
+                : nil,
             items: items)
         self.mergedSwitcherContentCaches[ObjectIdentifier(menu), default: [:]][selection] = entry
     }
@@ -105,7 +110,8 @@ extension StatusItemController {
             menuWidth: menuWidth,
             codexAccountDisplay: codexAccountDisplay,
             tokenAccountDisplay: tokenAccountDisplay,
-            localizationSignature: self.menuLocalizationSignature())
+            localizationSignature: self.menuLocalizationSignature()),
+            entry.reportingDayKey == (selection == .overview ? self.overviewReportingDayKey() : nil)
         else {
             self.mergedSwitcherContentCaches[key]?.removeValue(forKey: selection)
             return nil
