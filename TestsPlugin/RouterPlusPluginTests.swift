@@ -177,6 +177,28 @@ struct RouterPlusPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `configured Pass credentials probe the ledger without recent Pass attempts`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let activityURL = "https://api.routerplus.com/v1/activity?group_by=day&from=2026-12-01&to=2026-12-28" +
+            "&model=deepseek%2Fdeepseek-v4.1-flash-1214"
+        let managed = try await Self.fetch(
+            engine,
+            secrets: ["ROUTERPLUS_MANAGEMENT_KEY": "tm_mk_fixture"],
+            routes: [activityURL: (Self.activityBody, 200)],
+            expectedCalls: 2)
+        #expect(managed.primary?.resetDescription == "$0.27 / $125.00")
+        #expect(managed.detailRow(label: "Plan")?.value == "Pass")
+        let cookie = try await Self.fetch(
+            engine,
+            secrets: ["ROUTERPLUS_SESSION_COOKIE": "session=fixture"],
+            routes: [Self.consolePassURL: (Self.passPage, 200)],
+            expectedCalls: 2)
+        #expect(cookie.primary?.resetDescription == "$14.06 / $312.00")
+        #expect(cookie.detailRow(label: "Plan")?.value == "Pass Plus")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `Pass allowance override and renewal day set the monthly window`(
         engine: ProviderPluginEngineKind) async throws
     {

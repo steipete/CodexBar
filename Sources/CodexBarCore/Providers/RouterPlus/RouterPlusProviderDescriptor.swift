@@ -89,20 +89,21 @@ public enum RouterPlusProviderDescriptor {
                 kind: .plain),
         ],
         configNormalizer: { config in
-            guard config.apiKey == nil,
-                  let secrets = config.pluginSecrets,
-                  secrets["ROUTERPLUS_MANAGEMENT_KEY"] == nil,
-                  secrets["ROUTERPLUS_SESSION_COOKIE"] == nil
-            else { return }
+            guard config.apiKey == nil, let secrets = config.pluginSecrets else { return }
+            func cleaned(_ value: String?) -> String? {
+                let value = value?.trimmingCharacters(in: .whitespacesAndNewlines)
+                return value?.isEmpty == false ? value : nil
+            }
             let preferred = ["ROUTERPLUS_API_KEY", "API_KEY", "TM_API_KEY", "TOKEN"]
-            let cleaned = preferred.compactMap { secrets[$0] }
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .first { !$0.isEmpty }
-                ?? secrets.sorted { $0.key < $1.key }.compactMap { $0.value
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                }.first { !$0.isEmpty }
-            if let cleaned {
-                config.apiKey = cleaned
+            let known = preferred.lazy.compactMap { cleaned(secrets[$0]) }.first
+            let fallback = secrets
+                .filter { !["ROUTERPLUS_MANAGEMENT_KEY", "ROUTERPLUS_SESSION_COOKIE"].contains($0.key) }
+                .sorted { $0.key < $1.key }
+                .lazy
+                .compactMap { cleaned($0.value) }
+                .first
+            if let apiKey = known ?? fallback {
+                config.apiKey = apiKey
             }
         },
         showsAPIDetail: true,

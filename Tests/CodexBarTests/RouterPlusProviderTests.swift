@@ -106,6 +106,11 @@ struct RouterPlusProviderTests {
         let generic = ProviderConfig(id: .routerplus, pluginSecrets: ["TOKEN": "tm_vk_generic"])
         #expect(CodexBarConfig(providers: [generic]).normalized()
             .providerConfig(for: .routerplus)?.apiKey == "tm_vk_generic")
+        let combined = ProviderConfig(
+            id: .routerplus,
+            pluginSecrets: ["ROUTERPLUS_MANAGEMENT_KEY": "tm_mk_fixture", "ROUTERPLUS_API_KEY": "tm_vk_combined"])
+        #expect(CodexBarConfig(providers: [combined]).normalized()
+            .providerConfig(for: .routerplus)?.apiKey == "tm_vk_combined")
         var builtIn = ProviderConfig(id: .routerplus)
         builtIn.pluginSecrets = ["ROUTERPLUS_MANAGEMENT_KEY": "tm_mk_fixture"]
         #expect(CodexBarConfig(providers: [builtIn]).normalized()

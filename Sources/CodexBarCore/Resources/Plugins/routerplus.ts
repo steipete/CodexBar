@@ -266,7 +266,16 @@ defineProvider({
     const allNull = balance === null && credited === null && spent === null;
     if (!allNull && (balance === null || credited === null || spent === null)) return fail();
 
-    const maybePass = passAttempts > 0 || (balance === 0 && credited === 0 && spent === 0) || allNull || planConfigured;
+    const hasPassCredential = Boolean(
+      (ctx.settings.getSecret("ROUTERPLUS_MANAGEMENT_KEY") || "").trim() ||
+      (ctx.settings.getSecret("ROUTERPLUS_SESSION_COOKIE") || "").trim(),
+    );
+    const maybePass =
+      passAttempts > 0 ||
+      (balance === 0 && credited === 0 && spent === 0) ||
+      allNull ||
+      planConfigured ||
+      hasPassCredential;
     let passUsage: { planName: string; usedUsd: number; allowanceUsd: number; resetsAt?: Date } | undefined;
     if (maybePass) {
       const resolvedPlan = plan?.name ?? PASS_PLANS.pass.name;
