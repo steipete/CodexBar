@@ -203,6 +203,8 @@ interface CodexBarHTTPRequestOptions {
   /** Opaque session ID issued by browser.sessions for a request-url cookie policy. */
   cookieSession?: string;
   headers?: Readonly<Record<string, string>>;
+  /** Omit the manifest auth header for this request; additional headers still apply. */
+  omitAuth?: boolean;
   /** Hard deadline from transport start, 1–90 seconds (default 15); also bounded by the overall fetch deadline. */
   timeoutSeconds?: number;
   /** One native delayed retry for transient GET failures; POST is never retried. */

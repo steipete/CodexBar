@@ -351,6 +351,7 @@ struct RouterPlusPluginTests {
                 } else if url.absoluteString == Self.consolePassURL {
                     #expect(request.value(forHTTPHeaderField: "Cookie") == "session=fixture")
                     #expect(request.value(forHTTPHeaderField: "Accept") == "text/html")
+                    #expect(request.value(forHTTPHeaderField: "x-api-key") == nil)
                     route = try #require(routes[url.absoluteString])
                 } else {
                     Issue.record("unexpected URL \(url.absoluteString)")

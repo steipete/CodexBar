@@ -155,6 +155,7 @@ async function fetchConsolePassUsage(ctx, now) {
   try {
     const response = await ctx.http.get("https://app.routerplus.com/console/pass", {
       headers: { Cookie: cookie, Accept: "text/html" },
+      omitAuth: true,
       timeoutSeconds: 10,
     });
     if (response.status !== 200) return undefined;
