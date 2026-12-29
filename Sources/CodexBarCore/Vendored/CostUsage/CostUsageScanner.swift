@@ -4148,35 +4148,21 @@ enum CostUsageScanner {
             row.eventIndex.map { ($0, row) }
         }, uniquingKeysWith: { first, _ in first })
 
-        func mirrorKey(
-            turnID: String?,
-            usage: CostUsageCodexTotals?,
-            total: CostUsageCodexTotals?,
-            timestamp: String?) -> String
-        {
-            var components: [String] = [
-                turnID ?? "",
-                usage.map { String($0.input) } ?? "",
-                usage.map { String($0.cached) } ?? "",
-                usage.map { String($0.output) } ?? "",
-                usage.map { String($0.reasoning ?? 0) } ?? "",
-            ]
-            components.append(total.map { String($0.input) } ?? "")
-            components.append(total.map { String($0.cached) } ?? "")
-            components.append(total.map { String($0.output) } ?? "")
-            components.append(timestamp ?? "")
-            return CostUsageIdentity.compact(components.joined(separator: "\u{1F}"))
-        }
-
         func adjacentMirrorKeys(
             turnID: String?,
             usage: CostUsageCodexTotals,
             total: CostUsageCodexTotals?,
             timestamp: String) -> Set<String>
         {
-            var keys: Set<String> = [mirrorKey(turnID: turnID, usage: usage, total: nil, timestamp: timestamp)]
+            var keys: Set<String> = [Self.codexMirrorKey(
+                turnID: turnID,
+                usage: usage,
+                total: nil,
+                timestamp: timestamp)]
             // The counter alias deliberately omits time; request size alone never establishes a mirror.
-            if let total { keys.insert(mirrorKey(turnID: turnID, usage: usage, total: total, timestamp: nil)) }
+            if let total {
+                keys.insert(Self.codexMirrorKey(turnID: turnID, usage: usage, total: total, timestamp: nil))
+            }
             return keys
         }
 
@@ -4217,7 +4203,7 @@ enum CostUsageScanner {
             -> (snapshot: String, adjacent: Set<String>, near: CodexNearMirror?, owningResponseID: String?)?
         {
             guard let usage else { return nil }
-            let snapshot = mirrorKey(turnID: turnID, usage: usage, total: total, timestamp: timestamp)
+            let snapshot = Self.codexMirrorKey(turnID: turnID, usage: usage, total: total, timestamp: timestamp)
             let adjacent = adjacentMirrorKeys(turnID: turnID, usage: usage, total: total, timestamp: timestamp)
             let near = nearMirror(
                 turnID: turnID,
@@ -4251,11 +4237,11 @@ enum CostUsageScanner {
             let timestamp = record.timestamp
             let turnID = record.turnID ?? currentTurnID ?? requestLedger.activeTurnID
             var keys = [
-                mirrorKey(turnID: turnID, usage: usage, total: record.threadTotal, timestamp: timestamp),
-                mirrorKey(turnID: turnID, usage: usage, total: nil, timestamp: timestamp),
+                Self.codexMirrorKey(turnID: turnID, usage: usage, total: record.threadTotal, timestamp: timestamp),
+                Self.codexMirrorKey(turnID: turnID, usage: usage, total: nil, timestamp: timestamp),
             ]
             if let turnTotal = record.turnTotal {
-                keys.append(mirrorKey(turnID: turnID, usage: usage, total: turnTotal, timestamp: timestamp))
+                keys.append(Self.codexMirrorKey(turnID: turnID, usage: usage, total: turnTotal, timestamp: timestamp))
             }
             // Explicit exports retain contradictory owned observations before replay suppression.
             let model = record.model
@@ -4630,7 +4616,7 @@ enum CostUsageScanner {
             let last = record.last
             let mirrorTurnID = record.turnID ?? currentTurnID ?? requestLedger.activeTurnID
             // Keep the observed identity even when usage must wait for a verified parent baseline.
-            let observationKey = mirrorKey(
+            let observationKey = Self.codexMirrorKey(
                 turnID: mirrorTurnID, usage: last, total: total, timestamp: record.timestamp)
             if (total != nil && requestLedger.legacyRowIndices[observationKey] != nil)
                 || (last == nil && requestLedger.mirroredResponses?[observationKey] != nil) { return }

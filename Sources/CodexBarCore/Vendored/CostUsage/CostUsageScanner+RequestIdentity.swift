@@ -61,6 +61,26 @@ extension CostUsageScanner {
         }
     }
 
+    static func codexMirrorKey(
+        turnID: String?,
+        usage: CostUsageCodexTotals?,
+        total: CostUsageCodexTotals?,
+        timestamp: String?) -> String
+    {
+        var components: [String] = [
+            turnID ?? "",
+            usage.map { String($0.input) } ?? "",
+            usage.map { String($0.cached) } ?? "",
+            usage.map { String($0.output) } ?? "",
+            usage.map { String($0.reasoning ?? 0) } ?? "",
+        ]
+        components.append(total.map { String($0.input) } ?? "")
+        components.append(total.map { String($0.cached) } ?? "")
+        components.append(total.map { String($0.output) } ?? "")
+        components.append(timestamp ?? "")
+        return CostUsageIdentity.compact(components.joined(separator: "\u{1F}"))
+    }
+
     /// A later token_count may have matched a response after its row was written.
     /// Preserve those aliases with their owner, without carrying live parser state.
     static func retainedCodexMirrorLedger(
@@ -117,24 +137,27 @@ extension CostUsageScanner {
                 file.hasCurrentCodexParser && copiesByScope[file.sessionId ?? path] != nil
             })
         else { return }
-        var pathsByMirroredScope: [String: [String]] = [:]
-        for (path, ledger) in ledgers where ledger.mirroredResponses?.isEmpty == false {
-            pathsByMirroredScope[cache.files[path]?.sessionId ?? path, default: []].append(path)
-        }
-
+        let pathsByMirroredScope = Self.codexMirrorSources(paths: paths, ledgers: ledgers, cache: cache)
         var replacements: [String: [CodexUsageRow]] = [:]
         var removals: [String: Set<Int>] = [:]
         for (scope, copies) in copiesByScope {
             var responses: [String: String] = [:]
+            var oldResponses: [CodexUsageRow] = []
             var owned: [String: (path: String, index: Int)] = [:]
             for path in pathsByMirroredScope[scope] ?? [] {
                 guard let file = cache.files[path] else { continue }
                 responses.merge(ledgers[path]?.mirroredResponses ?? [:]) { _, latest in latest }
                 let rows = file.codexRequests?.requiredRows ?? []
+                if file.codexRequestLedger == nil {
+                    oldResponses += rows.filter { $0.responseID != nil }
+                }
                 for index in rows.indices {
                     if let responseID = rows[index].responseID { owned[responseID] = (path, index) }
                 }
             }
+            let recovered = Self.recoverRetainedMirrors(
+                owners: oldResponses, copies: copies, history: history, cache: &cache)
+            responses.merge(recovered) { saved, _ in saved }
             for copy in copies {
                 guard let rows = cache.files[copy.path]?.codexRequests?.requiredRows else { continue }
                 for index in copy.indices {
@@ -172,6 +195,114 @@ extension CostUsageScanner {
             Self.applyFileDays(cache: &cache, fileDays: old.days, sign: -1)
             cache.files[path] = updated
             Self.applyFileDays(cache: &cache, fileDays: updated.days, sign: 1)
+        }
+    }
+
+    private static func codexMirrorSources(
+        paths: Set<String>,
+        ledgers: [String: CodexRequestLedgerState],
+        cache: CostUsageCache) -> [String: [String]]
+    {
+        var sources: [String: [String]] = [:]
+        for path in paths {
+            guard let file = cache.files[path],
+                  ledgers[path]?.mirroredResponses?.isEmpty == false
+                  || (file.isRetainedCodexHistory && file.codexRequestLedger == nil) else { continue }
+            sources[file.sessionId ?? path, default: []].append(path)
+        }
+        return sources
+    }
+
+    /// Early development builds detached billed rows without the request ledger.
+    /// The old response still carries its timestamped thread counter key. Wait for
+    /// an actual copy to supply the raw counter rather than guessing from amounts.
+    private static func recoverRetainedMirrors(
+        owners: [CodexUsageRow],
+        copies: [(path: String, indices: [Int])],
+        history: CodexScanHistoryHydrator,
+        cache: inout CostUsageCache) -> [String: String]
+    {
+        guard !owners.isEmpty else { return [:] }
+        let stored = copies.compactMap { copy in
+            history.unloadedTokenPaths.contains(copy.path) ? URL(fileURLWithPath: copy.path) : nil
+        }
+        if !stored.isEmpty { history.hydrate(for: stored, cache: &cache) }
+
+        // A legacy observation recorded first is already attached to its
+        // response. An exact key remains valid in either timestamp order.
+        var exact: [String: Set<String>] = [:]
+        for row in owners {
+            guard let response = row.responseID else { continue }
+            for key in row.requestMirrorKeys ?? [] {
+                exact[key, default: []].insert(response)
+            }
+        }
+        var recovered = exact.compactMapValues { $0.count == 1 ? $0.first : nil }
+        let candidates = Dictionary(grouping: owners, by: RetainedRequest.init)
+        var delayed: [String: Set<String>] = [:]
+        for copy in copies {
+            guard let file = cache.files[copy.path], let rows = file.codexRequests?.requiredRows else { continue }
+            let snapshots = Dictionary(grouping: file.codexTokenSnapshots ?? []) { snapshot in
+                Self.dateFromTimestamp(snapshot.timestamp).map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) }
+            }
+            for index in copy.indices {
+                let row = rows[index]
+                guard let key = row.requestMirrorKeys?.first, exact[key] == nil,
+                      let group = candidates[RetainedRequest(row)],
+                      let time = row.timestampUnixMs, let observations = snapshots[time],
+                      observations.count == 1, let snapshot = observations.first,
+                      let response = Self.delayedMirrorOwner(of: row, key: key, snapshot: snapshot, candidates: group)
+                else { continue }
+                delayed[response, default: []].insert(key)
+            }
+        }
+        for (response, keys) in delayed where keys.count == 1 {
+            if let key = keys.first { recovered[key] = response }
+        }
+        return recovered
+    }
+
+    /// Reuse the parser's cumulative-counter identity across a delayed token_count,
+    /// but require a full, independent match at both times and a unique owner.
+    private static func delayedMirrorOwner(
+        of row: CodexUsageRow,
+        key: String,
+        snapshot: CostUsageCodexTokenSnapshot,
+        candidates: [CodexUsageRow]) -> String?
+    {
+        guard let turn = row.turnID, !turn.isEmpty, let time = row.timestampUnixMs,
+              let last = snapshot.last, let total = snapshot.total,
+              codexMirrorKey(turnID: turn, usage: last, total: total, timestamp: snapshot.timestamp) == key
+        else { return nil }
+        var match: String?
+        for owner in candidates {
+            guard let original = owner.timestampUnixMs, original <= time,
+                  let typedKey = owner.requestMirrorKeys?.first, let response = owner.responseID else { continue }
+            let date = Date(timeIntervalSince1970: Double(original) / 1000)
+            var timestamps = [date.ISO8601Format(.init(includingFractionalSeconds: true))]
+            if original.isMultiple(of: 1000) { timestamps.append(date.ISO8601Format()) }
+            guard timestamps.contains(where: {
+                Self.codexMirrorKey(turnID: turn, usage: last, total: total, timestamp: $0) == typedKey
+            }) else { continue }
+            if let match, match != response { return nil }
+            match = response
+        }
+        return match
+    }
+
+    private struct RetainedRequest: Hashable {
+        let turn: String?
+        let model: String
+        let input: Int
+        let cached: Int
+        let output: Int
+
+        init(_ row: CodexUsageRow) {
+            self.turn = row.turnID
+            self.model = row.model
+            self.input = row.input
+            self.cached = row.cached
+            self.output = row.output
         }
     }
 

@@ -787,6 +787,19 @@ struct CostUsageCodexRequestLedgerTests {
 extension CostUsageCodexRequestLedgerTests {
     @Test(arguments: [false, true])
     func `a returning legacy page matches the retained fork response across midnight`(existingCopy: Bool) throws {
+        try self.checkReturningPage(existingCopy: existingCopy)
+    }
+
+    @Test(arguments: ["ac8a06d1c4d3e611", "5244eb532b8e5c54", "2099e6f803627a07"], [false, true])
+    func `a legacy copy returns after upgrading a detached response without its aliases`(
+        parserHash: String, legacyFirst: Bool) throws
+    {
+        try self.checkReturningPage(existingCopy: false, parserHash: parserHash, legacyFirst: legacyFirst)
+    }
+
+    private func checkReturningPage(
+        existingCopy: Bool, parserHash: String? = nil, legacyFirst: Bool = false) throws
+    {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         var calendar = Calendar(identifier: .gregorian)
@@ -806,11 +819,14 @@ extension CostUsageCodexRequestLedgerTests {
         ]
         let usage = [100, 20, 10, 4]
         let total = [200, 20, 10, 4]
-        let owned = Self.record(id: "owned", usage: usage, total: total)
-        let mirror = Self.legacy(timestamp: Self.timestampB, usage: usage, total: total)
+        let owned = Self.record(
+            id: "owned", timestamp: legacyFirst ? Self.timestampB : Self.timestampA, usage: usage, total: total)
+        let legacyTime = legacyFirst ? Self.timestampA : Self.timestampB
+        let mirror = Self.legacy(timestamp: legacyTime, usage: usage, total: total)
+        let pair = legacyFirst ? [mirror, owned] : [owned, mirror]
         let recent = Self.record(id: "recent", timestamp: timestamp, usage: [10, 0, 0, 0], total: [210, 20, 10, 4])
         let file = try env.writeCodexSessionFile(
-            day: today, filename: "fork.jsonl", contents: env.jsonl(header + [owned, mirror, recent]))
+            day: today, filename: "fork.jsonl", contents: env.jsonl(header + pair + [recent]))
         try FileManager.default.setAttributes([.modificationDate: start], ofItemAtPath: file.path)
         try FileManager.default.setAttributes([.modificationDate: today], ofItemAtPath: parent.path)
 
@@ -832,7 +848,9 @@ extension CostUsageCodexRequestLedgerTests {
         let aliases = try #require(original.codexRequestLedgerState?.mirroredResponses)
         #expect(aliases.values.contains("recent"))
         let retained = aliases.filter { $0.value == "owned" }
-        #expect(!Set(retained.keys).subtracting(row.requestMirrorKeys ?? []).isEmpty)
+        if !legacyFirst {
+            #expect(!Set(retained.keys).subtracting(row.requestMirrorKeys ?? []).isEmpty)
+        }
 
         let returned = file.deletingLastPathComponent().appendingPathComponent("returned.jsonl")
         if existingCopy {
@@ -852,6 +870,26 @@ extension CostUsageCodexRequestLedgerTests {
         #expect(former.codexRequestLedgerState == CostUsageScanner.CodexRequestLedgerState(mirroredResponses: retained))
         #expect(former.codexRows == [row])
 
+        if let parserHash {
+            // Upgrade the store while the original page is gone and before
+            // a returning copy can supply any evidence of the old counter.
+            var old = cache()
+            let path = try #require(old.files.first { $0.value.isRetainedCodexHistory }?.key)
+            old.files[path]?.codexRequestLedger = nil
+            #expect(!CostUsageStoreAccess.replace(
+                cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: old, calendar: calendar).catchUpRequired)
+            let store = CostUsageStore(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            let writer = try BaselineSQLiteConnection(url: store.databaseURL)
+            let version = CostUsageStore.combinedSchemaVersion(
+                base: CostUsageStore.baseSchemaVersion,
+                parserHash: parserHash)
+            try writer.execute("UPDATE meta SET value = '\(parserHash)' WHERE key = 'parser_hash'")
+            try writer.execute("PRAGMA user_version = \(version)")
+            let adopted = try #require(cache().files[path])
+            #expect(adopted.codexRows == [row])
+            #expect(adopted.codexRequestLedger == nil)
+            #expect(fetch(since: start).summary?.totalTokens == 310)
+        }
         if existingCopy {
             let siblingRows = cache().files.values.filter { $0.sessionId == "synthetic-thread" }
                 .flatMap { $0.codexRows ?? [] }
@@ -866,7 +904,7 @@ extension CostUsageCodexRequestLedgerTests {
         }
         let report = fetch(since: start)
         #expect(report.summary?.totalTokens == 310)
-        #expect(report.data.first { $0.date == "2026-08-29" }?.totalTokens == 210)
+        #expect(report.data.first { $0.date == "2026-08-29" }?.totalTokens == (legacyFirst ? 100 : 210))
         let rows = cache().files.values.filter { $0.sessionId == "synthetic-thread" }.flatMap { $0.codexRows ?? [] }
         #expect(rows == [row])
         #expect(fetch(since: start).data == report.data)
@@ -875,6 +913,15 @@ extension CostUsageCodexRequestLedgerTests {
         // different zone only has the parent and replacement rollouts as sources.
         try FileManager.default.removeItem(at: returned)
         #expect(fetch(since: start).summary?.totalTokens == 310)
+        if parserHash != nil {
+            // Same turn, amount, and timestamp as the legacy copy, but a
+            // different cumulative counter. Both requests must be billed.
+            let distinct = Self.legacy(timestamp: legacyTime, usage: usage, total: [300, 40, 20, 8])
+            try Data(env.jsonl(Self.header() + [distinct]).utf8).write(to: returned)
+            #expect(fetch(since: start).summary?.totalTokens == 420)
+            #expect(fetch(since: start).summary?.totalTokens == 420)
+            return
+        }
         options.calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
         #expect(fetch(since: start).summary?.totalTokens == 200)
         options.calendar = calendar
