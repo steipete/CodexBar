@@ -603,7 +603,7 @@ public struct UsageSnapshot: Codable, Sendable {
 
     private func orderedPerplexityFallbackWindows() -> [RateWindow] {
         // Organization pool credits are drawn after the member's own credits.
-        let orgWindows = (self.extraRateWindows ?? []).filter(\.usageKnown).map(\.window)
+        let orgWindows = (self.extraRateWindows ?? []).filter { $0.usageKnown && $0.id == "org-credits" }.map(\.window)
         let fallbackWindows = [self.tertiary, self.secondary].compactMap(\.self) + orgWindows
         let usableFallback = fallbackWindows.filter { $0.remainingPercent > 0 }
         let exhaustedFallback = fallbackWindows.filter { $0.remainingPercent <= 0 }

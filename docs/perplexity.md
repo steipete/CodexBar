@@ -38,6 +38,8 @@ export PERPLEXITY_COOKIE="__Secure-next-auth.session-token=..."
 CodexBar requests:
 
 - `GET https://www.perplexity.ai/rest/billing/credits?version=2.18&source=default`
+- After a successful consumer response, `GET https://www.perplexity.ai/rest/billing/quota/transparent-allowances?version=2.18&source=default`
+  (optional, at most five seconds within the refresh budget).
 
 The request sends the resolved Perplexity session cookie, `Origin: https://www.perplexity.ai`, and
 `Referer: https://www.perplexity.ai/account/usage`.
@@ -67,6 +69,8 @@ profiles after rejected credentials. Manual mode stays exclusive and never falls
 - **Credits**: recurring account credits when Perplexity reports them.
 - **Bonus credits**: promotional or bonus credits.
 - **Purchased**: on-demand purchased credits.
+- **Perplexity for Engineering**: free usage (`used_cents` / `limit_cents` for `perplexity_for_eng`),
+  separate from paid credits. Missing or invalid allowances do not affect the other balances.
 - **Organization**: organization pool credits, shown when the API reports `org_pool_draws_cents` or
   `org_user_cap_cents`. Used is `org_pool_draws_cents`; available is the part of `balance_cents` not covered by the
   member's own credits, or zero when `is_org_pool_depleted` is true. The member's cap is not counted as available.

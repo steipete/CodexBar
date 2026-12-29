@@ -19,6 +19,8 @@ struct CookieProviderCutoverTests {
     }
     """
     private static let qoderBody = #"{"totalQuota":{"quotaSummary":{"usedValue":25,"limitValue":100}}}"#
+    private static let allowancePath = "/rest/billing/quota/transparent-allowances"
+    private static let allowanceBody = #"{"allowances":[]}"#
 
     @Test(arguments: BundledPluginTestSupport.engines)
     func `Perplexity permission denial does not preempt a valid environment session`(
@@ -38,6 +40,10 @@ struct CookieProviderCutoverTests {
         let runtime = try BundledPluginTestSupport.runtime(
             "perplexity", engine: engine, transport: ProviderHTTPTransportHandler { request in
                 #expect(request.value(forHTTPHeaderField: "Cookie")?.contains("environment-fixture") == true)
+                if request.url?.path == Self.allowancePath {
+                    return try CookiePluginFixtures.response(request, body: Self.allowanceBody)
+                }
+                #expect(request.url?.path == "/rest/billing/credits")
                 return try CookiePluginFixtures.response(request, body: Self.perplexityBody)
             })
         let usage = try await runtime.fetchUsage(
@@ -54,8 +60,14 @@ struct CookieProviderCutoverTests {
         engine: ProviderPluginEngineKind) async throws
     {
         let requests = LockIsolated<[String]>([])
+        let allowances = LockIsolated<[URLRequest]>([])
         let runtime = try BundledPluginTestSupport.runtime(
             "perplexity", engine: engine, transport: ProviderHTTPTransportHandler { request in
+                if request.url?.path == Self.allowancePath {
+                    allowances.setValue(allowances.value + [request])
+                    return try CookiePluginFixtures.response(request, body: Self.allowanceBody)
+                }
+                #expect(request.url?.path == "/rest/billing/credits")
                 let cookie = try #require(request.value(forHTTPHeaderField: "Cookie"))
                 requests.setValue(requests.value + [cookie])
                 #expect(request.timeoutInterval == 15)
@@ -71,6 +83,10 @@ struct CookieProviderCutoverTests {
             cookieSessionInvalidator: { broker.rejectCookie(domain: $0, id: $1) })
         #expect(requests.value == PerplexityCookieHeader.supportedSessionCookieNames.map { "\($0)=manual-fixture" })
         #expect(usage.primary?.usedPercent == 50)
+        let allowance = try #require(allowances.value.first)
+        #expect(allowances.value.count == 1)
+        #expect(allowance.value(forHTTPHeaderField: "Cookie") == "next-auth.session-token=manual-fixture")
+        #expect(allowance.timeoutInterval > 0 && allowance.timeoutInterval <= 5)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -80,6 +96,10 @@ struct CookieProviderCutoverTests {
         let requests = LockIsolated<[String]>([])
         let runtime = try BundledPluginTestSupport.runtime(
             "perplexity", engine: engine, transport: ProviderHTTPTransportHandler { request in
+                if request.url?.path == Self.allowancePath {
+                    return try CookiePluginFixtures.response(request, body: Self.allowanceBody)
+                }
+                #expect(request.url?.path == "/rest/billing/credits")
                 requests.setValue(requests.value + [request.value(forHTTPHeaderField: "Cookie") ?? ""])
                 return try CookiePluginFixtures.response(request, body: Self.perplexityBody)
             })
@@ -112,9 +132,15 @@ struct CookieProviderCutoverTests {
                 ("authjs.session-token=browser-two", "Profile 2"),
             ] })
         let requests = LockIsolated<[String]>([])
+        let allowances = LockIsolated<[String]>([])
         let runtime = try BundledPluginTestSupport.runtime(
             "perplexity", engine: engine, transport: ProviderHTTPTransportHandler { request in
                 let cookie = request.value(forHTTPHeaderField: "Cookie") ?? ""
+                if request.url?.path == Self.allowancePath {
+                    allowances.setValue(allowances.value + [cookie])
+                    return try CookiePluginFixtures.response(request, body: Self.allowanceBody)
+                }
+                #expect(request.url?.path == "/rest/billing/credits")
                 requests.setValue(requests.value + [cookie])
                 return try CookiePluginFixtures.response(
                     request, body: Self.perplexityBody, status: cookie.contains("environment") ? 200 : 403)
@@ -131,6 +157,7 @@ struct CookieProviderCutoverTests {
             "authjs.session-token=browser-two",
             "authjs.session-token=environment",
         ])
+        #expect(allowances.value == ["authjs.session-token=environment"])
         Self.isolated(service) { #expect(CookieHeaderCache.load(provider: .perplexity) == nil) }
     }
 

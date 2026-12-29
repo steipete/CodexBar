@@ -116,6 +116,39 @@ struct PerplexityCreditPercentTests {
     }
 
     @Test
+    func `engineering renders in the menu and CLI without extending paid credits`() throws {
+        let detail = "47/200 credits"
+        let free = RateWindow(usedPercent: 23.5, windowMinutes: nil, resetsAt: nil, resetDescription: detail)
+        let paid = RateWindow(usedPercent: 100, windowMinutes: nil, resetsAt: nil, resetDescription: "10/10 credits")
+        let snapshot = UsageSnapshot(
+            primary: paid,
+            secondary: nil,
+            tertiary: nil,
+            extraRateWindows: [.init(id: "perplexity-for-eng", title: "Perplexity for Engineering", window: free)],
+            updatedAt: self.now)
+        #expect(snapshot.automaticPerplexityWindow() == paid)
+        let model = try ProviderMenuCardTestFixture.make(
+            provider: .perplexity,
+            metadata: #require(ProviderDefaults.metadata[.perplexity]),
+            snapshot: snapshot,
+            costSummaryInlineEnabled: true,
+            hidePersonalInfo: false,
+            now: self.now)
+        let metric = try #require(model.metrics.first { $0.id == "perplexity-for-eng" })
+        #expect(metric.title == "Perplexity for Engineering")
+        #expect(metric.detailText == detail)
+        #expect(metric.resetText == nil)
+        let text = CLIRenderer.renderText(
+            provider: .perplexity,
+            snapshot: snapshot,
+            credits: nil,
+            context: RenderContext(header: "Perplexity", status: nil, useColor: false, resetStyle: .countdown),
+            now: self.now)
+        #expect(text.contains("Perplexity for Engineering: "))
+        #expect(text.contains(detail))
+    }
+
+    @Test
     func `org credits render as detail in the menu card and CLI`() async throws {
         let now = Date(timeIntervalSince1970: 1_792_000_000)
         let json = """
