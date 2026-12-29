@@ -18,6 +18,15 @@ enum DashboardManagedCodexAccounts {
             let storedAccountID: UUID?
         }
 
+        /// The workspace the app recorded for this account, whether or not its metadata has one.
+        func workspace(of account: ManagedCodexAccount) -> String? {
+            guard let identity = self.accountIdentity,
+                  identity.storedAccountID == account.id,
+                  CodexIdentityResolver.normalizeEmail(identity.normalizedEmail) == account.email
+            else { return nil }
+            return ManagedCodexAccount.normalizeWorkspaceAccountID(identity.workspaceAccountID)
+        }
+
         let accountIdentity: Identity?
         let snapshot: UsageSnapshot?
         let error: String?
@@ -32,11 +41,7 @@ enum DashboardManagedCodexAccounts {
         }
 
         func matches(_ account: ManagedCodexAccount) -> Bool {
-            guard let identity = self.accountIdentity,
-                  identity.storedAccountID == account.id,
-                  CodexIdentityResolver.normalizeEmail(identity.normalizedEmail) == account.email,
-                  let workspace = account.effectiveWorkspaceAccountID,
-                  ManagedCodexAccount.normalizeWorkspaceAccountID(identity.workspaceAccountID) == workspace
+            guard let workspace = account.effectiveWorkspaceAccountID, self.workspace(of: account) == workspace
             else { return false }
             return self.snapshot?.identity?.providerID == nil || self.snapshot?.identity?
                 .providerID == DashboardManagedCodexAccounts.provider.instanceID
@@ -76,26 +81,35 @@ enum DashboardManagedCodexAccounts {
         }
         let providerConfig = config.providerConfig(for: Self.provider.instanceID)
         let activeSource = providerConfig?.codexActiveSource ?? .liveSystem
-        let visible = CodexVisibleAccountProjection(
-            visibleAccounts: accounts.map { account in
-                CodexVisibleAccount(
-                    id: account.id.uuidString.lowercased(),
-                    email: account.email,
-                    workspaceLabel: account.workspaceLabel,
-                    workspaceAccountID: account.effectiveWorkspaceAccountID,
-                    storedAccountID: account.id,
-                    selectionSource: .managedAccount(id: account.id),
-                    isActive: activeSource == .managedAccount(id: account.id),
-                    isLive: false,
-                    canReauthenticate: false,
-                    canRemove: false)
-            },
-            activeVisibleAccountID: nil,
-            liveVisibleAccountID: nil,
-            hasUnreadableAddedAccountStore: false)
-        // A name can also change an unnamed account's label, to keep the two distinguishable.
-        let fullLabels = visible.applyingCustomNames(providerConfig?.codexAccountNames ?? [:]).visibleAccounts
-            .reduce(into: [String: String]()) { $0[$1.id] = $1.displayName }
+        func project(workspace: (ManagedCodexAccount) -> String?) -> CodexVisibleAccountProjection {
+            CodexVisibleAccountProjection(
+                visibleAccounts: accounts.map { account in
+                    CodexVisibleAccount(
+                        id: account.id.uuidString.lowercased(),
+                        email: account.email,
+                        workspaceLabel: account.workspaceLabel,
+                        workspaceAccountID: workspace(account),
+                        storedAccountID: account.id,
+                        selectionSource: .managedAccount(id: account.id),
+                        isActive: activeSource == .managedAccount(id: account.id),
+                        isLive: false,
+                        canReauthenticate: false,
+                        canRemove: false)
+                },
+                activeVisibleAccountID: nil,
+                liveVisibleAccountID: nil,
+                hasUnreadableAddedAccountStore: false)
+        }
+        let visible = project { $0.effectiveWorkspaceAccountID }
+        // The app keys names by workspace. Older metadata has none, so take the one saved with its usage,
+        // unless records disagree. A name can also change an unnamed account's label, to keep both distinct.
+        let fullLabels = project { account in
+            if let workspace = account.effectiveWorkspaceAccountID { return workspace }
+            let recorded = Set(records.compactMap { $0.workspace(of: account) })
+            return recorded.count == 1 ? recorded.first : nil
+        }
+        .applyingCustomNames(providerConfig?.codexAccountNames ?? [:]).visibleAccounts
+        .reduce(into: [String: String]()) { $0[$1.id] = $1.displayName }
         let now = Date()
         let projected = zip(accounts, visible.visibleAccounts).map { account, label in
             let record = records.filter { $0.matches(account) }.max {

@@ -89,6 +89,11 @@ saved and live rows. That includes ordinary `codexbar dashboard` without `--iden
 without it while **Hide personal information** is off. Redacted snapshots and the no-identity default of
 `--all-accounts` never include the name.
 
+Names belong to a login and workspace. When an account saved by an older version has no workspace ID in its metadata,
+saved rows take the ID recorded with that account's saved usage. If there is none, or the records disagree, the row
+keeps its default label: saved rows never read credential files to find a name. Live `--all-accounts` rows can still
+show it.
+
 Managed Codex IDs remain `codex-managed:<uuid>` in both modes and survive promotion to the live source. Token
 accounts use persisted UUIDs. Other Codex IDs hash durable source metadata (normalized profile-home path or live
 workspace ID); they never expose raw paths, emails, cache keys or credential fingerprints. Moving a profile home

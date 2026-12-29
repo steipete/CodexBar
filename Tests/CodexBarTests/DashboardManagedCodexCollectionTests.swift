@@ -70,6 +70,39 @@ struct DashboardManagedCodexCollectionTests {
         #expect(labels.allSatisfy { $0.hasPrefix("\(title) · ") })
     }
 
+    @Test(arguments: [false, true])
+    func `older metadata without a workspace finds the name through saved usage`(ambiguous: Bool) throws {
+        let fixture = try ManagedDashboardFixture()
+        defer { fixture.remove() }
+        let account = fixture.accounts[1]
+        let older = ManagedCodexAccount(
+            id: account.id,
+            email: account.email,
+            workspaceLabel: account.workspaceLabel,
+            managedHomePath: account.managedHomePath,
+            createdAt: 100,
+            updatedAt: 200,
+            lastAuthenticatedAt: nil)
+        try JSONEncoder().encode(ManagedCodexAccountSet(version: 1, accounts: [fixture.accounts[0], older]))
+            .write(to: fixture.accountsURL)
+        if ambiguous {
+            var payload = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fixture.cacheURL))
+                as? [String: Any])
+            var records = try #require(payload["records"] as? [[String: Any]])
+            var other = try #require(records.last)
+            var identity = try #require(other["accountIdentity"] as? [String: Any])
+            identity["workspaceAccountID"] = "other-workspace"
+            other["accountIdentity"] = identity
+            records.append(other)
+            payload["records"] = records
+            try JSONSerialization.data(withJSONObject: payload).write(to: fixture.cacheURL)
+        }
+        let environment = try fixture.install(names: [1: "Client work"])
+        let labels = try ManagedDashboardFixture.labels(
+            fixture.dashboard(["--no-cost", "--identity", "full"], environment: environment))
+        #expect(labels.last == (ambiguous ? "second@example.net — Personal" : "Client work"))
+    }
+
     @Test(arguments: [
         (live: false, identity: ["--identity", "full"], label: "Client work"),
         (live: false, identity: ["--identity", "redacted"], label: "redacted@example.net — Personal"),
