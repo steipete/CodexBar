@@ -852,6 +852,64 @@ struct CostUsageForkBaselineReuseTests {
 
 extension CostUsageForkBaselineReuseTests {
     @Test(arguments: [false, true], [false, true])
+    func `only a copy waits when independent forks share a covered parent cutoff`(
+        archiveCopy: Bool, archiveSibling: Bool) throws
+    {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env, readArchives: archiveCopy || archiveSibling)
+        #expect(try fixture.scan(pass: 0, slice: 0).report.summary?.totalTokens == 260)
+        try fixture.appendPadding()
+        try fixture.appendParent(input: 120, second: 30)
+
+        // Live files run before archives, exercising both orders against the same parent index.
+        let folder = fixture.parent.deletingLastPathComponent()
+        func write(_ name: String, contents: String, archived: Bool) throws -> URL {
+            let file = folder.appendingPathComponent("rollout-\(name).jsonl")
+            if archived {
+                try CostUsageArchivedRolloutTests.frame(contents).write(to: file.appendingPathExtension("zst"))
+            } else {
+                try Data(contents.utf8).write(to: file)
+                try FileManager.default.setAttributes([.modificationDate: fixture.day], ofItemAtPath: file.path)
+            }
+            return file
+        }
+        let original = try String(contentsOf: folder.appendingPathComponent("child.jsonl"), encoding: .utf8)
+        let prefix = original.split(separator: "\n").prefix(2).joined(separator: "\n") + "\n"
+        let copy = try write("copy", contents: prefix, archived: archiveCopy)
+        let fork = env.isoString(for: fixture.day.addingTimeInterval(1))
+        let siblingRecords = try env.jsonl([
+            [
+                "type": "session_meta",
+                "timestamp": fork,
+                "payload": ["id": "sibling", "forked_from_id": "parent", "timestamp": fork],
+            ],
+            Fixture.token(env, day: fixture.day, input: 130, second: 21),
+        ])
+        let sibling = try write("sibling", contents: siblingRecords, archived: archiveSibling)
+
+        let partial = try fixture.scan(pass: 1, slice: 1024)
+        #expect(partial.pending)
+        let cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(cache.files[fixture.parent.path]?.codexScanComplete == false)
+        #expect(cache.files[copy.path]?.hasBufferedCodexUnresolvedForkLines == true)
+        #expect(cache.files[copy.path]?.forkBaselineDependencyKey == nil)
+        #expect(cache.files[copy.path]?.days.isEmpty == true)
+        #expect(cache.files[sibling.path]?.codexForkAccountingState?.inheritedTotals?.input == 100)
+        #expect(cache.files[sibling.path]?.forkBaselineDependencyKey != nil)
+        #expect(cache.files[sibling.path]?.days[fixture.dayKey]?["gpt-5.4"] == [30, 0, 0])
+        #expect(partial.report.summary?.totalTokens == 290)
+
+        var complete = partial
+        for pass in 2...8 where complete.pending {
+            complete = try fixture.scan(pass: pass, slice: 1024)
+            #expect((complete.report.summary?.totalTokens ?? 0) <= 310)
+        }
+        #expect(!complete.pending)
+        #expect(complete.report.summary?.totalTokens == 310)
+    }
+
+    @Test(arguments: [false, true], [false, true])
     func `rewriting a fork owner with the same session ID recovers shared requests from its copy`(
         inPlace: Bool, copyFirst: Bool) throws
     {

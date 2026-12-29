@@ -125,7 +125,8 @@ extension CostUsageScanner {
             // Match and remove mirrors over the same days that were replayed.
             let range = history.recoveryContext(for: file.sessionId, context: context, cache: cache).range
             let indices = rows.indices.filter { index in
-                rows[index].responseID == nil && rows[index].requestMirrorKeys?.isEmpty == false
+                rows[index].responseID == nil
+                    && rows[index].requestMirrorKeys?.first?.hasPrefix(Self.bareUsagePricingPrefix) == false
                     && range.scans(rows[index].day)
             }
             if !indices.isEmpty { copiesByScope[scope, default: []].append((path, indices)) }

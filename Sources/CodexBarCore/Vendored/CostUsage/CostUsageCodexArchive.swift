@@ -389,7 +389,7 @@ extension CostUsageScanner {
                     initialBufferedUnresolvedForkLines: usage.codexBufferedUnresolvedForkLines,
                     initialRequestLedgerState: cache.files[path]?.codexRequestLedgerState,
                     maxBytesToRead: 0,
-                    inheritedTotalsResolver: resolver.inheritedTotals(for:atOrBefore:),
+                    inheritedResolver: resolver,
                     checkCancellation: context.checkCancellation)
                 var replay = parsed
                 replay.tokenSnapshots = cache.files[path]?.codexTokenSnapshots ?? []
@@ -475,7 +475,7 @@ extension CodexArchiveReader {
             archive: self,
             maxBytesToRead: allowance,
             shouldStopReading: { context.scanBudget?.shouldYield(additionalBytes: $0) == true },
-            inheritedTotalsResolver: resolver.inheritedTotals(for:atOrBefore:),
+            inheritedResolver: resolver,
             checkCancellation: context.checkCancellation)
         if let previous {
             let replaced = result.replacedLegacyRowIndices

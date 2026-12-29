@@ -501,6 +501,7 @@ enum CostUsageScanner {
         let reasoning: Int?
         /// Compact identities; see `CostUsageIdentity`.
         var responseID: String?
+        /// Bare usage stores one reserved pricing key here, never a mirror of a typed response.
         var requestMirrorKeys: [String]?
         /// Set only when the source supplied an authoritative monetary cost.
         /// Estimated model-table pricing is resolved from token classes when reports are read.
@@ -1624,14 +1625,22 @@ enum CostUsageScanner {
         private var resolvedDependencyKeys: [String: String] = [:]
         private var pendingParentFiles: [String: URL] = [:]
         private var resolvingSessionIDs: Set<String> = []
-        private lazy var savedForkCutoffs: [String: Set<String>] = {
-            var cutoffs: [String: Set<String>] = [:]
+
+        private struct SavedFork: Hashable {
+            let parentID: String
+            let childID: String
+            let cutoff: String
+        }
+
+        private lazy var savedForks: Set<SavedFork> = {
+            var forks: Set<SavedFork> = []
             for usage in self.cachedFiles.values {
-                guard let fork = usage.codexForkAccountingState?.metadata, let id = fork.forkedFromId,
+                guard let fork = usage.codexForkAccountingState?.metadata,
+                      let parentID = fork.forkedFromId, let childID = fork.sessionId,
                       let cutoff = fork.forkTimestamp else { continue }
-                cutoffs[id, default: []].insert(cutoff)
+                forks.insert(SavedFork(parentID: parentID, childID: childID, cutoff: cutoff))
             }
-            return cutoffs
+            return forks
         }()
 
         init(
@@ -1659,7 +1668,10 @@ enum CostUsageScanner {
             }
         }
 
-        func inheritedTotals(for sessionId: String, atOrBefore cutoffTimestamp: String) throws -> CodexForkBaseline {
+        func inheritedTotals(
+            for sessionId: String, atOrBefore cutoffTimestamp: String, childSessionID: String? = nil) throws
+            -> CodexForkBaseline
+        {
             guard self.resolvingSessionIDs.count < 64,
                   self.resolvingSessionIDs.insert(sessionId).inserted else { return .unresolved }
             defer { self.resolvingSessionIDs.remove(sessionId) }
@@ -1685,10 +1697,12 @@ enum CostUsageScanner {
                 return .unresolved
             }
             if !resolution.isComplete {
-                // A second copy of an indexed fork must wait for the same baseline as the first.
-                // A first-time fork can still use a prefix that covers its cutoff.
-                if self.savedForkCutoffs[sessionId]?.contains(cutoffTimestamp) == true {
-                    self.resolvedDependencyKeys[sessionId] = nil
+                // Only copies of the same fork must wait for a shared baseline. Independent
+                // children can share a cutoff and still use the indexed parent prefix.
+                self.resolvedDependencyKeys[sessionId] = nil
+                if let childSessionID, self.savedForks.contains(SavedFork(
+                    parentID: sessionId, childID: childSessionID, cutoff: cutoffTimestamp))
+                {
                     return .unresolved
                 }
                 guard let lastTimestamp = resolution.indexedEvents?.last?.timestamp else { return .unresolved }
@@ -1949,7 +1963,7 @@ enum CostUsageScanner {
                 let parsed = try CostUsageScanner.parseCodexFileCancellable(
                     fileURL: fileURL,
                     range: .init(since: Date(), until: Date()),
-                    inheritedTotalsResolver: { try self.inheritedTotals(for: $0, atOrBefore: $1) },
+                    inheritedResolver: self,
                     checkCancellation: self.checkCancellation)
                 let dependencyKeyAfterParse = self.dependencyKey(for: sessionId, fileURL: fileURL)
                 guard dependencyKeyBeforeParse == dependencyKeyAfterParse else { continue }
@@ -2483,6 +2497,20 @@ enum CostUsageScanner {
         }
         out.merge(new) { _, replacement in replacement }
         return out
+    }
+
+    /// The existing packed key slot accepts compact strings. "!" is outside the mirror
+    /// alphabet, so bare usage never pairs with a typed response. Bind the original line
+    /// and the exact inherited timestamp without retaining any source text.
+    static let bareUsagePricingPrefix = "!"
+
+    private static func bareUsagePricingKey(line: Data, timestamp: String?) -> String {
+        var hash = SHA256()
+        hash.update(data: line)
+        hash.update(data: Data([0]))
+        hash.update(data: Data((timestamp ?? "").utf8))
+        let digest = Data(hash.finalize()).base64EncodedString()
+        return Self.bareUsagePricingPrefix + digest.prefix(CostUsageIdentity.inlineLength - 1)
     }
 
     private static func sha256Hex(_ data: Data) -> String {
@@ -4090,6 +4118,7 @@ enum CostUsageScanner {
         scanTargetSize: Int64? = nil,
         maxBytesToRead: Int64? = nil,
         shouldStopReading: ((Int64) -> Bool)? = nil,
+        inheritedResolver: CodexInheritedTotalsResolver? = nil,
         inheritedTotalsResolver: ((String, String) throws -> CodexForkBaseline)? = nil,
         ownedRequestObserver: ((CodexRequestUsageRecord, String, CodexRequestPricingEvidence) -> Void)? = nil,
         rejectedRequestObserver: ((CodexInvalidRequestUsage) -> Void)? = nil,
@@ -4444,6 +4473,7 @@ enum CostUsageScanner {
         // aliases, keep cached input as a subset of input, and fall back to the last accepted timestamp
         // so timestamp-less responses remain attributable to the active day.
         func handleBareUsage(
+            line: Data,
             totals: CostUsageCodexTotals,
             modelEvidence: String?,
             timestamp: String?,
@@ -4467,6 +4497,7 @@ enum CostUsageScanner {
                 model: model,
                 timestamp: resolvedTimestamp,
                 turnID: currentTurnID,
+                mirrorKeys: [Self.bareUsagePricingKey(line: line, timestamp: resolvedTimestamp)],
                 endOffset: sourceEndOffset)
             if let resolvedTimestamp {
                 lastAcceptedTokenTimestamp = resolvedTimestamp
@@ -4491,10 +4522,19 @@ enum CostUsageScanner {
             codexSession.cwd = value
         }
 
+        func forkBaseline(parentID: String, cutoff: String) throws -> CodexForkBaseline? {
+            if let inheritedResolver {
+                return try inheritedResolver.inheritedTotals(
+                    for: parentID, atOrBefore: cutoff, childSessionID: sessionId)
+            }
+            return try inheritedTotalsResolver?(parentID, cutoff)
+        }
+
         func resolveForkBaseline(parentSessionId: String, forkedAt: String) throws {
-            guard !forkBaselineResolved, let inheritedTotalsResolver else { return }
+            guard !forkBaselineResolved,
+                  let baseline = try forkBaseline(parentID: parentSessionId, cutoff: forkedAt) else { return }
             forkBaselineResolved = true
-            switch try inheritedTotalsResolver(parentSessionId, forkedAt) {
+            switch baseline {
             case let .resolved(totals):
                 inheritedTotals = totals
                 remainingInheritedTotals = totals
@@ -4966,6 +5006,7 @@ enum CostUsageScanner {
                                   let bare = Self.codexBareUsage(from: obj)
                             else { return }
                             if handleBareUsage(
+                                line: line.bytes,
                                 totals: bare.totals,
                                 modelEvidence: bare.model,
                                 timestamp: obj["timestamp"] as? String,
@@ -5163,8 +5204,8 @@ enum CostUsageScanner {
                         locallyConfirmedBoundary = true
                     } else if let parentSessionID = forkedFromId {
                         candidateBoundaryDependsOnParentTotals = true
-                        if let inheritedTotalsResolver {
-                            switch try inheritedTotalsResolver(parentSessionID, forkTimestamp ?? "") {
+                        if let baseline = try forkBaseline(parentID: parentSessionID, cutoff: forkTimestamp ?? "") {
+                            switch baseline {
                             case let .resolved(parentTotals):
                                 if Self.codexTotalsEqual(parentTotals, candidate.parentTotalsAtBoundary) {
                                     subagentCounterSemantics = .copiedPrefix

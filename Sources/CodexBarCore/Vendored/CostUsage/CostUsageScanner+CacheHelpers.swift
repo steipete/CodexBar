@@ -808,7 +808,7 @@ extension CostUsageScanner {
             shouldStopReading: context.scanBudget.map { budget in
                 { bytesRead in budget.shouldYield(additionalBytes: bytesRead) }
             },
-            inheritedTotalsResolver: context.resources.inheritedResolver.inheritedTotals(for:atOrBefore:),
+            inheritedResolver: context.resources.inheritedResolver,
             checkCancellation: context.checkCancellation)
         if resumesResolvedFork {
             guard let fork = delta.forkAccountingState,
@@ -872,7 +872,7 @@ extension CostUsageScanner {
             fileIdentity: input.metadata.path,
             state: &state)
         var pendingPricing = Self.codexPendingReplayPrices(
-            cached: cached, metadata: input.metadata, sessionId: sessionId, continuing: true)
+            cached: cached, metadata: input.metadata, sessionId: sessionId, validatedContinuation: true)
         var sourcePricing = increment.pricing
         if sourcePricing != nil, let observedSessionId = delta.sessionId, observedSessionId != cached.sessionId {
             sourcePricing = [:]
