@@ -21,11 +21,14 @@ export ROUTERPLUS_API_KEY='your RouterPlus API key'
 codexbar usage --provider routerplus
 ```
 
-The bundled plugin sends one read-only bearer-authenticated request per refresh:
+The bundled plugin authenticates with `x-api-key` and sends one read-only request per refresh for the balance:
 
 ```text
 GET https://api.routerplus.com/v1/usage
 ```
+
+When a Pass source is configured, the plugin may add up to two read-only requests (the management-key activity
+ledger and, if that fails, the console Pass page).
 
 The [documented response](https://app.routerplus.com/docs/api-usage) reports the organization's USD ledger for a key in
 the default workspace and default principal: `balance_usd`, `credited_usd`, and `spent_usd`. CodexBar shows

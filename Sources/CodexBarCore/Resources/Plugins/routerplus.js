@@ -113,6 +113,7 @@ async function fetchActivityPassUsage(ctx, now, renewalDay, planName, allowanceU
   try {
     const response = await ctx.http.get(url, {
       headers: { Authorization: `Bearer ${managementKey}` },
+      omitAuth: true,
       timeoutSeconds: 10,
     });
     if (response.status !== 200) return undefined;

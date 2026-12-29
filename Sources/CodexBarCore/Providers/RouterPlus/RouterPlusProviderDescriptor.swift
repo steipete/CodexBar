@@ -89,22 +89,22 @@ public enum RouterPlusProviderDescriptor {
                 kind: .plain),
         ],
         configNormalizer: { config in
-            guard config.apiKey == nil, let secrets = config.pluginSecrets else { return }
+            guard config.sanitizedAPIKey == nil, var secrets = config.pluginSecrets else { return }
             func cleaned(_ value: String?) -> String? {
                 let value = value?.trimmingCharacters(in: .whitespacesAndNewlines)
                 return value?.isEmpty == false ? value : nil
             }
             let preferred = ["ROUTERPLUS_API_KEY", "API_KEY", "TM_API_KEY", "TOKEN"]
-            let known = preferred.lazy.compactMap { cleaned(secrets[$0]) }.first
-            let fallback = secrets
-                .filter { !["ROUTERPLUS_MANAGEMENT_KEY", "ROUTERPLUS_SESSION_COOKIE"].contains($0.key) }
-                .sorted { $0.key < $1.key }
-                .lazy
-                .compactMap { cleaned($0.value) }
-                .first
-            if let apiKey = known ?? fallback {
-                config.apiKey = apiKey
-            }
+            let excluded = ["ROUTERPLUS_MANAGEMENT_KEY", "ROUTERPLUS_SESSION_COOKIE"]
+            let knownKey = preferred.first { cleaned(secrets[$0]) != nil }
+            let fallbackKey = secrets.keys
+                .filter { !excluded.contains($0) }
+                .sorted()
+                .first { cleaned(secrets[$0]) != nil }
+            guard let sourceKey = knownKey ?? fallbackKey, let apiKey = cleaned(secrets[sourceKey]) else { return }
+            config.apiKey = apiKey
+            secrets.removeValue(forKey: sourceKey)
+            config.pluginSecrets = secrets.isEmpty ? nil : secrets
         },
         showsAPIDetail: true,
         availability: .configuredKey)

@@ -102,15 +102,32 @@ struct RouterPlusProviderTests {
         legacy.enabled = true
         let normalized = try #require(CodexBarConfig(providers: [legacy]).normalized().providerConfig(for: .routerplus))
         #expect(normalized.apiKey == "tm_vk_legacy")
+        #expect(normalized.pluginSecrets == nil)
         #expect(normalized.enabled == true)
+        let whitespaceOnly = ProviderConfig(
+            id: .routerplus,
+            apiKey: "  ",
+            pluginSecrets: ["ROUTERPLUS_API_KEY": "tm_vk_whitespace"])
+        #expect(CodexBarConfig(providers: [whitespaceOnly]).normalized()
+            .providerConfig(for: .routerplus)?.apiKey == "tm_vk_whitespace")
+        let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(suite: "RouterPlusProviderTests")
+        fixture.settings.updateProviderConfig(provider: .routerplus) { config in
+            config.pluginSecrets = ["ROUTERPLUS_API_KEY": "tm_vk_legacy"]
+        }
+        #expect(fixture.settings.providerConfig(for: .routerplus)?.apiKey == "tm_vk_legacy")
+        fixture.settings[providerConfig: .routerplus, field: .apiKey] = ""
+        #expect(fixture.settings.providerConfig(for: .routerplus)?.apiKey == nil)
+        #expect(fixture.settings.providerConfig(for: .routerplus)?.pluginSecrets == nil)
         let generic = ProviderConfig(id: .routerplus, pluginSecrets: ["TOKEN": "tm_vk_generic"])
         #expect(CodexBarConfig(providers: [generic]).normalized()
             .providerConfig(for: .routerplus)?.apiKey == "tm_vk_generic")
         let combined = ProviderConfig(
             id: .routerplus,
             pluginSecrets: ["ROUTERPLUS_MANAGEMENT_KEY": "tm_mk_fixture", "ROUTERPLUS_API_KEY": "tm_vk_combined"])
-        #expect(CodexBarConfig(providers: [combined]).normalized()
-            .providerConfig(for: .routerplus)?.apiKey == "tm_vk_combined")
+        let normalizedCombined = try #require(CodexBarConfig(providers: [combined]).normalized()
+            .providerConfig(for: .routerplus))
+        #expect(normalizedCombined.apiKey == "tm_vk_combined")
+        #expect(normalizedCombined.pluginSecrets == ["ROUTERPLUS_MANAGEMENT_KEY": "tm_mk_fixture"])
         var builtIn = ProviderConfig(id: .routerplus)
         builtIn.pluginSecrets = ["ROUTERPLUS_MANAGEMENT_KEY": "tm_mk_fixture"]
         #expect(CodexBarConfig(providers: [builtIn]).normalized()

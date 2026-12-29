@@ -368,7 +368,7 @@ struct RouterPlusPluginTests {
                     route = (body, status)
                 } else if url.absoluteString.contains("/v1/activity?") {
                     #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer tm_mk_fixture")
-                    #expect(request.value(forHTTPHeaderField: "x-api-key") == "tm_vk_fixture")
+                    #expect(request.value(forHTTPHeaderField: "x-api-key") == nil)
                     route = try #require(routes[url.absoluteString])
                 } else if url.absoluteString == Self.consolePassURL {
                     #expect(request.value(forHTTPHeaderField: "Cookie") == "session=fixture")
