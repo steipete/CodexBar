@@ -37,16 +37,18 @@ extension CostUsageScanner {
         return targetSize
     }
 
-    /// A completed, resolved fork can start a new target at a verified JSONL boundary.
-    /// The resolver separately checks the full dependency key before any rows are reused.
+    /// At physical EOF a matching tail cannot rule out edits to earlier requests.
+    /// A frozen target inside an already observed file is still part of the same scan.
     static func canExtendCodexFork(_ cached: CostUsageFileUsage) -> Bool {
         guard cached.codexScanComplete == true, !cached.hasBufferedCodexForkRetryLines,
+              let target = cached.codexScanTargetSize, cached.parsedBytes == target, target <= cached.size,
+              let anchor = cached.codexTokenIndexAnchor, anchor.indexedBytes == target,
               let saved = cached.codexForkAccountingState, saved.appendContext != nil, !saved.metadata.isSubagentThread,
               let id = cached.sessionId, saved.metadata.sessionId == id,
               let parent = cached.forkedFromId, saved.metadata.forkedFromId == parent,
               saved.metadata.forkTimestamp != nil,
               cached.forkBaselineDependencyKey?.hasPrefix("file|") == true else { return false }
-        return true
+        return target < cached.size || anchor.windowStart == 0
     }
 
     static func matchesCodexForkPrefix(

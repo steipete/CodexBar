@@ -126,7 +126,6 @@ extension CostUsageScanner {
         }
 
         private(set) var resolved: Set<String> = []
-        private(set) var waitingForParent = false
         private let scope: Scope
         private let enabled: Bool
         private let paused: Pause
@@ -239,29 +238,6 @@ extension CostUsageScanner {
             self.enabled && !self.pending && !self.backfill.paths.isEmpty
         }
 
-        /// The archive frame is immutable, but the first read may only have seen a parent
-        /// prefix. Verify its cutoff before skipping the frame on the next pass.
-        private func keepCompletedFork(
-            _ path: String, context: CodexFileScanContext, cache: inout CostUsageCache) throws -> Bool
-        {
-            guard cache.files[path]?.hasPartialCodexParent == true else { return true }
-            let file = URL(fileURLWithPath: path, isDirectory: false)
-            guard CostUsageScanner.hydrateCodexScanHistory(for: file, context: context, cache: &cache),
-                  let usage = cache.files[path] else { throw CostUsageStore.StoreError.invalidData }
-            let resolver = context.resources.inheritedResolver
-            switch try resolver.refreshForkDependency(usage) {
-            case .waitForParent:
-                self.waitingForParent = true
-                return true
-            case let .validated(key):
-                cache.files[path]?.forkBaselineDependencyKey = key
-                resolver.updateCachedUsage(fileURL: file, usage: cache.files[path])
-                return true
-            case .useExistingChecks:
-                return false
-            }
-        }
-
         func scan(context: CodexFileScanContext, cache: inout CostUsageCache, state: inout CodexScanState) throws {
             defer {
                 if self.pending {
@@ -283,8 +259,7 @@ extension CostUsageScanner {
                 visited = true
                 defer { if !self.pending { self.backfill.paths.removeLast() } }
                 if let usage = cache.files[path], usage.codexScanComplete != false, usage.size > 0,
-                   usage.codexScanFileId != "zstd", usage.codexScanFileId != "zstd:unreadable",
-                   try self.keepCompletedFork(path, context: context, cache: &cache)
+                   usage.codexScanFileId != "zstd", usage.codexScanFileId != "zstd:unreadable"
                 {
                     if usage.codexArchived == true, usage.hasBufferedCodexForkRetryLines {
                         self.backfill.forks.append(path)
@@ -406,18 +381,36 @@ extension CostUsageScanner {
                     self.pending = true
                     return
                 }
+                // Bare and owned ledger requests can already be billed while token_count
+                // events wait. Replay only the buffered observations from this indexed frame.
+                let rows = cache.files[path]?.codexRequests?.requiredRows ?? []
                 let parsed = try CostUsageScanner.parseCodexFileCancellable(
                     fileURL: file,
                     range: context.range,
                     startOffset: usage.size,
+                    initialCodexUsageRowIndex: usage.codexNextUsageRowIndex ?? CostUsageScanner
+                        .nextCodexUsageRowIndex(rows),
                     initialBufferedSubagentLines: usage.codexBufferedSubagentLines,
                     initialBufferedUnresolvedForkLines: usage.codexBufferedUnresolvedForkLines,
                     initialRequestLedgerState: cache.files[path]?.codexRequestLedgerState,
+                    initialRequestLedgerRows: rows,
+                    replayingArchive: true,
                     maxBytesToRead: 0,
                     inheritedResolver: resolver,
                     checkCancellation: context.checkCancellation)
+                if parsed.bufferedUnresolvedForkLines != nil || parsed.bufferedSubagentLines != nil {
+                    // No new input. Re-publishing would deduplicate already billed rows
+                    // against this same frame when it was first read earlier in the pass.
+                    cache.files[path]?.forkBaselineDependencyKey = resolver.dependencyKeyUsed(for: parent)
+                    resolver.updateCachedUsage(fileURL: file, usage: cache.files[path])
+                    continue
+                }
                 var replay = parsed
+                replay.rows = rows.filter { !parsed.replacedLegacyRowIndices.contains($0.eventIndex ?? -1) }
+                    + parsed.rows
+                replay.restoreArchiveOrder(from: usage.codexBufferedUnresolvedForkLines)
                 replay.tokenSnapshots = cache.files[path]?.codexTokenSnapshots ?? []
+                replay.codexSession = usage.codexSession?.merging(replay.codexSession) ?? replay.codexSession
                 try self.publish(
                     replay,
                     file: file,
@@ -461,7 +454,6 @@ extension CostUsageScanner {
                 archiveResult: parsed,
                 retainedArchivePricing: retainedPricing)
             let usage = cache.files[path]
-            if usage?.hasPartialCodexParent == true { self.waitingForParent = true }
             context.resources.inheritedResolver.updateCachedUsage(fileURL: file, usage: usage)
             context.resources.scanHistoryHydrator.update(path: path, usage: usage)
             if let id = usage?.sessionId { self.resolved.insert(id) }
@@ -512,10 +504,45 @@ extension CodexArchiveReader {
         if let previous {
             let replaced = result.replacedLegacyRowIndices
             result.rows = previous.rows.filter { row in !replaced.contains(row.eventIndex ?? -1) } + result.rows
+            result.restoreArchiveOrder(from: previous.bufferedUnresolvedForkLines)
             result.tokenSnapshots = previous.tokenSnapshots + result.tokenSnapshots
             result.codexSession = previous.codexSession.merging(result.codexSession)
             result.projectPath = result.projectPath ?? previous.projectPath
         }
         return result
+    }
+}
+
+extension CostUsageScanner.CodexParseResult {
+    /// Deferred counters can precede bare and owned requests already in the ledger.
+    /// Match the ordinals of a single uninterrupted parse before comparing copies.
+    mutating func restoreArchiveOrder(from pending: [CostUsageScanner.CodexBufferedFastLine]?) {
+        guard let pending, self.bufferedUnresolvedForkLines == nil, self.forkAccountingState != nil,
+              pending.contains(where: { $0.archiveRowIndex != nil }) else { return }
+        var offsets = self.rowSourceEndOffsets
+        for event in pending {
+            if let index = event.archiveRowIndex { offsets[index] = event.endOffset }
+        }
+        let order = offsets.sorted { $0.value < $1.value }.map(\.key)
+        let indices = Dictionary(uniqueKeysWithValues: zip(order, offsets.keys.sorted()))
+        func remap(_ index: Int) -> Int { indices[index] ?? index }
+        // The decoder may have another slice. A later typed mirror must still
+        // replace the counter row that owned its key before this permutation.
+        if var ledger = self.requestLedgerState {
+            ledger.legacyRowIndices = ledger.legacyRowIndices.mapValues(remap)
+            ledger.pendingLegacyRowIndex = ledger.pendingLegacyRowIndex.map(remap)
+            self.requestLedgerState = ledger
+        }
+        self.rowSourceEndOffsets = Dictionary(uniqueKeysWithValues: offsets.map { (remap($0.key), $0.value) })
+        self.ledgerLegacyPricingKeys = Dictionary(uniqueKeysWithValues: self.ledgerLegacyPricingKeys.map {
+            (remap($0.key), $0.value)
+        })
+        self.replacedLegacyRowIndices = Set(self.replacedLegacyRowIndices.map(remap))
+        for index in self.rows.indices {
+            if let old = self.rows[index].eventIndex, let ordinal = indices[old] {
+                self.rows[index].eventIndex = ordinal
+            }
+        }
+        self.rows.sort { ($0.eventIndex ?? -1) < ($1.eventIndex ?? -1) }
     }
 }

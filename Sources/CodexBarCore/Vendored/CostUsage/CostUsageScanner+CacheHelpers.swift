@@ -1177,7 +1177,7 @@ extension CostUsageScanner {
             preserveCachedRows: sourcePricing == nil && !context.dropDeferredCodexRows)
         let history = context.resources.scanHistoryHydrator
         let parsedUniqueRows: [CodexUsageRow]
-        if source.archived, fileUsage.codexForkAccountingState != nil {
+        if source.archived, fileUsage.forkedFromId != nil {
             // An earlier archive in this batch may have seen our old tail. The
             // archive reader removed our own entry, so only surviving siblings count.
             var siblings = CodexScanState()

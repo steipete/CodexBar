@@ -559,6 +559,73 @@ struct CostUsageForkBaselineReuseTests {
         #expect(wide.report.summary?.totalTokens == first.report.summary?.totalTokens)
         #expect(wide.report.summary?.totalCostUSD == first.report.summary?.totalCostUSD)
     }
+}
+
+extension CostUsageForkBaselineReuseTests {
+    @Test(arguments: [false, true])
+    func `a growing fork rechecks edits before the tail anchor and resumes its bounded scan`(
+        appendDuringScan: Bool) throws
+    {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env)
+        let child = fixture.parent.deletingLastPathComponent().appendingPathComponent("child.jsonl")
+        let original = try String(contentsOf: child, encoding: .utf8)
+        let header = try #require(original.split(separator: "\n").first)
+        let first = try env.jsonl([Fixture.token(env, day: fixture.day, input: 130, second: 4)])
+        let padding = try env.jsonl([["type": "padding", "text": String(repeating: "x", count: 72 * 1024)]])
+        try Data((String(header) + "\n" + first + padding).utf8).write(to: child)
+        try FileManager.default.setAttributes([.modificationDate: fixture.day], ofItemAtPath: child.path)
+        let seed = try fixture.scan(pass: 0, slice: 0).child
+        let anchor = try #require(seed.codexTokenIndexAnchor)
+        #expect(anchor.windowStart > 0)
+        #expect(seed.parsedBytes == seed.size)
+        #expect(seed.codexRows?.map(\.input) == [30])
+
+        // Correct 30 owned tokens to 20 without changing the inode, lineage or indexed tail.
+        let corrected = try env.jsonl([Fixture.token(env, day: fixture.day, input: 120, second: 4)])
+        #expect(corrected.utf8.count == first.utf8.count)
+        let handle = try FileHandle(forWritingTo: child)
+        try handle.seek(toOffset: UInt64(header.utf8.count + 1))
+        try handle.write(contentsOf: Data(corrected.utf8))
+        try handle.close()
+
+        func append(_ input: Int, second: Int) throws {
+            try fixture.append([
+                "type": "event_msg", "timestamp": env.isoString(for: fixture.day.addingTimeInterval(Double(second))),
+                "payload": ["type": "token_count", "info": [
+                    "model": "gpt-5.4",
+                    "last_token_usage": ["input_tokens": input, "cached_input_tokens": 0, "output_tokens": 0],
+                ]],
+            ], to: child)
+        }
+        try append(30, second: 5)
+        let metadata = CostUsageScanner.codexFileMetadata(fileURL: child)
+        #expect(metadata.fileId == seed.codexScanFileId)
+        #expect(CostUsageScanner.codexTokenIndexAnchorMatches(anchor, fileURL: child, metadata: metadata))
+        #expect(CostUsageScanner.pendingCodexScanWorkBytes(metadata: metadata, cached: seed) == metadata.size)
+
+        let slice: Int64 = 16 * 1024
+        var result = try fixture.scan(pass: 1, slice: slice)
+        #expect(result.pending)
+        #expect(result.child.parsedBytes == slice)
+        if appendDuringScan { try append(1, second: 6) }
+        for pass in 2...5 {
+            result = try fixture.scan(pass: pass, slice: slice)
+            #expect(result.child.parsedBytes == min(Int64(pass) * slice, metadata.size))
+        }
+        #expect(result.child.codexRows?.map(\.input) == [20, 30])
+        if appendDuringScan {
+            #expect(result.child.size > metadata.size)
+            #expect(result.child.codexScanTargetSize == metadata.size)
+            result = try fixture.scan(pass: 6, slice: slice)
+            #expect(result.child.codexRows?.map(\.input) == [20, 30, 1])
+        }
+        #expect(result.child.parsedBytes == result.child.size)
+        #expect(!result.pending)
+        #expect(result.report.summary?.totalTokens == (appendDuringScan ? 151 : 150))
+        #expect(try fixture.scan(pass: 7, slice: 0).report.summary?.totalTokens == result.report.summary?.totalTokens)
+    }
 
     private struct Fixture {
         let env: CostUsageTestEnvironment
@@ -851,8 +918,47 @@ struct CostUsageForkBaselineReuseTests {
 }
 
 extension CostUsageForkBaselineReuseTests {
+    @Test(arguments: [true, false])
+    func `a deferred archive mirror keeps the intervening bare request across slices`(earlyMirror: Bool) throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fixture = try Fixture(env: env, readArchives: true)
+        _ = try fixture.scan(pass: 0, slice: 0)
+        try fixture.append(["type": "padding", "text": String(repeating: "x", count: 1400)], to: fixture.parent)
+        try fixture.appendParent(input: 120, second: 30)
+        let cutoff = env.isoString(for: fixture.day.addingTimeInterval(1))
+        let time = env.isoString(for: fixture.day.addingTimeInterval(10))
+        let count = [30, 0, 0, 0]
+        let total = [130, 0, 0, 0]
+        let mirror = CostUsageCodexRequestLedgerTests.record(
+            id: "typed", owner: "sibling", timestamp: time, usage: count, total: total)
+        var records: [[String: Any]] = [
+            ["type": "session_meta", "timestamp": cutoff, "payload": [
+                "id": "sibling", "forked_from_id": "parent", "timestamp": cutoff,
+            ]],
+            CostUsageCodexRequestLedgerTests.legacy(timestamp: time, usage: count, total: total),
+        ]
+        if earlyMirror { records.append(mirror) }
+        records.append(["timestamp": time, "model": "gpt-5.4", "usage": ["prompt_tokens": 7, "completion_tokens": 0]])
+        records.append(["type": "padding", "text": String(repeating: "x", count: 1800)])
+        if !earlyMirror { records.append(mirror) }
+        let folder = fixture.parent.deletingLastPathComponent()
+        let file = folder.appendingPathComponent("rollout-ledger.jsonl")
+        let frame = try CostUsageArchivedRolloutTests.frame(env.jsonl(records))
+        try frame.write(to: file.appendingPathExtension("zst"))
+        for pass in 1...5 {
+            _ = try fixture.scan(pass: pass, slice: 1024)
+        }
+        let cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let rows = try #require(cache.files[file.path]?.codexRows)
+        #expect(rows.map(\.input) == (earlyMirror ? [30, 7] : [7, 30]))
+        #expect(rows.compactMap(\.eventIndex) == [1, 2])
+        try frame.write(to: folder.appendingPathComponent("rollout-repeat.jsonl.zst"))
+        #expect(try fixture.scan(pass: 6, slice: 0).report.summary?.totalTokens == 317)
+    }
+
     @Test(arguments: [false, true], [false, true])
-    func `only a copy waits when independent forks share a covered parent cutoff`(
+    func `live siblings use a covered cutoff and archived forks replay the indexed frame`(
         archiveCopy: Bool, archiveSibling: Bool) throws
     {
         for late in [false, true] {
@@ -884,15 +990,24 @@ extension CostUsageForkBaselineReuseTests {
         let prefix = original.split(separator: "\n").prefix(2).joined(separator: "\n") + "\n"
         let copy = try write("copy", contents: prefix, archived: archiveCopy)
         let fork = env.isoString(for: fixture.day.addingTimeInterval(1))
-        var siblingRecords = try env.jsonl([
-            [
-                "type": "session_meta",
-                "timestamp": fork,
-                "payload": ["id": "sibling", "forked_from_id": "parent", "timestamp": fork],
-            ],
-            Fixture.token(env, day: fixture.day, input: 130, second: 21),
-        ])
+        let subagent = archiveSibling && archiveCopy && !late
+        var metadata: [String: Any] = ["id": "sibling", "forked_from_id": "parent", "timestamp": fork]
+        if subagent { metadata["source"] = ["subagent": ["thread_spawn": ["parent_thread_id": "parent"]]] }
+        var siblingRecords = try env.jsonl([["type": "session_meta", "timestamp": fork, "payload": metadata]])
+        if subagent {
+            siblingRecords += try env.jsonl([[
+                "type": "session_meta", "timestamp": fork, "payload": ["id": "parent", "timestamp": fork],
+            ]])
+        }
+        siblingRecords += try env.jsonl([Fixture.token(env, day: fixture.day, input: 130, second: 21)])
         let split = archiveSibling && !archiveCopy && late
+        let bare = archiveSibling && archiveCopy ? 7 : 0
+        if bare > 0 {
+            siblingRecords += try env.jsonl([[
+                "timestamp": fork, "model": "gpt-5.4",
+                "usage": ["prompt_tokens": bare, "completion_tokens": 0],
+            ]])
+        }
         if split {
             siblingRecords += try env.jsonl([["type": "padding", "text": String(repeating: "x", count: 1200)]])
         }
@@ -912,15 +1027,27 @@ extension CostUsageForkBaselineReuseTests {
         #expect(cache.files[copy.path]?.hasBufferedCodexUnresolvedForkLines == true)
         #expect(cache.files[copy.path]?.forkBaselineDependencyKey == nil)
         #expect(cache.files[copy.path]?.days.isEmpty == true)
-        #expect(cache.files[sibling.path]?.codexForkAccountingState?.inheritedTotals?.input == 100)
-        #expect(cache.files[sibling.path]?.hasPartialCodexParent == true)
-        #expect(cache.files[sibling.path]?.days[fixture.dayKey]?["gpt-5.4"] == [30, 0, 0])
-        #expect(partial.report.summary?.totalTokens == 290)
+        if archiveSibling {
+            #expect(cache.files[sibling.path]?.hasBufferedCodexForkRetryLines == true)
+            #expect(cache.files[sibling.path]?.forkBaselineDependencyKey == nil)
+            #expect((cache.files[sibling.path]?.codexRows?.first?.input ?? 0) == bare)
+            #expect(partial.report.summary?.totalTokens == 260 + bare)
+            // Same path, session, lineage and length. The saved frame still owns the original 130.
+            _ = try write(
+                "sibling",
+                contents: siblingRecords.replacingOccurrences(of: "130", with: "930"),
+                archived: true)
+        } else {
+            #expect(cache.files[sibling.path]?.codexForkAccountingState?.inheritedTotals?.input == 100)
+            #expect(cache.files[sibling.path]?.hasPartialCodexParent == true)
+            #expect(cache.files[sibling.path]?.days[fixture.dayKey]?["gpt-5.4"] == [30, 0, 0])
+            #expect(partial.report.summary?.totalTokens == 290)
+        }
 
         var complete = partial
         for pass in (split ? 3 : 2)...16 where complete.pending {
             complete = try fixture.scan(pass: pass, slice: 1024)
-            #expect((complete.report.summary?.totalTokens ?? 0) <= 310)
+            #expect((complete.report.summary?.totalTokens ?? 0) <= 310 + bare)
         }
         #expect(!complete.pending)
         let final = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
@@ -928,9 +1055,19 @@ extension CostUsageForkBaselineReuseTests {
         let child = try #require(final.files[folder.appendingPathComponent("child.jsonl").path])
         #expect(child.codexForkAccountingState?.inheritedTotals?.input == (late ? 120 : 100))
         #expect(!independent.hasPartialCodexParent)
-        #expect(independent.codexForkAccountingState?.inheritedTotals?.input == (late ? 120 : 100))
-        #expect(complete.report.summary?.totalTokens == (late ? 270 : 310))
-        #expect(try fixture.scan(pass: 20, slice: 0).report.summary?.totalTokens == (late ? 270 : 310))
+        if !subagent {
+            #expect(independent.codexForkAccountingState?.inheritedTotals?.input == (late ? 120 : 100))
+        }
+        #expect(independent.days[fixture.dayKey]?["gpt-5.4"] == [(late ? 10 : 30) + bare, 0, 0])
+        if bare > 0 {
+            if !subagent {
+                #expect(independent.codexRows?.map(\.input) == [10, 7])
+                #expect(independent.codexRows?.compactMap(\.eventIndex) == [0, 1])
+            }
+            _ = try write("another-copy", contents: siblingRecords, archived: true)
+        }
+        #expect(complete.report.summary?.totalTokens == (late ? 270 : 310) + bare)
+        #expect(try fixture.scan(pass: 20, slice: 0).report.summary?.totalTokens == (late ? 270 : 310) + bare)
     }
 
     @Test(arguments: [false, true], [false, true])

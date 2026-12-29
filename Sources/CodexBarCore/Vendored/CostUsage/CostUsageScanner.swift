@@ -494,7 +494,7 @@ enum CostUsageScanner {
         let model: String
         let rawModel: String?
         var turnID: String?
-        let eventIndex: Int?
+        var eventIndex: Int?
         let timestampUnixMs: Int64?
         let input: Int
         let cached: Int
@@ -1670,7 +1670,10 @@ enum CostUsageScanner {
         }
 
         func inheritedTotals(
-            for sessionId: String, atOrBefore cutoffTimestamp: String, childSessionID: String? = nil) throws
+            for sessionId: String,
+            atOrBefore cutoffTimestamp: String,
+            childSessionID: String? = nil,
+            requireCompleteParent: Bool = false) throws
             -> CodexForkBaseline
         {
             guard self.resolvingSessionIDs.count < 64,
@@ -1698,9 +1701,11 @@ enum CostUsageScanner {
                 return .unresolved
             }
             if !resolution.isComplete {
-                // Only copies of the same fork must wait for a shared baseline. Independent
-                // children can share a cutoff and still use the indexed parent prefix.
+                // An indexed archive cannot be reopened to correct a provisional baseline.
+                // Keep its parsed events for replay, even when the prefix covers the cutoff.
                 self.resolvedDependencyKeys[sessionId] = nil
+                guard !requireCompleteParent else { return .unresolved }
+                // Independent live children can still use a covered parent prefix.
                 if let childSessionID, self.savedForks.contains(SavedFork(
                     parentID: sessionId, childID: childSessionID, cutoff: cutoffTimestamp))
                 {
@@ -3572,6 +3577,8 @@ enum CostUsageScanner {
         let line: CodexFastLine
         /// Only the original owned observation carries this evidence into deferred fork resolution.
         var ledgerMirror: CodexNearMirror?
+        /// A request already counted while the archive waited for its parent.
+        var archiveRowIndex: Int?
 
         init(lineIndex: Int, ordinal: Int?, endOffset: Int64? = nil, line: CodexFastLine) {
             self.lineIndex = lineIndex
@@ -4120,6 +4127,7 @@ enum CostUsageScanner {
         initialRequestLedgerState: CodexRequestLedgerState? = nil,
         initialRequestLedgerRows: [CodexUsageRow] = [],
         archive: CodexArchiveReader? = nil,
+        replayingArchive: Bool = false,
         scanTargetSize: Int64? = nil,
         maxBytesToRead: Int64? = nil,
         shouldStopReading: ((Int64) -> Bool)? = nil,
@@ -4350,7 +4358,8 @@ enum CostUsageScanner {
                         cached: -legacy.cached,
                         output: -legacy.output)
                     rows.removeAll { $0.eventIndex == index }
-                    rowSourceEndOffsets.removeValue(forKey: index)
+                    // A mirror removes the row but still occupies its original ordinal on replay.
+                    if archive == nil, !replayingArchive { rowSourceEndOffsets.removeValue(forKey: index) }
                 }
             }
             defer {
@@ -4530,7 +4539,10 @@ enum CostUsageScanner {
         func forkBaseline(parentID: String, cutoff: String) throws -> CodexForkBaseline? {
             if let inheritedResolver {
                 return try inheritedResolver.inheritedTotals(
-                    for: parentID, atOrBefore: cutoff, childSessionID: sessionId)
+                    for: parentID,
+                    atOrBefore: cutoff,
+                    childSessionID: sessionId,
+                    requireCompleteParent: archive != nil || replayingArchive)
             }
             return try inheritedTotalsResolver?(parentID, cutoff)
         }
@@ -4913,6 +4925,7 @@ enum CostUsageScanner {
             if pendingSubagentLines != nil {
                 pendingSubagentLines?.append(bufferedLine)
             } else {
+                let previousIndex = codexUsageRowIndex
                 do {
                     bufferedLine.ledgerMirror = try processFastLine(fastLine, sourceEndOffset: endOffset)
                 } catch {
@@ -4922,6 +4935,9 @@ enum CostUsageScanner {
                 if hasUnresolvedForkBaseline {
                     if bufferedUnresolvedForkLines == nil {
                         bufferedUnresolvedForkLines = []
+                    }
+                    if archive != nil, codexUsageRowIndex > previousIndex {
+                        bufferedLine.archiveRowIndex = previousIndex
                     }
                     bufferedUnresolvedForkLines?.append(bufferedLine)
                 }
@@ -5017,11 +5033,14 @@ enum CostUsageScanner {
                                 timestamp: obj["timestamp"] as? String,
                                 sourceEndOffset: line.endOffset)
                             {
-                                let boundary = CodexBufferedFastLine(
+                                var boundary = CodexBufferedFastLine(
                                     lineIndex: lineIndex,
                                     ordinal: nil,
                                     endOffset: line.endOffset,
                                     line: .mirrorBoundary)
+                                if archive != nil, hasUnresolvedForkBaseline {
+                                    boundary.archiveRowIndex = codexUsageRowIndex - 1
+                                }
                                 pendingSubagentLines?.append(boundary)
                                 bufferedUnresolvedForkLines?.append(boundary)
                             }
@@ -6703,7 +6722,6 @@ enum CostUsageScanner {
                 fileIndex.rememberArchive(path: path, sessionId: id)
                 if (usage.codexForkAccountingState != nil && usage.codexScanComplete == false)
                     || (usage.forkedFromId != nil && usage.hasBufferedCodexForkRetryLines)
-                    || usage.hasPartialCodexParent
                 {
                     displacedArchives.append(path)
                 }
@@ -6780,7 +6798,7 @@ enum CostUsageScanner {
                 }
             }
             let hasDeferredWork = !displaced.isEmpty || history.needsArchiveReplay || pagedMoveHandoff
-                || !scanResult.waitingForks.isEmpty || archives.waitingForParent
+                || !scanResult.waitingForks.isEmpty
                 || scanBudget.resumedPartialFileCount > 0
                 || scanBudget.deferredByBudgetFileCount > 0
                 || scanBudget.deferredByTimeBudgetFileCount > 0

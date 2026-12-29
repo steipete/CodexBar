@@ -167,8 +167,8 @@ extension CostUsageScanner {
         return key + "\u{1F}" + observation
     }
 
-    /// Earlier bare rows have no exact key. Only a full-file anchor can vouch for
-    /// the original request sequence on a rescan. A matching tail alone cannot.
+    /// Earlier bare rows have no exact key. A matching tail requires an unchanged
+    /// file stamp. After a touch or append, verify the entire original prefix.
     private static func verifiedBareSource(
         _ cached: CostUsageFileUsage?, metadata: CodexFileMetadata, sessionId: String?) -> Bool
     {
@@ -176,7 +176,10 @@ extension CostUsageScanner {
               cached.codexArchived != true, cached.codexScanComplete == true,
               let fileID = metadata.fileId, cached.codexScanFileId == fileID,
               cached.size <= metadata.size, let anchor = cached.codexTokenIndexAnchor,
-              anchor.windowStart == 0, anchor.indexedBytes == cached.size else { return false }
+              anchor.indexedBytes == cached.size else { return false }
+        if anchor.windowStart > 0, cached.size != metadata.size || cached.mtimeUnixMs != metadata.mtimeUnixMs {
+            return false
+        }
         return Self.codexTokenIndexAnchorMatches(
             anchor, fileURL: URL(fileURLWithPath: metadata.path), metadata: metadata)
     }
