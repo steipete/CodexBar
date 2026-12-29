@@ -47,10 +47,10 @@ read_when:
 - Tertiary window: optional monthly usage when the source reports it. The base OpenCode provider renders the
   Console month meter as **Monthly**; a missing month meter leaves the tertiary window absent.
 - Resets computed as `now + resetInSec`.
-- The renewal named window stays in usage snapshots and CLI JSON for sources without a monthly window, preserving the
-  exact billing date for consumers. When the monthly reset and renewal instant match (within Console's whole-second
-  reset rounding), the Monthly row carries that reset and the duplicate **Renews** row is omitted from the menu card.
-  A monthly reset on a different date keeps both rows.
+- The renewal named window stays in usage snapshots and CLI JSON whenever the source reports it, including alongside
+  Monthly, preserving the exact billing date for consumers. When the monthly reset and renewal instant match (within
+  Console's whole-second reset rounding), Monthly carries that reset and the macOS menu card omits the duplicate
+  **Renews** row. A monthly reset on a different date keeps both rows.
 - OpenCode Go's automatic menu-bar percentage and merged switcher show the least remaining of its reported
   five-hour, weekly, and monthly quotas, with the selected window's reset metadata. Explicit window selections
   retain their existing behavior, and the separate Zen balance is not ranked against subscription quota.

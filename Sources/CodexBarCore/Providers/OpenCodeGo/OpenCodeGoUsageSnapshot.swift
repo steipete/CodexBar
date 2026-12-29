@@ -9,13 +9,15 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
     public let rollingUsagePercent: Double
     public let weeklyUsagePercent: Double
     public let monthlyUsagePercent: Double
-    public private(set) var rollingResetInSec: Int?
-    public private(set) var weeklyResetInSec: Int?
-    public private(set) var monthlyResetInSec: Int?
+    public let rollingResetInSec: Int?
+    public let weeklyResetInSec: Int?
+    public let monthlyResetInSec: Int?
     public private(set) var zenBalanceUSD: Double?
     public private(set) var renewsAt: Date?
     public private(set) var daily: [CostUsageDailyReport.Entry]
     public private(set) var updatedAt: Date
+    /// Observation clock that produced the reset intervals; kept across local-history overlays.
+    private(set) var quotaObservedAt: Date?
 
     public init(
         isBalanceOnly: Bool = false,
@@ -113,30 +115,11 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
             return self.withZenBalanceUSD(web.zenBalanceUSD ?? self.zenBalanceUSD)
         }
         var copy = web.withDaily(self.daily)
-        copy.rollingResetInSec = Self.rebasedResetInterval(
-            web.rollingResetInSec,
-            from: web.updatedAt,
-            to: self.updatedAt)
-        copy.weeklyResetInSec = Self.rebasedResetInterval(
-            web.weeklyResetInSec,
-            from: web.updatedAt,
-            to: self.updatedAt)
-        copy.monthlyResetInSec = Self.rebasedResetInterval(
-            web.monthlyResetInSec,
-            from: web.updatedAt,
-            to: self.updatedAt)
+        copy.quotaObservedAt = web.quotaObservedAt ?? web.updatedAt
         copy.zenBalanceUSD = web.zenBalanceUSD ?? self.zenBalanceUSD
         copy.renewsAt = web.renewsAt ?? self.renewsAt
         copy.updatedAt = self.updatedAt
         return copy
-    }
-
-    /// Reset intervals are relative to the observation time. Preserve the server's absolute
-    /// reset instants when an overlay replaces the web fetch time with the earlier local scan.
-    private static func rebasedResetInterval(_ resetInSec: Int?, from source: Date, to destination: Date) -> Int? {
-        guard let resetInSec else { return nil }
-        let resetAt = source.addingTimeInterval(TimeInterval(resetInSec))
-        return OpenCodeWebParsing.resetInterval(from: resetAt, now: destination)
     }
 
     public func withDaily(_ daily: [CostUsageDailyReport.Entry]) -> OpenCodeGoUsageSnapshot {

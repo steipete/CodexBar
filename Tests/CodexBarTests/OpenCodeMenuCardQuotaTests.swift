@@ -85,6 +85,36 @@ struct OpenCodeMenuCardQuotaTests {
     }
 
     @Test
+    func `OpenCode Go fractional overlay hides the Renews row covered by Monthly`() throws {
+        let localObservedAt = Self.now.addingTimeInterval(0.4)
+        let webObservedAt = Self.now.addingTimeInterval(3.2)
+        let billingEnd = Self.now.addingTimeInterval(1004)
+        let web = OpenCodeGoUsageSnapshot(
+            hasMonthlyUsage: true,
+            rollingUsagePercent: 0,
+            weeklyUsagePercent: 1,
+            monthlyUsagePercent: 2,
+            rollingResetInSec: 200,
+            weeklyResetInSec: 300,
+            monthlyResetInSec: 1000,
+            renewsAt: billingEnd,
+            updatedAt: webObservedAt)
+        let local = OpenCodeGoUsageSnapshot(
+            hasMonthlyUsage: true,
+            rollingUsagePercent: 1,
+            weeklyUsagePercent: 2,
+            monthlyUsagePercent: 3,
+            rollingResetInSec: 100,
+            weeklyResetInSec: 200,
+            monthlyResetInSec: 300,
+            updatedAt: localObservedAt)
+
+        let model = try self.makeModel(local.applyingWebUsage(web).toUsageSnapshot(), provider: .opencodego)
+
+        #expect(model.metrics.map(\.title) == ["5-hour", "Weekly", "Monthly"])
+    }
+
+    @Test
     func `legacy quota without Monthly keeps the Renews row`() throws {
         let snapshot = OpenCodeUsageSnapshot(
             rollingUsagePercent: 5,

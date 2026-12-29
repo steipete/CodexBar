@@ -317,8 +317,7 @@ struct OpenCodeGoWebOverlayTests {
         #expect(merged.rollingUsagePercent == 0)
         #expect(merged.weeklyUsagePercent == 52)
         #expect(merged.monthlyUsagePercent == 64)
-        // The web fetch ran 2 seconds after the local scan; keep the server's absolute reset instant.
-        #expect(merged.monthlyResetInSec == 1_539_002)
+        #expect(merged.monthlyResetInSec == 1_539_000)
         #expect(merged.hasWeeklyUsage)
         #expect(merged.hasMonthlyUsage)
         #expect(merged.zenBalanceUSD == 42.5)
@@ -382,9 +381,11 @@ struct OpenCodeGoWebOverlayTests {
     }
 
     @Test
-    func `overlay preserves the server monthly reset instant when the local scan started earlier`() {
-        let serverObservedAt = Self.updatedAt.addingTimeInterval(3)
-        let renewsAt = serverObservedAt.addingTimeInterval(1000)
+    func `overlay preserves the fractional web reset clock for a shared billing end`() throws {
+        let localObservedAt = Self.updatedAt.addingTimeInterval(0.4)
+        let webObservedAt = Self.updatedAt.addingTimeInterval(3.2)
+        let billingEnd = Self.updatedAt.addingTimeInterval(1004)
+        // The Console parser truncates the 1000.8-second interval to 1000 seconds at web observation.
         let web = OpenCodeGoUsageSnapshot(
             hasMonthlyUsage: true,
             rollingUsagePercent: 0,
@@ -393,14 +394,27 @@ struct OpenCodeGoWebOverlayTests {
             rollingResetInSec: 200,
             weeklyResetInSec: 300,
             monthlyResetInSec: 1000,
-            renewsAt: renewsAt,
-            updatedAt: serverObservedAt)
+            renewsAt: billingEnd,
+            updatedAt: webObservedAt)
+        let local = OpenCodeGoUsageSnapshot(
+            hasMonthlyUsage: true,
+            rollingUsagePercent: 1,
+            weeklyUsagePercent: 2,
+            monthlyUsagePercent: 3,
+            rollingResetInSec: 100,
+            weeklyResetInSec: 200,
+            monthlyResetInSec: 300,
+            daily: [Self.dailyEntry()],
+            updatedAt: localObservedAt)
 
-        let merged = Self.localEstimate().applyingWebUsage(web)
+        let merged = local.applyingWebUsage(web)
         let usage = merged.toUsageSnapshot()
+        let monthlyReset = try #require(usage.tertiary?.resetsAt)
 
-        #expect(merged.monthlyResetInSec == 1003)
-        #expect(usage.tertiary?.resetsAt == renewsAt)
+        #expect(merged.updatedAt == localObservedAt)
+        #expect(merged.quotaObservedAt == webObservedAt)
+        #expect(merged.monthlyResetInSec == 1000)
+        #expect(abs(monthlyReset.timeIntervalSince(billingEnd)) < 1)
         #expect(usage.extraRateWindows?.map(\.id) == ["renewal"])
     }
 

@@ -54,6 +54,7 @@ public struct OpenCodeUsageSnapshot: Sendable {
     private let rollingReset: Int?
     private let weeklyReset: Int?
     private let monthlyReset: Int?
+    private let resetReferenceDate: Date
     public let renewsAt: Date?
     public let payAsYouGo: PayAsYouGoUsage?
     public let updatedAt: Date
@@ -75,6 +76,7 @@ public struct OpenCodeUsageSnapshot: Sendable {
         self.rollingReset = rollingResetInSec
         self.weeklyReset = weeklyResetInSec
         self.monthlyReset = nil
+        self.resetReferenceDate = updatedAt
         self.renewsAt = renewsAt
         self.payAsYouGo = payAsYouGo
         self.updatedAt = updatedAt
@@ -89,6 +91,7 @@ public struct OpenCodeUsageSnapshot: Sendable {
         self.rollingReset = quota.rollingResetInSec
         self.weeklyReset = quota.weeklyResetInSec
         self.monthlyReset = quota.monthlyResetInSec
+        self.resetReferenceDate = quota.quotaObservedAt ?? quota.updatedAt
         self.renewsAt = quota.renewsAt
         self.payAsYouGo = nil
         self.updatedAt = quota.updatedAt
@@ -128,7 +131,7 @@ public struct OpenCodeUsageSnapshot: Sendable {
         RateWindow(
             usedPercent: used,
             windowMinutes: minutes,
-            resetsAt: reset.map { self.updatedAt.addingTimeInterval(TimeInterval($0)) },
+            resetsAt: reset.map { self.resetReferenceDate.addingTimeInterval(TimeInterval($0)) },
             resetDescription: nil)
     }
 
