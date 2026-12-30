@@ -183,6 +183,76 @@ struct KimiWebFallbackTests {
         #expect(calls.snapshot == expected)
     }
 
+    @Test
+    func `single refresh memoizes browser token discovery across availability and fetch`() async throws {
+        let calls = KimiFallbackCalls()
+        let detection = BrowserDetection(homeDirectory: "/nonexistent-\(UUID().uuidString)", cacheTTL: 0)
+        let strategy = KimiWebFetchStrategy(
+            fetchUsage: { token, region in
+                calls.add("fetch:\(region.rawValue):\(token.token)")
+                return Self.usage()
+            },
+            desktopCredential: { _ in nil },
+            browserTokensWithDetection: { region, receivedDetection in
+                #expect(receivedDetection === detection)
+                calls.add("browser:\(region.rawValue)")
+                return ["token-\(region.rawValue)"]
+            })
+
+        let chinaContext = Self.context(region: .china, browserDetection: detection)
+        #expect(await strategy.isAvailable(chinaContext))
+        _ = try await strategy.fetch(chinaContext)
+        #expect(calls.snapshot == ["browser:china", "fetch:china:token-china"])
+
+        let internationalContext = Self.context(region: .international, browserDetection: detection)
+        #expect(await strategy.isAvailable(internationalContext))
+        _ = try await strategy.fetch(internationalContext)
+        #expect(calls.snapshot == [
+            "browser:china",
+            "fetch:china:token-china",
+            "browser:international",
+            "fetch:international:token-international",
+        ])
+    }
+
+    @Test
+    func `availability remains false when neither desktop nor browser session exists`() async {
+        let calls = KimiFallbackCalls()
+        let strategy = KimiWebFetchStrategy(
+            fetchUsage: { _, _ in Self.usage() },
+            desktopCredential: { _ in nil },
+            browserTokens: { _ in
+                calls.add("browser")
+                return []
+            })
+        let context = Self.context(sourceMode: .auto)
+        #expect(await strategy.isAvailable(context) == false)
+        #expect(calls.snapshot == ["browser"])
+    }
+
+    @Test
+    func `web enrichment token resolver forwards context browser detection`() {
+        let calls = KimiFallbackCalls()
+        let detection = BrowserDetection(homeDirectory: "/nonexistent-\(UUID().uuidString)", cacheTTL: 0)
+        let context = Self.context(region: .international, browserDetection: detection)
+        let credential = KimiWebEnrichmentTokenResolver.credential(
+            context,
+            resolve: nil,
+            desktopCredential: { _ in nil },
+            browserToken: { region, receivedDetection in
+                #expect(region == .international)
+                #expect(receivedDetection === detection)
+                calls.add("browser:\(region.rawValue)")
+                return "enrichment-token"
+            })
+        #if os(macOS)
+        #expect(credential?.token == "enrichment-token")
+        #expect(calls.snapshot == ["browser:international"])
+        #else
+        #expect(credential == nil)
+        #endif
+    }
+
     private static func strategy(
         calls: KimiFallbackCalls,
         fetch: @escaping @Sendable (String) async throws -> KimiUsageSnapshot) -> KimiWebFetchStrategy
@@ -202,16 +272,19 @@ struct KimiWebFallbackTests {
 
     private static func context(
         region: KimiRegion = .china,
+        sourceMode: ProviderSourceMode = .web,
         source: ProviderCookieSource = .auto,
         manual: String? = nil,
-        environment: [String: String] = [:]) -> ProviderFetchContext
+        environment: [String: String] = [:],
+        browserDetection: BrowserDetection = BrowserDetection(cacheTTL: 0)) -> ProviderFetchContext
     {
         ProviderFetchTestFixture.make(
             runtime: .app,
-            sourceMode: .web,
+            sourceMode: sourceMode,
             env: environment,
             settings: .make(kimi: .init(cookieSource: source, manualCookieHeader: manual, region: region)),
-            claudeFetcher: ProviderTestClaudeFetcher(error: ClaudeUsageError.parseFailed("fixture"), debug: "fixture"))
+            claudeFetcher: ProviderTestClaudeFetcher(error: ClaudeUsageError.parseFailed("fixture"), debug: "fixture"),
+            browserDetection: browserDetection)
     }
 }
 

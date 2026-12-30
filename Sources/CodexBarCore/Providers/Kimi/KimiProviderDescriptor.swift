@@ -256,10 +256,13 @@ struct KimiCLICredentialFetchStrategy: ProviderFetchStrategy {
     }
 }
 
-private enum KimiWebEnrichmentTokenResolver {
+enum KimiWebEnrichmentTokenResolver {
     static func credential(
         _ context: ProviderFetchContext,
-        resolve: (@Sendable (ProviderFetchContext) -> KimiWebCredential?)?) -> KimiWebCredential?
+        resolve: (@Sendable (ProviderFetchContext) -> KimiWebCredential?)?,
+        desktopCredential: @Sendable (KimiRegion) -> KimiWebCredential? = Self.defaultDesktopCredential,
+        browserToken: @Sendable (KimiRegion, BrowserDetection) -> String? = Self.defaultBrowserToken)
+        -> KimiWebCredential?
     {
         guard let settings = context.settings?.kimi, settings.cookieSource != .off else { return nil }
         if let resolve { return resolve(context) }
@@ -268,13 +271,36 @@ private enum KimiWebEnrichmentTokenResolver {
         }
         guard KimiBrowserImportPolicy.allowsImport(context) else { return nil }
         #if os(macOS)
-        if let token = KimiCookieImporter.desktopCredential(region: settings.region) {
+        if let token = desktopCredential(settings.region) {
             return token
         }
-        return ((try? KimiCookieImporter.importSession(region: settings.region).authToken)
-            ?? KimiCookieImporter.localStorageTokens(region: settings.region).first)
+        return browserToken(settings.region, context.browserDetection)
             .map { KimiWebCredential(token: $0) }
         #else
+        _ = (desktopCredential, browserToken)
+        return nil
+        #endif
+    }
+
+    private static func defaultDesktopCredential(region: KimiRegion) -> KimiWebCredential? {
+        #if os(macOS)
+        KimiCookieImporter.desktopCredential(region: region)
+        #else
+        _ = region
+        return nil
+        #endif
+    }
+
+    private static func defaultBrowserToken(region: KimiRegion, browserDetection: BrowserDetection) -> String? {
+        #if os(macOS)
+        (try? KimiCookieImporter.importSession(
+            region: region,
+            browserDetection: browserDetection).authToken)
+            ?? KimiCookieImporter.localStorageTokens(
+                region: region,
+                browserDetection: browserDetection).first
+        #else
+        _ = (region, browserDetection)
         return nil
         #endif
     }
@@ -301,34 +327,87 @@ struct KimiWebFetchStrategy: ProviderFetchStrategy {
     let id: String = "kimi.web"
     let kind: ProviderFetchKind = .web
 
+    private final class BrowserTokenCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var tokensByRegion: [KimiRegion: [String]] = [:]
+
+        func resolve(for region: KimiRegion, load: () -> [String]) -> [String] {
+            if let cached = self.lock.withLock({ self.tokensByRegion[region] }) {
+                return cached
+            }
+            let loaded = load()
+            return self.lock.withLock {
+                if let existing = self.tokensByRegion[region] {
+                    return existing
+                }
+                self.tokensByRegion[region] = loaded
+                return loaded
+            }
+        }
+    }
+
     private let fetchUsage: @Sendable (KimiWebCredential, KimiRegion) async throws -> KimiUsageSnapshot
     private let desktopCredential: @Sendable (KimiRegion) -> KimiWebCredential?
-    private let browserTokens: @Sendable (KimiRegion) -> [String]
+    private let browserTokens: @Sendable (KimiRegion, BrowserDetection) -> [String]
+    private let browserTokenCache = BrowserTokenCache()
+
+    private static func defaultDesktopCredential(region: KimiRegion) -> KimiWebCredential? {
+        #if os(macOS)
+        KimiCookieImporter.desktopCredential(region: region)
+        #else
+        _ = region
+        return nil
+        #endif
+    }
+
+    private static func defaultBrowserTokens(region: KimiRegion, browserDetection: BrowserDetection) -> [String] {
+        #if os(macOS)
+        ((try? KimiCookieImporter.importSessions(
+            region: region,
+            browserDetection: browserDetection).compactMap(\.authToken)) ?? []) +
+            KimiCookieImporter.localStorageTokens(
+                region: region,
+                browserDetection: browserDetection)
+        #else
+        _ = (region, browserDetection)
+        return []
+        #endif
+    }
 
     init(
         fetchUsage: (@Sendable (KimiWebCredential, KimiRegion) async throws -> KimiUsageSnapshot)? = nil,
         transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
-        desktopCredential: @escaping @Sendable (KimiRegion) -> KimiWebCredential? = { region in
-            #if os(macOS)
-            KimiCookieImporter.desktopCredential(region: region)
-            #else
-            nil
-            #endif
-        },
-        browserTokens: @escaping @Sendable (KimiRegion) -> [String] = { region in
-            #if os(macOS)
-            ((try? KimiCookieImporter.importSessions(region: region).compactMap(\.authToken)) ?? []) +
-                KimiCookieImporter.localStorageTokens(region: region)
-            #else
-            []
-            #endif
-        })
+        desktopCredential: @escaping @Sendable (KimiRegion) -> KimiWebCredential? = Self.defaultDesktopCredential,
+        browserTokens: (@Sendable (KimiRegion) -> [String])? = nil)
     {
         self.fetchUsage = fetchUsage ?? {
             try await KimiUsageFetcher.fetchUsage(credential: $0, region: $1, transport: transport)
         }
         self.desktopCredential = desktopCredential
-        self.browserTokens = browserTokens
+        if let browserTokens {
+            self.browserTokens = { region, _ in browserTokens(region) }
+        } else {
+            self.browserTokens = Self.defaultBrowserTokens
+        }
+    }
+
+    init(
+        fetchUsage: (@Sendable (KimiWebCredential, KimiRegion) async throws -> KimiUsageSnapshot)? = nil,
+        transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
+        desktopCredential: @escaping @Sendable (KimiRegion) -> KimiWebCredential? = Self.defaultDesktopCredential,
+        browserTokensWithDetection: @escaping @Sendable (KimiRegion, BrowserDetection) -> [String])
+    {
+        self.fetchUsage = fetchUsage ?? {
+            try await KimiUsageFetcher.fetchUsage(credential: $0, region: $1, transport: transport)
+        }
+        self.desktopCredential = desktopCredential
+        self.browserTokens = browserTokensWithDetection
+    }
+
+    private func resolvedBrowserTokens(for region: KimiRegion, context: ProviderFetchContext) -> [String] {
+        self.browserTokenCache.resolve(for: region) {
+            self.browserTokens(region, context.browserDetection)
+        }
     }
 
     static func hasDirectCredential(_ context: ProviderFetchContext) -> Bool {
@@ -340,7 +419,8 @@ struct KimiWebFetchStrategy: ProviderFetchStrategy {
         if Self.hasDirectCredential(context) { return true }
         guard KimiBrowserImportPolicy.allowsImport(context) else { return context.sourceMode == .web }
         let region = context.settings?.kimi?.region ?? .china
-        return self.desktopCredential(region) != nil || !self.browserTokens(region).isEmpty
+        return self.desktopCredential(region) != nil ||
+            !self.resolvedBrowserTokens(for: region, context: context).isEmpty
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
@@ -360,7 +440,7 @@ struct KimiWebFetchStrategy: ProviderFetchStrategy {
             }
             snapshot = try await Self.fetchWithFallback(
                 desktopCredential: automatic ? self.desktopCredential(region) : nil,
-                browserTokens: { automatic ? self.browserTokens(region) : [] },
+                browserTokens: { automatic ? self.resolvedBrowserTokens(for: region, context: context) : [] },
                 environmentToken: token,
                 fetchUsage: { try await self.fetchUsage($0, region) })
         }
