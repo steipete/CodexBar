@@ -30,7 +30,7 @@ esac
 PROVIDERS=()
 while IFS= read -r provider; do
   PROVIDERS+=("$provider")
-done < <(sed -nE '/public enum UsageProvider:/,/^}/s/^[[:space:]]*case ([a-z0-9]+)$/\1/p' "$PROVIDERS_FILE")
+done < <(sed -nE '/public enum UsageProvider:/,/^}/s/^[[:space:]]*case ([a-z0-9_]+)$/\1/p' "$PROVIDERS_FILE")
 
 if [[ "${#PROVIDERS[@]}" -eq 0 ]]; then
   echo "error: no UsageProvider cases found in ${PROVIDERS_FILE#${ROOT_DIR}/}" >&2

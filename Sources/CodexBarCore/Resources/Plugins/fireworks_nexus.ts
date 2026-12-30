@@ -1,12 +1,5 @@
-function _nullishCoalesce(lhs, rhsFn) {
-  if (lhs != null) {
-    return lhs;
-  } else {
-    return rhsFn();
-  }
-}
 defineProvider({
-  id: "fireworksnexus",
+  id: "fireworks_nexus",
   name: "Fireworks Nexus",
   endpoints: ["https://api.fireworks.ai"],
   auth: { type: "bearer", secret: "FIREWORKS_NEXUS_API_KEY" },
@@ -16,24 +9,27 @@ defineProvider({
   ],
   capabilities: ["http-status"],
   async fetchUsage(ctx) {
-    const messages = JSON.parse(ctx.settings.get("MESSAGES") || "{}");
-    const message = (key) => messages[key] || key;
+    const messages: Record<string, string> = JSON.parse(ctx.settings.get("MESSAGES") || "{}");
+    const message = (key: string): string => messages[key] || key;
     const base = "https://api.fireworks.ai";
-    const requestOptions = { timeoutSeconds: 15, retryPolicy: "transientIdempotent" };
-    const isRecord = (value) => !!value && typeof value === "object" && !Array.isArray(value);
-    const failParse = () => {
+    const requestOptions = { timeoutSeconds: 15, retryPolicy: "transientIdempotent" as const };
+    const isRecord = (value: unknown): value is Record<string, unknown> =>
+      !!value && typeof value === "object" && !Array.isArray(value);
+    const failParse = (): never => {
       throw ctx.fail.parseFailure(
         message("Fireworks Nexus returned an unrecognized response. Update CodexBar and try again."),
       );
     };
-    const failKey = () => {
+    const failKey = (): never => {
       throw ctx.fail.permissionDenied(
         message(
           "Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys.",
         ),
       );
     };
-    const classify = (response) => {
+    const noPlanMessage = (): string =>
+      message("Fireworks found no active Nexus plan for this key. Check your plan at nexus.fireworks.ai/plans.");
+    const classify = (response: CodexBarHTTPTextResponse): void => {
       if (response.status === 401) throw ctx.fail.authenticationExpired(message("Check your API key in Settings."));
       if (response.status === 403) failKey();
       if (response.status === 429) {
@@ -46,13 +42,13 @@ defineProvider({
         throw ctx.fail.apiFailure(`Fireworks Nexus returned HTTP ${response.status}.`);
       }
     };
-    const parseWindow = (value) => {
+    const parseWindow = (value: unknown): { usedPercent: number; windowMinutes: number; resetsAt: Date } => {
       if (!isRecord(value)) return failParse();
       const usedPercent = value.usedPercent;
       if (typeof usedPercent !== "number" || !Number.isFinite(usedPercent) || usedPercent < 0) return failParse();
       if (typeof value.startTime !== "string" || typeof value.endTime !== "string") return failParse();
-      let start;
-      let end;
+      let start: Date;
+      let end: Date;
       try {
         start = ctx.date.iso(value.startTime);
         end = ctx.date.iso(value.endTime);
@@ -89,7 +85,7 @@ defineProvider({
       requestOptions,
     );
     classify(usersResponse);
-    let usersBody;
+    let usersBody: unknown;
     try {
       usersBody = JSON.parse(usersResponse.bodyText);
     } catch (error) {
@@ -99,7 +95,7 @@ defineProvider({
     if (!isRecord(usersBody) || (usersBody.users !== undefined && !Array.isArray(usersBody.users))) return failParse();
     const segment = "[A-Za-z0-9._-]{1,256}";
     const userResource = new RegExp(`^accounts/(${segment})/users/(${segment})$`);
-    const validSegment = (value) => value !== "." && value !== "..";
+    const validSegment = (value: string): boolean => value !== "." && value !== "..";
     const names = (Array.isArray(usersBody.users) ? usersBody.users : [])
       .map((user) => (isRecord(user) && typeof user.name === "string" ? user.name.trim() : ""))
       .filter((name) => userResource.test(name));
@@ -114,16 +110,10 @@ defineProvider({
       ...requestOptions,
       optionalBudgetSeconds: 0.5,
     });
-    if (response.status === 403) failKey();
-    if (response.status === 404) {
-      throw ctx.fail.apiFailure(
-        message(
-          "Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys.",
-        ),
-      );
-    }
+    if (response.status === 403) throw ctx.fail.permissionDenied(noPlanMessage());
+    if (response.status === 404) throw ctx.fail.apiFailure(noPlanMessage());
     classify(response);
-    let body;
+    let body: unknown;
     try {
       body = JSON.parse(response.bodyText);
     } catch (error) {
@@ -132,32 +122,28 @@ defineProvider({
     }
     if (!isRecord(body) || !isRecord(body.monthly)) return failParse();
     const monthly = parseWindow(body.monthly);
-    let session;
+    let session: { usedPercent: number; windowMinutes: number; resetsAt: Date } | undefined;
     if (body.rollingWindow != null) {
       if (!isRecord(body.rollingWindow)) return failParse();
       session = parseWindow(body.rollingWindow);
     }
-    let overage;
+    let overage: string | undefined;
     if (body.overageStatus === "OVERAGE_STATUS_ACTIVE") overage = "On";
     else if (body.overageStatus === "OVERAGE_STATUS_DISABLED") overage = "Off";
     else if (body.overageStatus != null && typeof body.overageStatus !== "string") return failParse();
 
-    let plan;
+    let plan: string | undefined;
     const optional = response.optional;
     if (optional && optional.status === 200) {
       try {
         const plansBody = JSON.parse(optional.bodyText);
         if (isRecord(plansBody) && Array.isArray(plansBody.nexusPlans)) {
           const plans = plansBody.nexusPlans.filter(isRecord);
-          const inForce = _nullishCoalesce(
-            _nullishCoalesce(
-              plans.find((entry) => entry.state === "ACTIVE" || entry.state === "CANCELING"),
-              () => plans.find((entry) => entry.state !== "ENDED"),
-            ),
-            () => plans[0],
-          );
+          const inForce = plans.find((entry) => entry.state === "ACTIVE" || entry.state === "CANCELING");
           if (inForce && typeof inForce.tier === "string") {
-            const labels = {
+            const tier = inForce.tier.trim();
+            const level = typeof inForce.level === "string" ? inForce.level.trim() : "";
+            const tierLabels: Record<string, string> = {
               PRO: "Pro",
               MAX: "Max",
               ULTRA: "Ultra",
@@ -165,7 +151,8 @@ defineProvider({
               TEAM: "Team",
               ENTERPRISE: "Enterprise",
             };
-            plan = labels[inForce.tier.trim()];
+            const levelLabels: Record<string, string> = { MAX: "Max", ULTRA: "Ultra" };
+            plan = tier === "PRO" ? (levelLabels[level] ?? "Pro") : tierLabels[tier];
           }
         }
       } catch (error) {
@@ -173,13 +160,13 @@ defineProvider({
       }
     }
 
-    const rows = [];
-    if (plan) rows.push({ label: "Plan", value: plan });
-    if (overage) rows.push({ label: "Extra usage", value: overage });
+    const details: CodexBarDetailSection[] = [];
+    if (plan) details.push({ title: "Nexus plan", rows: [{ label: "Plan", value: plan }] });
+    if (overage) details.push({ title: "Extra usage", rows: [{ label: "Status", value: overage }] });
     return {
       primary: session ? { title: "Session", ...session } : null,
       secondary: { title: "Monthly", ...monthly },
-      details: rows.length ? [{ title: "Nexus plan", rows }] : undefined,
+      details: details.length ? details : undefined,
       dataConfidence: "percentOnly",
     };
   },

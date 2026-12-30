@@ -11,22 +11,31 @@ struct FireworksNexusProviderTests {
     @Test
     func `Fireworks Nexus is an opt in API key provider with shared settings plumbing`() throws {
         let descriptor = FireworksNexusProviderDescriptor.descriptor
-        #expect(descriptor.id == .fireworksnexus)
+        #expect(descriptor.id == .fireworks_nexus)
         #expect(!descriptor.metadata.defaultEnabled)
         #expect(!descriptor.metadata.balanceOnly)
         #expect(!descriptor.metadata.burnDownWidgetSelectable)
         #expect(descriptor.fetchPlan.sourceModes == [.auto, .api])
+        #expect(descriptor.presentation.optionalDetails.hiddenTitlesWithoutOptionalUsage == ["Extra usage"])
+        #expect(descriptor.presentation.menuBarLayoutPrimaryLabel == "Session")
+        #expect(descriptor.presentation.menuBarLayoutSecondaryLabel == "Monthly")
+        #expect(ProviderUsageItemID.detailSection("Extra usage").requiresOptionalUsage(for: .fireworks_nexus))
+        #expect(!ProviderUsageItemID.detailSection("Nexus plan").requiresOptionalUsage(for: .fireworks_nexus))
         #expect(!descriptor.tokenCost.supportsTokenCost)
         #expect(descriptor.history == .unavailable)
         #expect(FireworksNexusProviderDescriptor.spec.timeout == 45)
-        #expect(ProviderSelection(argument: "nexus")?.asList == [.fireworksnexus])
-        #expect(ProviderSelection(argument: "fireworks-nexus")?.asList == [.fireworksnexus])
-        #expect(ProviderSelection(argument: "fwnexus")?.asList == [.fireworksnexus])
+        #expect(ProviderSelection(argument: "fireworks_nexus")?.asList == [.fireworks_nexus])
+        #expect(ProviderSelection(argument: "nexus") == nil)
+        #expect(ProviderSelection(argument: "fireworksnexus") == nil)
+        #expect(ProviderSelection(argument: "fireworks-nexus") == nil)
+        #expect(ProviderSelection(argument: "fwnexus") == nil)
+        #expect(!ProviderInstanceID.isValidLocalID("fireworks_nexus"))
+        #expect(ProviderInstanceID(rawValue: "fireworks_nexus")?.firstPartyProvider == .fireworks_nexus)
         #expect(FireworksNexusProviderDescriptor.spec.apiKey(environment: ["NEXUS_API_KEY": "alias"]) == "alias")
         let credentials = try #require(descriptor.credentials)
         let environment = credentials.applyConfig(
             base: ["FIREWORKS_NEXUS_API_KEY": "environment-fixture"],
-            config: ProviderConfig(id: .fireworksnexus, apiKey: "fw_nexus_fixture"))
+            config: ProviderConfig(id: .fireworks_nexus, apiKey: "fw_nexus_fixture"))
         #expect(environment["FIREWORKS_NEXUS_API_KEY"] == "fw_nexus_fixture")
         #expect(credentials.resolveToken(environment: environment)?.token == "fw_nexus_fixture")
         let values = try #require(FireworksNexusProviderDescriptor.spec.scriptValues(
@@ -39,16 +48,16 @@ struct FireworksNexusProviderTests {
             #expect(L(message, language: "it") != message)
         }
         let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(suite: "FireworksNexusProviderTests")
-        let implementation = try #require(ProviderCatalog.implementation(for: .fireworksnexus))
+        let implementation = try #require(ProviderCatalog.implementation(for: .fireworks_nexus))
         #expect(!implementation.isAvailable(context: .init(
-            provider: .fireworksnexus, settings: fixture.settings, environment: [:])))
-        let fields = implementation.settingsFields(context: fixture.settingsContext(provider: .fireworksnexus))
-        #expect(fields.map(\.id) == ["fireworksnexus-api-key"])
+            provider: .fireworks_nexus, settings: fixture.settings, environment: [:])))
+        let fields = implementation.settingsFields(context: fixture.settingsContext(provider: .fireworks_nexus))
+        #expect(fields.map(\.id) == ["fireworks_nexus-api-key"])
         #expect(fields.map(\.kind) == [.secure])
         fields[0].binding.wrappedValue = "fw_nexus_fixture"
-        #expect(fixture.settings.providerConfig(for: .fireworksnexus)?.apiKey == "fw_nexus_fixture")
+        #expect(fixture.settings.providerConfig(for: .fireworks_nexus)?.apiKey == "fw_nexus_fixture")
         #expect(implementation.isAvailable(context: .init(
-            provider: .fireworksnexus, settings: fixture.settings, environment: [:])))
+            provider: .fireworks_nexus, settings: fixture.settings, environment: [:])))
     }
 
     @Test
@@ -67,15 +76,15 @@ struct FireworksNexusProviderTests {
                 resetsAt: Date(timeIntervalSince1970: 1_798_761_600),
                 resetDescription: nil,
                 title: "Monthly"),
-            details: [ProviderDetailSection(title: "Nexus plan", rows: [
-                .init(label: "Plan", value: "Pro"),
-                .init(label: "Extra usage", value: "Off"),
-            ])],
+            details: [
+                ProviderDetailSection(title: "Nexus plan", rows: [.init(label: "Plan", value: "Pro")]),
+                ProviderDetailSection(title: "Extra usage", rows: [.init(label: "Status", value: "Off")]),
+            ],
             updatedAt: now,
             dataConfidence: .percentOnly)
         let model = try UsageMenuCardView.Model.make(.init(
-            provider: .fireworksnexus,
-            metadata: #require(ProviderDefaults.metadata[.fireworksnexus]),
+            provider: .fireworks_nexus,
+            metadata: #require(ProviderDefaults.metadata[.fireworks_nexus]),
             snapshot: snapshot,
             credits: nil,
             creditsError: nil,
@@ -95,5 +104,34 @@ struct FireworksNexusProviderTests {
         #expect(model.metrics.map(\.title) == ["Session", "Monthly"])
         #expect(model.metrics.map(\.percent) == [12, 48.87])
         #expect(model.providerCost == nil)
+    }
+
+    @Test
+    func `quota warning windows keep the Session and Monthly labels`() throws {
+        let now = Date(timeIntervalSince1970: 1_798_671_600)
+        let snapshot = try UsageSnapshot(
+            primary: RateWindow(
+                usedPercent: 12,
+                windowMinutes: 300,
+                resetsAt: nil,
+                resetDescription: nil,
+                title: "Session"),
+            secondary: RateWindow(
+                usedPercent: 48.87,
+                windowMinutes: 11520,
+                resetsAt: nil,
+                resetDescription: nil,
+                title: "Monthly"),
+            updatedAt: now)
+        let presentation = FireworksNexusProviderDescriptor.descriptor.presentation
+        let semantic = try #require(presentation.quotaWarningWindows(snapshot: snapshot))
+        #expect(semantic.session?.title == "Session")
+        #expect(semantic.weekly?.title == "Monthly")
+        let labels = presentation.rateWindowLabels(
+            metadata: FireworksNexusProviderDescriptor.descriptor.metadata,
+            snapshot: snapshot,
+            now: now)
+        #expect(labels.primary == "Session")
+        #expect(labels.secondary == "Monthly")
     }
 }

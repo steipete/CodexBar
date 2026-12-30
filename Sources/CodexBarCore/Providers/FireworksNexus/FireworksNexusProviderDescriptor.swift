@@ -4,6 +4,7 @@ public enum FireworksNexusProviderDescriptor {
     static let diagnosticMessages = [
         "Check your API key in Settings.",
         "Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys.",
+        "Fireworks found no active Nexus plan for this key. Check your plan at nexus.fireworks.ai/plans.",
         "Fireworks Nexus is rate limiting requests. Try again later.",
         "Fireworks Nexus request failed. Try refreshing later.",
         "Fireworks Nexus returned an unrecognized response. Update CodexBar and try again.",
@@ -11,7 +12,8 @@ public enum FireworksNexusProviderDescriptor {
 
     public static let descriptor = Self.spec.makeDescriptor()
     public static let spec = PluginProviderSpec(
-        id: .fireworksnexus,
+        // Provider-specific by design: the underscore reserves a built-in ID that local plugins cannot use.
+        id: .fireworks_nexus,
         displayName: "Fireworks Nexus",
         sessionLabel: "Session",
         weeklyLabel: "Monthly",
@@ -25,7 +27,23 @@ public enum FireworksNexusProviderDescriptor {
         environmentKey: "FIREWORKS_NEXUS_API_KEY",
         environmentAliases: ["NEXUS_API_KEY"],
         missingCredentialMessage: { _ in UsageFormatter.localized("Check your API key in Settings.") },
-        aliases: ["nexus", "fireworks-nexus", "fwnexus"],
+        presentation: ProviderUsagePresentation(
+            rateWindowLabeler: { metadata, snapshot, _ in
+                ProviderRateWindowLabels(
+                    primary: snapshot.primary?.title ?? metadata.sessionLabel,
+                    secondary: snapshot.secondary?.title ?? metadata.weeklyLabel,
+                    tertiary: "",
+                    showsTertiary: false)
+            },
+            semanticWindowResolver: { snapshot in
+                ProviderSemanticWindows(
+                    session: snapshot.primary?.measured,
+                    weekly: snapshot.secondary?.measured)
+            },
+            usesSemanticQuotaWarnings: true,
+            menuBarLayoutPrimaryLabel: "Session",
+            menuBarLayoutSecondaryLabel: "Monthly",
+            optionalDetails: ProviderOptionalDetailsPresentation(hiddenTitlesWithoutOptionalUsage: ["Extra usage"])),
         timeout: 45,
         scriptSettings: { _ in
             let messages = Dictionary(uniqueKeysWithValues: Self.diagnosticMessages.map {
@@ -35,10 +53,10 @@ public enum FireworksNexusProviderDescriptor {
             return ["MESSAGES": data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"]
         },
         apiKeyField: .init(
-            id: "fireworksnexus-api-key",
+            id: "fireworks_nexus-api-key",
             title: "API key",
             subtitle: "Stored in the CodexBar config file.",
-            action: ("fireworksnexus-api-keys", "API keys", "https://nexus.fireworks.ai/settings/api-keys")),
+            action: ("fireworks_nexus-api-keys", "API keys", "https://nexus.fireworks.ai/settings/api-keys")),
         showsAPIDetail: true,
         availability: .configuredKey)
 }

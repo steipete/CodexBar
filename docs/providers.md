@@ -203,7 +203,7 @@ Additional providers, generated from each provider's documentation:
 | [Higgsfield](higgsfield.md) | Higgsfield CLI session for the selected workspace’s remaining credits and plan. |
 | [Google AI Ultra](googleaiultra.md) | Shared monthly coding-agent allowance and reset from the signed-in Hermes Agent or OMP CLI. |
 | [Proton Lumo](lumo.md) | Remaining Lumo API credit balance from the read-only Lumo Code file login or a manual AUTH cookie. |
-| [Fireworks Nexus](fireworksnexus.md) | Nexus API key for the current 5-hour session and monthly Pass usage. |
+| [Fireworks Nexus](fireworks_nexus.md) | Nexus API key for the current 5-hour session and monthly Pass usage. |
 
 <!-- End generated provider additions -->
 

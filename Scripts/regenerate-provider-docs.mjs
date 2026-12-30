@@ -107,7 +107,7 @@ update("docs/plugin-conversion-matrix.md", (text) => {
       .map((entry) => `| ${entry.id} | \`cut-over\` | QuickJS + JavaScriptCore | ${entry.scope} |`),
     "",
   ]);
-  const additions = [...text.split("## Additional plugin-first providers")[1].matchAll(/^\| [a-z0-9]+ \|/gm)].length;
+  const additions = [...text.split("## Additional plugin-first providers")[1].matchAll(/^\| [a-z0-9_]+ \|/gm)].length;
   const audit = Number(text.match(/\| \*\*Audit total\*\* \| \*\*(\d+)\*\*/u)[1]);
   const unclassified = count - audit - additions;
   return text

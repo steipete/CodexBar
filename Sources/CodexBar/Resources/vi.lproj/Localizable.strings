@@ -2670,3 +2670,4 @@
 "Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "Fireworks Nexus request failed. Try refreshing later." = "Yêu cầu Fireworks Nexus không thành công. Hãy thử làm mới sau.";
 "Fireworks Nexus returned an unrecognized response. Update CodexBar and try again." = "Fireworks Nexus trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+"Fireworks found no active Nexus plan for this key. Check your plan at nexus.fireworks.ai/plans." = "Fireworks không tìm thấy gói Nexus đang hoạt động cho khóa này. Kiểm tra gói của bạn tại nexus.fireworks.ai/plans.";

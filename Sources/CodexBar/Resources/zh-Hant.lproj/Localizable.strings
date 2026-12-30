@@ -2645,3 +2645,4 @@
 "Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus 正在限制請求頻率。請稍後再試。";
 "Fireworks Nexus request failed. Try refreshing later." = "Fireworks Nexus 請求失敗。請稍後嘗試重新整理。";
 "Fireworks Nexus returned an unrecognized response. Update CodexBar and try again." = "Fireworks Nexus 傳回了無法辨識的回應。請更新 CodexBar 後再試。";
+"Fireworks found no active Nexus plan for this key. Check your plan at nexus.fireworks.ai/plans." = "Fireworks 找不到此金鑰對應的有效 Nexus 方案。請在 nexus.fireworks.ai/plans 查看你的方案。";

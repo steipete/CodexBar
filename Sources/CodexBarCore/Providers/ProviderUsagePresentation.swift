@@ -431,6 +431,7 @@ public struct ProviderUsagePresentation: Sendable {
     private let creditResolver: CreditResolver?
     private let iconWindowResolver: IconWindowResolver
     private let semanticWindowResolver: SemanticWindowResolver
+    private let usesSemanticQuotaWarnings: Bool
     private let fallbackQuotaIDs: (primary: String, secondary: String, tertiary: String)?
     private let menuBarWindowResolver: MenuBarWindowResolver
     private let switcherUsedPercentFallback: SwitcherUsedPercentFallback?
@@ -474,6 +475,7 @@ public struct ProviderUsagePresentation: Sendable {
         treatsExhaustedSecondaryIconWindowAsMissing: Bool = false,
         reservesMissingSecondaryIconLane: Bool = false,
         semanticWindowResolver: @escaping SemanticWindowResolver = Self.standardSemanticWindows,
+        usesSemanticQuotaWarnings: Bool = false,
         primarySemanticWindow: ProviderSemanticWindow = .session,
         secondarySemanticWindow: ProviderSemanticWindow = .weekly,
         menuBarLayoutPrimaryLabel: String? = nil,
@@ -507,6 +509,7 @@ public struct ProviderUsagePresentation: Sendable {
         self.treatsExhaustedSecondaryIconWindowAsMissing = treatsExhaustedSecondaryIconWindowAsMissing
         self.reservesMissingSecondaryIconLane = reservesMissingSecondaryIconLane
         self.semanticWindowResolver = semanticWindowResolver
+        self.usesSemanticQuotaWarnings = usesSemanticQuotaWarnings
         self.primarySemanticWindow = primarySemanticWindow
         self.secondarySemanticWindow = secondarySemanticWindow
         self.menuBarLayoutPrimaryLabel = menuBarLayoutPrimaryLabel
@@ -572,6 +575,11 @@ public struct ProviderUsagePresentation: Sendable {
 
     public func semanticWindows(snapshot: UsageSnapshot) -> ProviderSemanticWindows {
         self.semanticWindowResolver(snapshot)
+    }
+
+    /// Opt in when an allowance can change slots. Other providers retain their existing warning lanes.
+    public func quotaWarningWindows(snapshot: UsageSnapshot) -> ProviderSemanticWindows? {
+        self.usesSemanticQuotaWarnings ? self.semanticWindows(snapshot: snapshot) : nil
     }
 
     public func requestedMenuBarLaneOrder(for metric: ProviderMenuBarMetric) -> [ProviderUsageLane] {

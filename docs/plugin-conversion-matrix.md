@@ -185,6 +185,6 @@ Abacus, Muse, LongCat, Replicate, and TypeSafe unchanged.
 | meshy | `cut-over` | QuickJS + JavaScriptCore | Fixed-origin bearer GET for spendable credits, without inferred quotas or dollar conversions, on both engines. |
 | higgsfield | `cut-over` | QuickJS + JavaScriptCore | One bearer GET for the selected workspace on both engines. Swift reads the existing CLI session and leaves renewal to Higgsfield. |
 | lumo | `cut-over` | QuickJS + JavaScriptCore | One dashboard GET with a Lumo Code file session or a single manual AUTH cookie. Lumo Code owns renewal. |
-| fireworksnexus | `cut-over` | QuickJS + JavaScriptCore | Fixed-origin bearer reads of Fireworks account/user resolution, nexusPlanUsage, and optional nexusPlans. |
+| fireworks_nexus | `cut-over` | QuickJS + JavaScriptCore | Fixed-origin bearer reads of Fireworks account/user resolution, nexusPlanUsage, and optional nexusPlans. |
 
 <!-- End generated provider additions -->

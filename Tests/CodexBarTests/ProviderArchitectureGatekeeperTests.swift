@@ -158,8 +158,8 @@ struct ProviderArchitectureGatekeeperTests {
         }
 
         // Fireworks Nexus extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 12_649_217_879_321_826_559)
-        #expect(burnDownFingerprint == 12_084_671_572_305_902_160)
+        #expect(widgetFingerprint == 8_813_424_160_465_248_404)
+        #expect(burnDownFingerprint == 16_567_597_268_352_787_393)
     }
 
     @Test

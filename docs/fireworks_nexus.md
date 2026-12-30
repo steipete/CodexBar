@@ -1,6 +1,6 @@
 ---
 summary: "Fireworks Nexus Pass session and monthly usage."
-provider_id: fireworksnexus
+provider_id: fireworks_nexus
 provider_name: Fireworks Nexus
 provider_source: Nexus API key for the current 5-hour session and monthly Pass usage.
 plugin_scope: Fixed-origin bearer reads of Fireworks account/user resolution, nexusPlanUsage, and optional nexusPlans.
@@ -18,7 +18,9 @@ Nexus key does not work for platform features such as deployments or fine-tuning
 Enable **Fireworks Nexus** in Settings → Providers and save a Nexus API key created at
 [nexus.fireworks.ai/settings/api-keys](https://nexus.fireworks.ai/settings/api-keys), or set
 `FIREWORKS_NEXUS_API_KEY` (alias: `NEXUS_API_KEY`) for the CLI. The provider is disabled by default and uses the
-shared API-key settings field. CodexBar does not read the Nexus CLI's Keychain item or run the Nexus CLI.
+shared API-key settings field. Its underscore ID is reserved for the bundled provider, so local plugin IDs and their
+saved configuration are not claimed on upgrade. CodexBar does not read the Nexus CLI's Keychain item or run the Nexus
+CLI.
 
 ## Requests and windows
 
@@ -32,17 +34,18 @@ The bundled plugin sends read-only bearer requests to `https://api.fireworks.ai`
    - `monthly` is the monthly Pass window (**Monthly**), with `usedPercent`, `startTime`, and `endTime`.
    - `rollingWindow` is the 5-hour session window (**Session**). It is `null` until a session is live, and is omitted
      rather than shown as a measured 0%.
-   - `overageStatus` supplies the **Extra usage** row when it is active or disabled.
+   - `overageStatus` supplies the optional **Extra usage** section when it is active or disabled.
 4. `GET https://api.fireworks.ai/v1/accounts/{account}/nexusPlans?pageSize=10` is an optional request that supplies the
-   in-force plan tier (**Plan**). Its failure leaves the usage windows visible without a plan row.
+   in-force plan tier and level (**Plan**). Only an `ACTIVE` or `CANCELING` plan is shown; ended or unrecognized plans
+   are omitted. Its failure leaves the usage windows visible without a plan row.
 
 Window lengths come from each window's `startTime` and `endTime`, so a trial's shorter monthly period is reported
 truthfully. The API reports percentages only; the snapshot declares `percentOnly` confidence and does not invent
 dollar allowances. The account ID, user ID, and email stay in memory for URL construction and are never displayed,
 logged, or included in errors. Server response bodies are not echoed in error messages.
 
-HTTP 401 is an expired or rejected key, 403/404 points to a missing Nexus plan or non-Nexus key, 429 is a rate limit,
-and 5xx responses are provider failures. Malformed, partial, negative, or non-finite percentages and invalid window
+HTTP 401 is an expired or rejected key, 403/404 on plan usage explains that the key has no active Nexus plan and links
+to the plan page, 429 is a rate limit, and 5xx responses are provider failures. Malformed, partial, negative, or non-finite percentages and invalid window
 timestamps fail closed.
 
 ## Operator and provenance
@@ -58,5 +61,5 @@ reported the current session and monthly Pass percentages, reset times, plan tie
 ## Key files
 
 - `Sources/CodexBarCore/Providers/FireworksNexus/FireworksNexusProviderDescriptor.swift` (descriptor and settings)
-- `Sources/CodexBarCore/Resources/Plugins/fireworksnexus.ts` (HTTP requests and parsing)
-- `Sources/CodexBar/Resources/ProviderIcon-fireworksnexus.svg` (monochrome provider mark)
+- `Sources/CodexBarCore/Resources/Plugins/fireworks_nexus.ts` (HTTP requests and parsing)
+- `Sources/CodexBar/Resources/ProviderIcon-fireworks_nexus.svg` (monochrome provider mark)

@@ -2666,3 +2666,4 @@
 "Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus beperkt het aantal verzoeken. Probeer het later opnieuw.";
 "Fireworks Nexus request failed. Try refreshing later." = "Het Fireworks Nexus-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
 "Fireworks Nexus returned an unrecognized response. Update CodexBar and try again." = "Fireworks Nexus heeft een onbekend antwoord teruggegeven. Werk CodexBar bij en probeer het opnieuw.";
+"Fireworks found no active Nexus plan for this key. Check your plan at nexus.fireworks.ai/plans." = "Fireworks heeft geen actief Nexus-abonnement voor deze sleutel gevonden. Controleer je abonnement op nexus.fireworks.ai/plans.";

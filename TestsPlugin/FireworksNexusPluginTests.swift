@@ -34,10 +34,13 @@ struct FireworksNexusPluginTests {
         #expect(abs(secondary.usedPercent - 48.87) < 0.000_001)
         #expect(secondary.windowMinutes == 11520)
         #expect(secondary.resetsAt == Date(timeIntervalSince1970: 1_798_761_600))
-        #expect(snapshot.details.map(\.title) == ["Nexus plan"])
-        let rows = try #require(snapshot.details.first).rows
-        #expect(rows.map(\.label) == ["Plan", "Extra usage"])
-        #expect(rows.map(\.value) == ["Pro", "Off"])
+        #expect(snapshot.details.map(\.title) == ["Nexus plan", "Extra usage"])
+        let planRows = try #require(snapshot.details.first).rows
+        #expect(planRows.map(\.label) == ["Plan"])
+        #expect(planRows.map(\.value) == ["Pro"])
+        let extraRows = try #require(snapshot.details.last).rows
+        #expect(extraRows.map(\.label) == ["Status"])
+        #expect(extraRows.map(\.value) == ["Off"])
         #expect(snapshot.dataConfidence == .percentOnly)
         #expect(snapshot.identity == nil)
         #expect(snapshot.providerCost == nil)
@@ -51,7 +54,7 @@ struct FireworksNexusPluginTests {
         let snapshot = try await Self.fetch(engine, usageBody: Self.monthlyOnlyFixture)
         #expect(snapshot.primary == nil)
         #expect(snapshot.secondary?.usedPercent == 0)
-        #expect(snapshot.detailRow(label: "Extra usage")?.value == "On")
+        #expect(snapshot.details.first { $0.title == "Extra usage" }?.rows.first?.value == "On")
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -61,7 +64,7 @@ struct FireworksNexusPluginTests {
             #expect(snapshot.primary?.usedPercent == 12)
             #expect(snapshot.secondary?.usedPercent == 48.87)
             #expect(snapshot.detailRow(label: "Plan") == nil)
-            #expect(snapshot.detailRow(label: "Extra usage")?.value == "Off")
+            #expect(snapshot.details.first { $0.title == "Extra usage" }?.rows.first?.value == "Off")
         }
         let failed = try await Self.fetch(engine, plansBody: "private-response", plansStatus: 500)
         #expect(failed.secondary?.usedPercent == 48.87)
@@ -81,6 +84,28 @@ struct FireworksNexusPluginTests {
             engine,
             plansBody: #"{"nexusPlans":[{"tier":"private-response-marker","state":"ACTIVE"}]}"#)
         #expect(unsafe.detailRow(label: "Plan") == nil)
+        let ended = try await Self.fetch(engine, plansBody: #"{"nexusPlans":[{"tier":"PRO","state":"ENDED"}]}"#)
+        #expect(ended.detailRow(label: "Plan") == nil)
+        let unknownState = try await Self.fetch(
+            engine,
+            plansBody: #"{"nexusPlans":[{"tier":"PRO","state":"PENDING"}]}"#)
+        #expect(unknownState.detailRow(label: "Plan") == nil)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `paid plan level names Max and Ultra on an active Pro tier`(engine: ProviderPluginEngineKind) async throws {
+        let max = try await Self.fetch(
+            engine,
+            plansBody: #"{"nexusPlans":[{"tier":"PRO","level":"MAX","state":"ACTIVE"}]}"#)
+        #expect(max.detailRow(label: "Plan")?.value == "Max")
+        let ultra = try await Self.fetch(
+            engine,
+            plansBody: #"{"nexusPlans":[{"tier":"PRO","level":"ULTRA","state":"ACTIVE"}]}"#)
+        #expect(ultra.detailRow(label: "Plan")?.value == "Ultra")
+        let standard = try await Self.fetch(
+            engine,
+            plansBody: #"{"nexusPlans":[{"tier":"PRO","level":"STANDARD","state":"ACTIVE"}]}"#)
+        #expect(standard.detailRow(label: "Plan")?.value == "Pro")
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -172,6 +197,20 @@ struct FireworksNexusPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `missing Nexus plans explain the plan instead of only the key`(engine: ProviderPluginEngineKind) async {
+        for (status, kind) in [(403, ProviderFetchClassifiedError.Kind.permissionDenied), (404, .apiFailure)] {
+            await #expect {
+                try await Self.fetch(engine, failureStage: "usage", failureStatus: status)
+            } throws: { error in
+                (error as? ProviderFetchClassifiedError)?.kind == kind &&
+                    error.localizedDescription.contains("no active Nexus plan") &&
+                    error.localizedDescription.contains("nexus.fireworks.ai/plans") &&
+                    !error.localizedDescription.contains("private-response-marker")
+            }
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `diagnostics use the host supplied translation`(engine: ProviderPluginEngineKind) async {
         await #expect {
             try await Self.fetch(engine, failureStage: "usage", failureStatus: 500, messages: [
@@ -198,7 +237,7 @@ struct FireworksNexusPluginTests {
         messages: [String: String] = [:]) async throws -> UsageSnapshot
     {
         let runtime = try BundledPluginTestSupport.runtime(
-            "fireworksnexus", engine: engine, transport: ProviderHTTPTransportHandler { request in
+            "fireworks_nexus", engine: engine, transport: ProviderHTTPTransportHandler { request in
                 #expect(request.url?.host == "api.fireworks.ai")
                 #expect(request.httpMethod == "GET")
                 #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fw_nexus_fixture")

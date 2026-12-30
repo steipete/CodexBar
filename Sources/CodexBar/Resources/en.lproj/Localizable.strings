@@ -2678,3 +2678,4 @@
 "Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus is rate limiting requests. Try again later.";
 "Fireworks Nexus request failed. Try refreshing later." = "Fireworks Nexus request failed. Try refreshing later.";
 "Fireworks Nexus returned an unrecognized response. Update CodexBar and try again." = "Fireworks Nexus returned an unrecognized response. Update CodexBar and try again.";
+"Fireworks found no active Nexus plan for this key. Check your plan at nexus.fireworks.ai/plans." = "Fireworks found no active Nexus plan for this key. Check your plan at nexus.fireworks.ai/plans.";
