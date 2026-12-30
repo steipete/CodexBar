@@ -3,6 +3,9 @@ import Foundation
 public enum VercelProviderDescriptor {
     static let tokenKey = "VERCEL_ACCESS_TOKEN"
     static let teamKey = "VERCEL_TEAM_ID"
+    /// Named quota the bundled credit plugin reports when Token Pass exposes a monthly grant.
+    /// Must match the window id emitted by `vercel.js`.
+    public static let tokenPassMonthlyWindowID = "token-pass-monthly"
 
     /// The plugin host binds one auth secret per manifest, so the personal budget is a second bundled script.
     public static let descriptor = Self.spec.makeDescriptor(fetchPlan: ProviderFetchPlan(
@@ -31,6 +34,10 @@ public enum VercelProviderDescriptor {
         },
         additionalProjections: [.init(key: Self.tokenKey, value: { $0.pluginSecrets?[Self.tokenKey] })],
         config: ProviderConfigCapabilities(workspaceIDValidationOrder: 9),
+        menuBarMetrics: ProviderMenuBarMetricCapabilities(
+            supported: [.automatic],
+            namedExtras: [Self.tokenPassMonthlyWindowID: "Token Pass monthly"],
+            namedExtraShortLabels: [Self.tokenPassMonthlyWindowID: "M"]),
         presentation: ProviderUsagePresentation(
             rateWindowLabeler: { metadata, snapshot, _ in
                 ProviderRateWindowLabels(
