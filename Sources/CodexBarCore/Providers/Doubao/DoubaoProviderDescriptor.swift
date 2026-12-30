@@ -78,6 +78,7 @@ public enum DoubaoProviderDescriptor {
                 noDataMessage: { "Doubao cost summary is not available." }),
             pace: .calendarMonthResetWindow,
             presentation: ProviderUsagePresentation(
+                extraRateWindowSelector: self.cliExtraRateWindows,
                 iconWindowResolver: { context in
                     ProviderUsageWindowPair(
                         primary: context.snapshot.primary ?? Self.agentPlanWindow(
@@ -103,6 +104,30 @@ public enum DoubaoProviderDescriptor {
     private static let agentMonthlyWindowID = "doubao-agent-monthly"
     private static func agentPlanWindow(in snapshot: UsageSnapshot, id: String) -> NamedRateWindow? {
         snapshot.extraRateWindows?.first(where: { $0.id == id && $0.usageKnown })
+    }
+
+    private static func cliExtraRateWindows(in snapshot: UsageSnapshot) -> [NamedRateWindow] {
+        (snapshot.extraRateWindows ?? []).map { extra in
+            NamedRateWindow(
+                id: extra.id,
+                title: Self.cliExtraRateWindowTitle(for: extra),
+                window: extra.window,
+                usageKnown: extra.usageKnown,
+                isBlockedByWeeklyLimit: extra.isBlockedByWeeklyLimit)
+        }
+    }
+
+    private static func cliExtraRateWindowTitle(for extra: NamedRateWindow) -> String {
+        if extra.id.hasPrefix("doubao-agent-team-") {
+            return "Agent \(extra.title) (Team)"
+        }
+        if extra.id.hasPrefix("doubao-agent-") {
+            return "Agent \(extra.title)"
+        }
+        if extra.id.hasPrefix("doubao-coding-team-") {
+            return "\(extra.title) (Team)"
+        }
+        return extra.title
     }
 
     private static func applyCredentialConfig(
