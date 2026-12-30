@@ -290,7 +290,29 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         environment: [String: String],
         transport: any ProviderHTTPTransport) async throws -> String
     {
-        let cookieSECToken = OneConsole.cookie("sec_token", from: cookies.api)
+        let cookieSECToken = cookies.dashboard.flatMap { OneConsole.cookie("sec_token", from: $0) }
+            ?? OneConsole.cookie("sec_token", from: cookies.api)
+        var transientFailure: AlibabaCodingPlanUsageError?
+
+        func fetchProbe(_ request: URLRequest) async throws -> Data? {
+            try Task.checkCancellation()
+            do {
+                let response = try await transport.response(for: request)
+                if response.statusCode == 200 {
+                    return response.data
+                }
+                if (500...599).contains(response.statusCode), transientFailure == nil {
+                    transientFailure = .apiError("HTTP \(response.statusCode)")
+                }
+                return nil
+            } catch {
+                try OneConsole.checkCancellation(error)
+                if transientFailure == nil {
+                    transientFailure = .networkError(error.localizedDescription)
+                }
+                return nil
+            }
+        }
 
         let dashboardURL = self.resolveConsoleDashboardURL(region: region, environment: environment)
 
@@ -302,7 +324,7 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             forHTTPHeaderField: "Accept")
 
-        if let data = try await OneConsole.optionalResponse(for: request, transport: transport),
+        if let data = try await fetchProbe(request),
            let html = String(data: data, encoding: .utf8),
            let token = OneConsoleSECTokenResolver.alibabaToken(from: html)
         {
@@ -312,14 +334,26 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         let gatewayBaseURL = AlibabaCodingPlanSettingsReader.hostOverride(environment: environment)
             .flatMap { ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: $0) }
             ?? URL(string: region.gatewayBaseURLString)!
-        if let token = try await OneConsole.userInfoToken(
-            baseURL: gatewayBaseURL,
-            cookieHeader: cookies.userInfo,
-            transport: transport)
+        var userInfoRequest = URLRequest(
+            url: gatewayBaseURL.appendingPathComponent("tool/user/info.json"),
+            timeoutInterval: 60)
+        userInfoRequest.setValue(cookies.userInfo, forHTTPHeaderField: "Cookie")
+        userInfoRequest.setValue(OneConsole.safariLikeUserAgent, forHTTPHeaderField: "User-Agent")
+        userInfoRequest.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+        let referer = gatewayBaseURL.absoluteString
+        userInfoRequest.setValue(referer.hasSuffix("/") ? referer : referer + "/", forHTTPHeaderField: "Referer")
+
+        if let data = try await fetchProbe(userInfoRequest),
+           let object = try? JSONSerialization.jsonObject(with: data),
+           let token = OneConsoleJSON.findFirstValue(
+               forExactKeys: ["secToken", "sec_token"],
+               in: OneConsoleJSON.expandEmbeddedJSON(object),
+               transform: OneConsoleJSON.string)
         {
             return token
         }
         if let cookieSECToken, !cookieSECToken.isEmpty { return cookieSECToken }
+        if let transientFailure { throw transientFailure }
         throw AlibabaCodingPlanUsageError.loginRequired
     }
 
