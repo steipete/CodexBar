@@ -15,6 +15,7 @@ public enum ProviderIntentSecretField: String, CaseIterable, Sendable {
     case apiKey
     case secretKey
     case cookieHeader
+    case manualToken
     case tokenAccounts
 }
 
@@ -51,7 +52,8 @@ public struct ProviderIntentPayload: Codable, Sendable {
         self.provider = config.id
         self.enabled = config.enabled
         self.extrasEnabled = config.extrasEnabled
-        self.region = config.region
+        // Repurposed token slots (e.g. StepFun's Oasis-Token in `region`) must never enter plaintext payloads.
+        self.region = config.manualTokenField == \ProviderConfig.region ? nil : config.region
         self.workspaceID = config.workspaceID
         self.enterpriseHost = config.enterpriseHost
         self.claudeSwapEnabled = config.claudeSwapEnabled
@@ -87,7 +89,9 @@ public struct ProviderIntentPayload: Codable, Sendable {
             result.enabled = self.enabled
         }
         result.extrasEnabled = self.extrasEnabled
-        result.region = self.region
+        if local.manualTokenField != \ProviderConfig.region {
+            result.region = self.region
+        }
         result.workspaceID = self.workspaceID
         result.enterpriseHost = self.enterpriseHost
         result.claudeSwapEnabled = self.claudeSwapEnabled
@@ -121,6 +125,12 @@ public struct ProviderIntentPayload: Codable, Sendable {
         }
         if let value = secretFields[ProviderIntentSecretField.cookieHeader.rawValue] {
             result.cookieHeader = value.isEmpty ? nil : value
+        }
+        if let field = local.manualTokenField,
+           field != \ProviderConfig.cookieHeader,
+           let value = secretFields[ProviderIntentSecretField.manualToken.rawValue]
+        {
+            result[keyPath: field] = value.isEmpty ? nil : value
         }
         if let value = secretFields[ProviderIntentSecretField.tokenAccounts.rawValue] {
             if value.isEmpty {
@@ -159,6 +169,9 @@ public struct ProviderIntentPayload: Codable, Sendable {
         set(.apiKey, value: config.apiKey)
         set(.secretKey, value: config.secretKey)
         set(.cookieHeader, value: config.cookieHeader)
+        if let field = config.manualTokenField, field != \ProviderConfig.cookieHeader {
+            set(.manualToken, value: config[keyPath: field])
+        }
         let accounts = try config.tokenAccounts.map(CanonicalSyncJSON.string)
         set(.tokenAccounts, value: accounts)
         return fields
