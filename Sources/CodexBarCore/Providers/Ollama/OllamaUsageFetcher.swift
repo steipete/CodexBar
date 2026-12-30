@@ -231,7 +231,8 @@ public enum OllamaCookieImporter {
     }
 
     static func accessError(from error: Error) -> OllamaUsageError? {
-        guard case let BrowserCookieError.accessDenied(browser, _) = error else { return nil }
+        guard let error = error as? BrowserCookieError, error.isAccessFailure else { return nil }
+        let browser = error.browser
         if browser == .safari {
             return .safariCookieAccessDenied
         }

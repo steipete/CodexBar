@@ -200,6 +200,27 @@ struct ProviderPluginCookieBrokerTests {
         }
     }
 
+    @Test(BrowserCookiePromptFixtures())
+    func `a cancelled Keychain lookup is reported as a permission failure`() throws {
+        try self.isolated {
+            let broker = ProviderPluginCookieBroker(
+                provider: .manus,
+                domains: self.domains,
+                settings: .init(cookieSource: .auto, manualCookieHeader: nil),
+                batches: { _, batch in
+                    if batch == 0 {
+                        throw BrowserCookieError.keychainCancelled(browser: .opera, details: "Synthetic")
+                    }
+                    return nil
+                })
+            #expect(try broker.nextSession(domain: "cloud.example.test") == nil)
+            let missing = ProviderFetchClassifiedError(kind: .missingCredential, message: "Synthetic")
+            let failure = try #require(broker.preferredFailure(over: missing) as? ProviderFetchClassifiedError)
+            #expect(failure.kind == .permissionDenied)
+            #expect(failure.message.contains("Opera"))
+        }
+    }
+
     @Test
     func `denied batches retain later sessions and do not replace API failures`() throws {
         try self.isolated {

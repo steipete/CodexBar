@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- Browser cookies: clicking Deny on a Chromium Safe Storage prompt now stops the refresh from asking again (#5976).
 - Claude: with the web source, the Sonnet or Opus weekly limit shows its own reset time instead of the one for all models (#5869, #5870). Thanks @MeloMei!
 - Codex: a deleted session leaves the cost totals at the next refresh instead of the one after it, and without rebuilding the whole report (#5874).
 - Codex: a session that is moved or compressed at the exact moment it is read no longer goes missing from the cost totals (#5874).
