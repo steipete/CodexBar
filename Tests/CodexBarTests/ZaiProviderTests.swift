@@ -493,6 +493,31 @@ struct ZaiProviderTests {
             ],
             settings: explicitGlobalSettings)
         #expect(await explicitStrategy.isAvailable(globalWithBigModelKey) == false)
+
+        // Unconfigured region still rejects mixed-region overrides against the inferred region.
+        let mixedGlobalQuotaEnv = [
+            ZaiSettingsReader.quotaURLKey: "https://api.z.ai/api/monitor/usage/quota/limit",
+            ZaiSettingsReader.apiHostKey: "open.bigmodel.cn",
+            ZaiSettingsReader.apiTokenKey: "fixture-key",
+        ]
+        let mixedGlobalContext = Self.context(environment: mixedGlobalQuotaEnv, settings: unconfiguredSettings)
+        let mixedGlobalStrategy = try #require(
+            await descriptor.fetchPlan.pipeline.resolveStrategies(mixedGlobalContext).first)
+        await #expect(throws: ZaiSettingsError.endpointRegionMismatch(ZaiSettingsReader.apiHostKey, .global)) {
+            _ = try await mixedGlobalStrategy.fetch(mixedGlobalContext)
+        }
+
+        let mixedCNQuotaEnv = [
+            ZaiSettingsReader.quotaURLKey: "https://open.bigmodel.cn/api/monitor/usage/quota/limit",
+            ZaiSettingsReader.apiHostKey: "api.z.ai",
+            ZaiSettingsReader.apiTokenKey: "fixture-key",
+        ]
+        let mixedCNContext = Self.context(environment: mixedCNQuotaEnv, settings: unconfiguredSettings)
+        let mixedCNStrategy = try #require(
+            await descriptor.fetchPlan.pipeline.resolveStrategies(mixedCNContext).first)
+        await #expect(throws: ZaiSettingsError.endpointRegionMismatch(ZaiSettingsReader.apiHostKey, .bigmodelCN)) {
+            _ = try await mixedCNStrategy.fetch(mixedCNContext)
+        }
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)

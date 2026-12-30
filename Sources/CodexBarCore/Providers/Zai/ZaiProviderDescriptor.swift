@@ -129,13 +129,9 @@ public enum ZaiProviderDescriptor {
                     sourceLabel: "api",
                     validateContext: { context in
                         let settings = context.settings?.zai
-                        if let configuredRegion = settings?.configuredAPIRegion {
-                            try ZaiSettingsReader.validateEndpointOverrides(
-                                region: configuredRegion,
-                                environment: context.env)
-                        } else {
-                            try ZaiSettingsReader.validateEndpointOverrides(environment: context.env)
-                        }
+                        let region = settings?.configuredAPIRegion
+                            ?? ZaiSettingsReader.inferredRegion(environment: context.env)
+                        try ZaiSettingsReader.validateEndpointOverrides(region: region, environment: context.env)
                         if settings?.usageScope == .team,
                            settings?.teamContext == nil,
                            ZaiBigModelTeamContext(environment: context.env) == nil
