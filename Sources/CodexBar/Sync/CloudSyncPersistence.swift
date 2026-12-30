@@ -8,6 +8,8 @@ struct CloudSyncPersistence: Sendable {
         var schemaVersion: Int?
         var editCount: Int64?
         var modifiedAt: Date?
+        /// Names (never values) of non-empty encrypted secret fields last confirmed on CloudKit.
+        var uploadedSecretFields: Set<String>?
     }
 
     struct Envelope: Codable, Sendable {
@@ -70,13 +72,33 @@ struct CloudSyncPersistence: Sendable {
         return CKRecord(coder: unarchiver)
     }
 
-    static func cacheSystemFields(of record: CKRecord, in envelope: inout Envelope) {
+    static func nonEmptyEncryptedSecretFieldNames(in record: CKRecord) -> Set<String>? {
+        let names = Set(record.encryptedValues.allKeys().filter { key in
+            guard let value = record.encryptedValues[key] as? String else { return false }
+            return !value.isEmpty
+        })
+        return names.isEmpty ? nil : names
+    }
+
+    static func cacheSystemFields(
+        of record: CKRecord,
+        uploadedSecretFields: Set<String>? = nil,
+        in envelope: inout Envelope)
+    {
+        let secretFields: Set<String>? = if let uploadedSecretFields {
+            uploadedSecretFields.isEmpty ? nil : uploadedSecretFields
+        } else if record.recordType == SyncRecordType.providerIntent.rawValue {
+            self.nonEmptyEncryptedSecretFieldNames(in: record)
+        } else {
+            nil
+        }
         envelope.encodedSystemFields[record.recordID.recordName] = self.encodeSystemFields(of: record)
         envelope.recordMetadata[record.recordID.recordName] = RecordMetadata(
             recordType: record.recordType,
             schemaVersion: (record["schemaVersion"] as? NSNumber)?.intValue,
             editCount: (record["editCount"] as? NSNumber)?.int64Value,
-            modifiedAt: record["modifiedAt"] as? Date)
+            modifiedAt: record["modifiedAt"] as? Date,
+            uploadedSecretFields: secretFields)
     }
 
     static func defaultFileURL() -> URL {

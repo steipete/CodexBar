@@ -717,20 +717,33 @@ final class CloudSyncEngine: CKSyncEngineDelegate {
         includeSecrets: Bool,
         engine: CKSyncEngine) throws
     {
+        guard let record = try self.preparedProviderIntentRecord(for: config, includeSecrets: includeSecrets) else {
+            return
+        }
+        self.desiredRecords[record.recordID] = record
+        engine.state.add(pendingRecordZoneChanges: [.saveRecord(record.recordID)])
+    }
+
+    func preparedProviderIntentRecord(
+        for config: ProviderConfig,
+        includeSecrets: Bool) throws -> CKRecord?
+    {
         let intent = Self.providerIntentPayload(
             config: config,
             suppressedEnableIntents: self.persistenceEnvelope.suppressedEnableIntents)
         let payload = try CanonicalSyncJSON.string(intent)
         let recordID = self.recordID(named: ProviderIntentPayload.recordName(for: config.id))
         let record = self.record(type: .providerIntent, id: recordID)
-        let existingSecretKeys = Set(record.encryptedValues.allKeys())
+        let persistedSecretKeys = self.persistenceEnvelope.recordMetadata[recordID.recordName]?
+            .uploadedSecretFields ?? []
+        let existingSecretKeys = Set(record.encryptedValues.allKeys()).union(persistedSecretKeys)
         let secretFields = try ProviderIntentPayload.secretFields(
             for: config,
             includeSecrets: includeSecrets,
             previouslyUploadedFields: existingSecretKeys)
         let unchanged = (record["payload"] as? String) == payload
             && self.encryptedStringFields(record) == secretFields
-        guard !unchanged else { return }
+        guard !unchanged else { return nil }
 
         record["schemaVersion"] = CodexBarSyncSchema.currentVersion as CKRecordValue
         record["provider"] = config.id.rawValue as CKRecordValue
@@ -743,8 +756,7 @@ final class CloudSyncEngine: CKSyncEngineDelegate {
         for (key, value) in secretFields {
             record.encryptedValues[key] = value as CKRecordValue
         }
-        self.desiredRecords[recordID] = record
-        engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID)])
+        return record
     }
 
     nonisolated static func providerIntentPayload(
@@ -839,7 +851,15 @@ final class CloudSyncEngine: CKSyncEngineDelegate {
                     }
                     return nil
                 }
-                self.cacheSystemFields(record)
+                let uploadedSecrets: Set<String>? = if record.recordType == SyncRecordType.providerIntent.rawValue {
+                    CloudSyncPersistence.nonEmptyEncryptedSecretFieldNames(in: record)
+                        ?? self.desiredRecords[record.recordID]
+                        .flatMap(CloudSyncPersistence.nonEmptyEncryptedSecretFieldNames)
+                        ?? []
+                } else {
+                    nil
+                }
+                self.cacheSystemFields(record, uploadedSecretFields: uploadedSecrets)
                 self.desiredRecords.removeValue(forKey: record.recordID)
                 return record.recordID.recordName
             }
@@ -1222,8 +1242,11 @@ final class CloudSyncEngine: CKSyncEngineDelegate {
         CKRecord.ID(recordName: recordName, zoneID: Self.zoneID)
     }
 
-    private func cacheSystemFields(_ record: CKRecord) {
-        CloudSyncPersistence.cacheSystemFields(of: record, in: &self.persistenceEnvelope)
+    private func cacheSystemFields(_ record: CKRecord, uploadedSecretFields: Set<String>? = nil) {
+        CloudSyncPersistence.cacheSystemFields(
+            of: record,
+            uploadedSecretFields: uploadedSecretFields,
+            in: &self.persistenceEnvelope)
     }
 
     private func persistEnvelope() {

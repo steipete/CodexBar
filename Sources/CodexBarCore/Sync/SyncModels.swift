@@ -1,7 +1,10 @@
 import Foundation
 
 public enum CodexBarSyncSchema {
-    public static let currentVersion = 1
+    /// v2 moves `manualTokenField` secrets (such as StepFun's `Oasis-Token` stored in `region`)
+    /// out of plaintext `ProviderIntentPayload` into the encrypted `manualToken` field so v1
+    /// clients pause instead of clearing tokens when applying `region == nil`.
+    public static let currentVersion = 2
 }
 
 public enum SyncRecordType: String, Sendable {

@@ -43,6 +43,7 @@ DEFINE SCHEMA
         schemaVersion    INT64,
         apiKey           ENCRYPTED STRING,
         cookieHeader     ENCRYPTED STRING,
+        manualToken      ENCRYPTED STRING,
         secretKey        ENCRYPTED STRING,
         tokenAccounts    ENCRYPTED STRING,
         GRANT WRITE TO "_creator",
