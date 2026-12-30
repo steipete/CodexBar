@@ -44,6 +44,42 @@ struct MenuBarProgressBarTests {
     }
 
     @Test
+    func `estimated reset tokens mark only inferred resets`() {
+        let fixture = MenuBarLayoutRendererTests()
+        let renderer = MenuBarLayoutRenderer()
+        var inferred = fixture.data(provider: .opencodego)
+        inferred.quotaIsEstimated = true
+        let countdown = renderer.render(
+            layout: MenuBarLayout(lines: [[.resetCountdown]]),
+            data: inferred,
+            icon: nil,
+            options: fixture.options())
+        #expect(countdown.attributedTitle.string == "in ~2h")
+        #expect(countdown.accessibilityLabel == "Resets in ~2h")
+
+        let absolute = renderer.render(
+            layout: MenuBarLayout(lines: [[.windowResetAbsolute(window: .session)]]),
+            data: inferred,
+            icon: nil,
+            options: fixture.options(showWindowLabels: false))
+        let clock = UsageFormatter.resetDescription(
+            from: fixture.now.addingTimeInterval(3600),
+            now: fixture.now)
+        #expect(absolute.attributedTitle.string.contains("~\(clock)"))
+        #expect(absolute.accessibilityLabel.contains("~\(clock)"))
+
+        var serverReported = fixture.data(provider: .muse)
+        serverReported.quotaIsEstimated = true
+        let unmarked = renderer.render(
+            layout: MenuBarLayout(lines: [[.resetCountdown]]),
+            data: serverReported,
+            icon: nil,
+            options: fixture.options())
+        #expect(unmarked.attributedTitle.string == "in 2h")
+        #expect(unmarked.accessibilityLabel.contains("Resets in 2h"))
+    }
+
+    @Test
     func `automatic balance bars suppress duplicate resets including conditional branches`() {
         let fixture = MenuBarLayoutRendererTests()
         let renderer = MenuBarLayoutRenderer()

@@ -1003,6 +1003,7 @@ extension UsageMenuCardView.Model {
     }
 
     private static func quotaResetText(for window: RateWindow, input: Input) -> String? {
+        // Provider-specific by design: OpenCode Go prefixes locally inferred resets with ~.
         UsageFormatter.resetLine(
             for: window,
             style: input.resetTimeDisplayStyle,

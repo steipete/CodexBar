@@ -141,6 +141,7 @@ struct CLICardsRenderer {
             weeklyWorkDays: input.weeklyWorkDays,
             notes: input.notes)
         let brief = layout == .brief
+        // Provider-specific by design: OpenCode Go's rejected-key diagnostic includes recovery guidance.
         // Keep key recovery instructions visible in brief cards and wrap them on narrow terminals.
         let warning = provider == .opencodego ? input.diagnostic : nil
         let metrics = CLIRenderer.collectCardMetrics(

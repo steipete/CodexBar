@@ -439,6 +439,7 @@ struct ProviderMetricsInlineView: View {
                 .foregroundStyle(.secondary)
         } else {
             ForEach(self.model.metrics, id: \.id) { metric in
+                // Provider-specific by design: OpenCode Go's estimated reset text can wrap to two lines.
                 ProviderMetricInlineRow(
                     metric: metric,
                     resetLineLimit: self.provider == .opencodego ? 2 : 1,

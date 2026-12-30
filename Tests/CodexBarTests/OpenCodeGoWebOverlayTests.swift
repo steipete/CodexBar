@@ -295,7 +295,7 @@ struct OpenCodeGoWebOverlayTests {
                 let warning = try #require(result.diagnostic)
                 #expect(warning.contains("API key"))
                 #expect(warning.contains("Settings"))
-                #expect(!warning.contains("CLI"))
+                #expect(warning.contains("CLI login"))
                 #expect(!warning.contains("synthetic-key"))
             } else {
                 #expect(result.diagnostic == nil)
@@ -648,40 +648,6 @@ struct OpenCodeGoWebOverlayTests {
             #expect(result.usage.secondary?.usedPercent == 49.4)
             #expect(result.usage.tertiary?.usedPercent == 100)
             #expect(result.usage.dataConfidence == .estimated)
-        }
-    }
-
-    @Test(arguments: [false, true])
-    func `rejected key and stale cache allow one fresh browser read only when unscoped`(
-        workspaceOverride: Bool) async throws
-    {
-        try await self.withCachedCookie {
-            let calls = Recorder<String>()
-            let strategy = OpenCodeGoLocalUsageFetchStrategy(
-                cookieHeaderResolver: { _, allowCached in
-                    #expect(!workspaceOverride)
-                    #expect(!allowCached)
-                    return "auth=fresh"
-                },
-                localSnapshotLoader: { _ in Self.localEstimate() },
-                webUsageOverlayFetcher: { _, header in
-                    calls.append(header)
-                    if header != "auth=fresh" { throw OpenCodeGoUsageError.invalidCredentials }
-                    return Self.webUsage()
-                },
-                apiUsageOverlayFetcher: { _, _ in throw OpenCodeGoUsageError.invalidCredentials },
-                cliCredentialLoader: { _ in
-                    Issue.record("The configured account retains precedence")
-                    return nil
-                })
-            var env = ["OPENCODE_API_KEY": "synthetic-key"]
-            if workspaceOverride { env["CODEXBAR_OPENCODEGO_WORKSPACE_ID"] = "wrk_team" }
-            let result = try await strategy.fetch(self.makeContext(includeOptionalUsage: false, env: env))
-            let expected = workspaceOverride ? ["auth=cached-session"] : ["auth=cached-session", "auth=fresh"]
-            #expect(calls.values == expected)
-            #expect(result.sourceLabel == (workspaceOverride ? "local" : "local+web"))
-            #expect((result.usage.dataConfidence == .estimated) == workspaceOverride)
-            #expect(result.diagnostic == OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning)
         }
     }
 

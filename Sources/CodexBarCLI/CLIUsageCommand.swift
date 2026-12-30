@@ -41,6 +41,14 @@ struct UsageCommandOutput {
     var exitCode: ExitCode = .success
 }
 
+private struct CLIDiagnosticError: LocalizedError {
+    let message: String
+
+    var errorDescription: String? {
+        self.message
+    }
+}
+
 private struct UsageRenderInput {
     let provider: UsageProvider
     let accountLabel: String?
@@ -321,6 +329,15 @@ extension CodexBarCLI {
         }
     }
 
+    static func cliDiagnosticError(provider: UsageProvider, error: Error) -> Error {
+        guard let message = OpenCodeGoProviderDescriptor.cliDiagnostic(
+            for: provider,
+            diagnostic: error.localizedDescription),
+            message != error.localizedDescription
+        else { return error }
+        return CLIDiagnosticError(message: message)
+    }
+
     private static func usageFailure(
         provider: UsageProvider,
         account: (label: String?, cacheKey: String?) = (nil, nil),
@@ -331,6 +348,7 @@ extension CodexBarCLI {
         kind: CLIErrorKind = .provider,
         attempts: [ProviderFetchAttempt]? = nil) -> UsageCommandOutput
     {
+        let displayError = Self.cliDiagnosticError(provider: provider, error: error)
         var output = UsageCommandOutput()
         // Only completed provider attempts carry mapped exit codes and account-qualified diagnostics.
         output.exitCode = attempts == nil ? .failure : Self.mapError(error)
@@ -341,18 +359,18 @@ extension CodexBarCLI {
                 cacheAccountKey: account.cacheKey,
                 source: source.rawValue + command.sourceLabelSuffix,
                 status: status,
-                error: error,
+                error: displayError,
                 kind: kind))
         } else if command.cardLayout != nil {
             output.cardFailures.append(CLICardFailure(
                 provider: provider,
                 accountLabel: account.label,
-                message: error.localizedDescription))
+                message: displayError.localizedDescription))
         } else if !command.jsonOnly {
             if attempts != nil, let label = account.label {
-                Self.writeStderr("Error (\(provider.rawValue) - \(label)): \(error.localizedDescription)\n")
+                Self.writeStderr("Error (\(provider.rawValue) - \(label)): \(displayError.localizedDescription)\n")
             } else {
-                Self.writeStderr("Error: \(error.localizedDescription)\n")
+                Self.writeStderr("Error: \(displayError.localizedDescription)\n")
             }
             if let attempts,
                let summary = Self.kiloAutoFallbackSummary(provider: provider, sourceMode: source, attempts: attempts)
@@ -424,6 +442,22 @@ extension CodexBarCLI {
             usagePayload.ageSeconds = input.ageSeconds
             output.payload.append(usagePayload)
         }
+    }
+
+    private static func usageRenderDiagnosticAndNotes(
+        provider: UsageProvider,
+        sourceMode: ProviderSourceMode,
+        source: String,
+        usage: UsageSnapshot,
+        rawDiagnostic: String?) -> (diagnostic: String?, notes: [String])
+    {
+        let diagnostic = OpenCodeGoProviderDescriptor.cliDiagnostic(for: provider, diagnostic: rawDiagnostic)
+        let notes = Self.usageTextNotes(
+            provider: provider,
+            sourceMode: sourceMode,
+            resolvedSourceLabel: source,
+            dataConfidence: usage.dataConfidence) + (diagnostic.map { [$0] } ?? [])
+        return (diagnostic, notes)
     }
 
     private static func fetchUsageOutput(
@@ -527,11 +561,12 @@ extension CodexBarCLI {
                         ?? Self.detectVersion(for: provider, browserDetection: command.browserDetection))
                     : nil)
             let source = result.sourceLabel + command.sourceLabelSuffix
-            let notes = Self.usageTextNotes(
+            let (diagnostic, notes) = Self.usageRenderDiagnosticAndNotes(
                 provider: provider,
                 sourceMode: effectiveSourceMode,
-                resolvedSourceLabel: source,
-                dataConfidence: usage.dataConfidence) + (result.diagnostic.map { [$0] } ?? [])
+                source: source,
+                usage: usage,
+                rawDiagnostic: result.diagnostic)
 
             Self.appendUsageRenderOutput(
                 UsageRenderInput(
@@ -546,7 +581,7 @@ extension CodexBarCLI {
                     dashboard: dashboard,
                     effectiveSourceMode: effectiveSourceMode,
                     command: command,
-                    diagnostic: result.diagnostic,
+                    diagnostic: diagnostic,
                     notes: notes),
                 output: &output)
         case let .failure(error):

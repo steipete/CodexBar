@@ -94,6 +94,7 @@ enum MenuBarDisplayText {
         paceReservePositive: Bool = false,
         showUsed: Bool,
         estimated: Bool = false,
+        estimatedReset: Bool = false,
         resetTimeDisplayStyle: ResetTimeDisplayStyle = .countdown,
         showsResetTimeWhenExhausted: Bool = false,
         now: Date = .init()) -> String?
@@ -104,7 +105,11 @@ enum MenuBarDisplayText {
            percentWindow.remainingPercent <= 0
         {
             if let resetsAt = percentWindow.resetsAt, resetsAt > now {
-                return self.resetTimeText(window: percentWindow, style: resetTimeDisplayStyle, now: now)
+                return self.resetTimeText(
+                    window: percentWindow,
+                    style: resetTimeDisplayStyle,
+                    now: now,
+                    estimated: estimatedReset)
             }
             // Smart mode cannot replace an exhausted percentage unless the reset is concrete, future,
             // and schedulable. Preserve the quota signal in pace/both modes too; a pace from another
@@ -127,7 +132,11 @@ enum MenuBarDisplayText {
             return "\(percent) · \(paceText)"
         case .resetTime:
             guard let percentWindow else { return nil }
-            return self.resetTimeText(window: percentWindow, style: resetTimeDisplayStyle, now: now)
+            return self.resetTimeText(
+                window: percentWindow,
+                style: resetTimeDisplayStyle,
+                now: now,
+                estimated: estimatedReset)
                 ?? self.percentText(window: percentWindow, showUsed: showUsed, estimated: estimated)
         }
     }
@@ -136,10 +145,11 @@ enum MenuBarDisplayText {
     static func resetTimeText(
         window: RateWindow,
         style: ResetTimeDisplayStyle,
-        now: Date) -> String?
+        now: Date,
+        estimated: Bool = false) -> String?
     {
         if let resetsAt = window.resetsAt {
-            return "↻ \(self.formattedTime(resetsAt, style: style, now: now))"
+            return "↻ \(self.formattedTime(resetsAt, style: style, now: now, estimated: estimated))"
         }
         if let resetDescription = self.resetMetadataText(window.resetDescription) {
             return "↻ \(resetDescription)"
@@ -147,12 +157,18 @@ enum MenuBarDisplayText {
         return nil
     }
 
-    static func formattedTime(_ date: Date, style: ResetTimeDisplayStyle, now: Date) -> String {
+    static func formattedTime(
+        _ date: Date,
+        style: ResetTimeDisplayStyle,
+        now: Date,
+        estimated: Bool = false) -> String
+    {
         switch style {
         case .countdown, .combined:
-            UsageFormatter.resetCountdownDescription(from: date, now: now)
+            return UsageFormatter.resetCountdownDescription(from: date, now: now, estimated: estimated)
         case .absolute:
-            UsageFormatter.resetDescription(from: date, now: now)
+            let value = UsageFormatter.resetDescription(from: date, now: now)
+            return estimated ? "~\(value)" : value
         }
     }
 

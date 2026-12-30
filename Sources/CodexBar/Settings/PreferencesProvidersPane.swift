@@ -354,6 +354,7 @@ struct ProvidersPane: View {
         let preview = (self.store.userFacingError(for: provider) ?? full)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let prefix = preview.prefix(160)
+        // Provider-specific by design: OpenCode Go's rejected-key diagnostic is a warning, not a failed fetch.
         let isWarning = provider == .opencodego && self.store.error(for: provider) == nil
         return ProviderErrorDisplay(
             title: isWarning ? L("quota_warning_warning") : String(

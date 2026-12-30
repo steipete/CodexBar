@@ -455,6 +455,8 @@ public struct ProviderUsagePresentation: Sendable {
     public let legacyMenuBarShowsBalance: Bool
     public let requestedMenuBarLaneOrders: [ProviderMenuBarMetric: [ProviderUsageLane]]
     public let automaticSelectionPrioritizesExhaustedWindow: Bool
+    /// Whether `dataConfidence == .estimated` also means reset timestamps are locally inferred.
+    public let estimatedResetsAreInferred: Bool
     public let switcherUsesAutomaticMenuBarWindow: Bool
     public let secondaryGloballyCapsPrimary: Bool
     /// Longer quota lanes that must have room before the primary session lane is usable.
@@ -486,6 +488,7 @@ public struct ProviderUsagePresentation: Sendable {
         legacyMenuBarShowsBalance: Bool = true,
         requestedMenuBarLaneOrders: [ProviderMenuBarMetric: [ProviderUsageLane]] = [:],
         automaticSelectionPrioritizesExhaustedWindow: Bool = true,
+        estimatedResetsAreInferred: Bool = false,
         switcherUsesAutomaticMenuBarWindow: Bool = false,
         fallbackQuotaIDs: (primary: String, secondary: String, tertiary: String)? = nil,
         menuBarWindowResolver: @escaping MenuBarWindowResolver = { _ in .unhandled },
@@ -519,6 +522,7 @@ public struct ProviderUsagePresentation: Sendable {
         self.legacyMenuBarShowsBalance = legacyMenuBarShowsBalance
         self.requestedMenuBarLaneOrders = requestedMenuBarLaneOrders
         self.automaticSelectionPrioritizesExhaustedWindow = automaticSelectionPrioritizesExhaustedWindow
+        self.estimatedResetsAreInferred = estimatedResetsAreInferred
         self.switcherUsesAutomaticMenuBarWindow = switcherUsesAutomaticMenuBarWindow
         self.fallbackQuotaIDs = fallbackQuotaIDs
         self.menuBarWindowResolver = menuBarWindowResolver

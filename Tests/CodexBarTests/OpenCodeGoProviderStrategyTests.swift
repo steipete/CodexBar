@@ -79,6 +79,143 @@ struct OpenCodeGoProviderStrategyTests {
         }
     }
 
+    private struct StubWebFailure: ProviderFetchStrategy {
+        let id = "opencodego.web"
+        let kind: ProviderFetchKind = .web
+
+        func fetch(_: ProviderFetchContext) async throws -> ProviderFetchResult {
+            throw OpenCodeGoSettingsError.missingCookie
+        }
+    }
+
+    private final class TestSignal: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Void, Never>?
+        private var signaled = false
+
+        func signal() {
+            self.lock.lock()
+            self.signaled = true
+            let continuation = self.continuation
+            self.continuation = nil
+            self.lock.unlock()
+            continuation?.resume()
+        }
+
+        func wait() async {
+            await withCheckedContinuation { continuation in
+                self.lock.lock()
+                if self.signaled {
+                    self.lock.unlock()
+                    continuation.resume()
+                } else {
+                    self.continuation = continuation
+                    self.lock.unlock()
+                }
+            }
+        }
+    }
+
+    @Test
+    func `CLI rejected-key diagnostic names the terminal replacement command`() {
+        let diagnostic = OpenCodeGoProviderDescriptor.cliDiagnostic(
+            for: .opencodego,
+            diagnostic: OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning)
+
+        #expect(diagnostic == OpenCodeGoAPIUsageFetchStrategy.rejectedKeyCLIWarning)
+        #expect(diagnostic?.contains("codexbar config set-api-key --provider opencodego --stdin") == true)
+        #expect(OpenCodeGoProviderDescriptor.cliDiagnostic(for: .codex, diagnostic: "Other") == "Other")
+    }
+
+    @Test
+    func `rejected key survives a late local history failure before browser fallback`() async throws {
+        let settings = ProviderSettingsSnapshot.make(opencodego: .init(
+            cookieSource: .off,
+            manualCookieHeader: nil,
+            workspaceID: nil))
+        let context = self.makeContext(env: ["OPENCODE_API_KEY": "synthetic-key"], settings: settings)
+        let strategies = await OpenCodeGoProviderDescriptor.makeDescriptor().fetchPlan.pipeline
+            .resolveStrategies(context)
+        let web = try #require(strategies.last as? OpenCodeGoUsageFetchStrategy)
+        let historyScan = TestSignal()
+        let local = OpenCodeGoLocalUsageFetchStrategy(
+            localSnapshotLoader: { _ in
+                await historyScan.wait()
+                throw OpenCodeGoLocalUsageError.notDetected
+            },
+            apiUsageOverlayFetcher: { _, _ in
+                historyScan.signal()
+                throw OpenCodeGoUsageError.invalidCredentials
+            },
+            cliCredentialLoader: { _ in
+                Issue.record("A rejected key must not select the CLI account")
+                return nil
+            },
+            localHistoryJoinTimeout: .milliseconds(20))
+        let pipeline = ProviderFetchPipeline(
+            resolveStrategies: { _ in
+                [
+                    local,
+                    OpenCodeGoAPIUsageFetchStrategy(usageFetcher: { _, _ in throw URLError(.timedOut) }),
+                    StubWebSuccess(strategy: web),
+                ]
+            },
+            resolveFallbackError: OpenCodeGoProviderDescriptor.resolveFallbackError)
+        let outcome = await pipeline.fetch(context: context, provider: .opencodego)
+        let result = try outcome.result.get()
+
+        #expect(result.sourceLabel == "web")
+        #expect(result.diagnostic == OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning)
+    }
+
+    @Test
+    func `rejected key outranks a later cookie error when no fallback exists`() async {
+        let settings = ProviderSettingsSnapshot.make(opencodego: .init(
+            cookieSource: .off,
+            manualCookieHeader: nil,
+            workspaceID: nil))
+        let context = self.makeContext(env: ["OPENCODE_API_KEY": "synthetic-key"], settings: settings)
+        let pipeline = ProviderFetchPipeline(
+            resolveStrategies: { _ in
+                [
+                    OpenCodeGoLocalUsageFetchStrategy(
+                        localSnapshotLoader: { _ in throw OpenCodeGoLocalUsageError.notDetected }),
+                    OpenCodeGoAPIUsageFetchStrategy(usageFetcher: { _, _ in
+                        throw OpenCodeGoUsageError.invalidCredentials
+                    }),
+                    StubWebFailure(),
+                ]
+            },
+            resolveFallbackError: OpenCodeGoProviderDescriptor.resolveFallbackError)
+        let outcome = await pipeline.fetch(context: context, provider: .opencodego)
+
+        guard case let .failure(error) = outcome.result else {
+            Issue.record("Expected the rejected key to fail the fetch")
+            return
+        }
+        guard let rejection = error as? OpenCodeGoRejectedKeyError else {
+            Issue.record("Expected the rejected key to be surfaced, got \(error)")
+            return
+        }
+        #expect(rejection.diagnostic == OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning)
+    }
+
+    @Test
+    func `fallback error resolution prefers the rejected key wrapper`() {
+        let rejection = OpenCodeGoRejectedKeyError(
+            diagnostic: OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning)
+        let timeout = URLError(.timedOut)
+        let resolved = OpenCodeGoProviderDescriptor.resolveFallbackError(
+            previous: rejection,
+            current: OpenCodeGoUsageError.invalidCredentials)
+        #expect(resolved is OpenCodeGoRejectedKeyError)
+
+        let cookieFailure = OpenCodeGoProviderDescriptor.resolveFallbackError(
+            previous: OpenCodeGoUsageError.invalidCredentials,
+            current: timeout)
+        #expect(cookieFailure is URLError)
+    }
+
     @Test
     func `auto source tries web before local for selected token accounts`() async {
         let descriptor = OpenCodeGoProviderDescriptor.makeDescriptor()

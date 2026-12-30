@@ -355,6 +355,8 @@ struct UsageFormatterTests {
         #expect(line(.combined, at: now) == "Resets in ~10m (\(clock))")
         #expect(line(.absolute, at: now) == "Resets ~\(clock)")
         #expect(line(.countdown, at: reset) == "Resets ~now")
+        #expect(UsageFormatter.resetCountdownDescription(from: reset, now: now, estimated: true) == "in ~10m")
+        #expect(UsageFormatter.resetCountdownDescription(from: reset, now: now) == "in 10m")
     }
 
     @Test(arguments: ["zh-Hans", "en_US"])

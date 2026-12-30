@@ -93,8 +93,12 @@ public enum UsageFormatter {
         return String(format: "%.0f%%", clamped)
     }
 
-    public static func resetCountdownDescription(from date: Date, now: Date = .init()) -> String {
-        self.countdownDescription(from: date, now: now, relative: true)
+    public static func resetCountdownDescription(
+        from date: Date,
+        now: Date = .init(),
+        estimated: Bool = false) -> String
+    {
+        self.countdownDescription(from: date, now: now, relative: true, estimated: estimated)
     }
 
     /// The countdown without a leading preposition, for sentences that supply their own ("Runs out in %@").
@@ -102,31 +106,38 @@ public enum UsageFormatter {
         self.countdownDescription(from: date, now: now, relative: false)
     }
 
-    private static func countdownDescription(from date: Date, now: Date, relative: Bool) -> String {
+    private static func countdownDescription(
+        from date: Date,
+        now: Date,
+        relative: Bool,
+        estimated: Bool = false) -> String
+    {
         guard let totalMinutes = self.resetCountdownMinutes(from: date, now: now) else {
             return self.localized("Unknown")
         }
-        if totalMinutes == 0 { return relative ? self.localized("now") : "now" }
+        // Inferred resets mark the duration, keeping the preposition ("in ~2h", "~now") readable.
+        let marker = relative && estimated ? "~" : ""
+        if totalMinutes == 0 { return relative ? marker + self.localized("now") : "now" }
         let days = totalMinutes / (24 * 60)
         let hours = (totalMinutes / 60) % 24
         let minutes = totalMinutes % 60
         let prefix = relative ? "in " : ""
 
         if days > 0 {
-            if hours > 0 { return self.localized("\(prefix)%@d %@h", "\(days)", "\(hours)") }
+            if hours > 0 { return self.localized("\(prefix)%@d %@h", "\(marker)\(days)", "\(hours)") }
             if minutes > 0 {
                 guard relative else {
                     return "\(self.localized("%@d", "\(days)")) \(self.localized("%@m", "\(minutes)"))"
                 }
-                return self.localized("in %@d %@m", "\(days)", "\(minutes)")
+                return self.localized("in %@d %@m", "\(marker)\(days)", "\(minutes)")
             }
-            return self.localized("\(prefix)%@d", "\(days)")
+            return self.localized("\(prefix)%@d", "\(marker)\(days)")
         }
         if hours > 0 {
-            if minutes > 0 { return self.localized("\(prefix)%@h %@m", "\(hours)", "\(minutes)") }
-            return self.localized("\(prefix)%@h", "\(hours)")
+            if minutes > 0 { return self.localized("\(prefix)%@h %@m", "\(marker)\(hours)", "\(minutes)") }
+            return self.localized("\(prefix)%@h", "\(marker)\(hours)")
         }
-        return self.localized("\(prefix)%@m", "\(totalMinutes)")
+        return self.localized("\(prefix)%@m", "\(marker)\(totalMinutes)")
     }
 
     private static func resetCountdownMinutes(from date: Date, now: Date) -> Int? {

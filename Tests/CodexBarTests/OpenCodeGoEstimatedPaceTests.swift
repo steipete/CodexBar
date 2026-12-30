@@ -47,8 +47,20 @@ struct OpenCodeGoEstimatedPaceTests {
     }
 
     @Test
+    func `CLI failure diagnostic maps the rejected key wrapper to the terminal command`() {
+        let rejection = OpenCodeGoRejectedKeyError(
+            diagnostic: OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning)
+        let mapped = CodexBarCLI.cliDiagnosticError(provider: .opencodego, error: rejection)
+        #expect(mapped.localizedDescription == OpenCodeGoAPIUsageFetchStrategy.rejectedKeyCLIWarning)
+
+        let timeout = URLError(.timedOut)
+        let unchanged = CodexBarCLI.cliDiagnosticError(provider: .opencodego, error: timeout)
+        #expect(unchanged.localizedDescription == timeout.localizedDescription)
+    }
+
+    @Test
     func `rejected key warning wraps in narrow cards without hiding usage`() {
-        let warning = OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning
+        let warning = OpenCodeGoAPIUsageFetchStrategy.rejectedKeyCLIWarning
         let input = CLICardBuildInput(
             provider: .opencodego,
             snapshot: OpenCodeGoPaceTestSupport.snapshot(confidence: .estimated),
@@ -72,6 +84,9 @@ struct OpenCodeGoEstimatedPaceTests {
             rows: rows, failures: [], terminalWidth: 48, useColor: false, now: input.now)
         for output in [full, summary] {
             #expect(output.contains("API key rejected"))
+            #expect(output.contains("codexbar"))
+            #expect(output.contains("set-api-key"))
+            #expect(output.contains("--stdin"))
             #expect(output.components(separatedBy: "OPENCODE_API_KEY").count == 2)
         }
     }
