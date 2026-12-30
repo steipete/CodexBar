@@ -16,6 +16,34 @@ enum MiniMaxLocalStorageImporter {
         browserDetection: BrowserDetection,
         logger: @escaping (String) -> Void) -> (tokens: [TokenInfo], groupIDs: [String: String])
     {
+        self.importCredentials(
+            origins: self.origins,
+            domainTokens: MiniMaxAPIRegion.allCases.flatMap(\.localStorageDomainTokens),
+            indexedDBStorage: self.indexedDBStorage,
+            browserDetection: browserDetection,
+            logger: logger)
+    }
+
+    static func importCredentials(
+        region: MiniMaxAPIRegion,
+        browserDetection: BrowserDetection,
+        logger: @escaping (String) -> Void) -> (tokens: [TokenInfo], groupIDs: [String: String])
+    {
+        self.importCredentials(
+            origins: region.localStorageOrigins,
+            domainTokens: region.localStorageDomainTokens,
+            indexedDBStorage: self.indexedDBStorage(for: region),
+            browserDetection: browserDetection,
+            logger: logger)
+    }
+
+    private static func importCredentials(
+        origins: [String],
+        domainTokens: [String],
+        indexedDBStorage: ChromiumLocalStorageDiscovery.Storage,
+        browserDetection: BrowserDetection,
+        logger: @escaping (String) -> Void) -> (tokens: [TokenInfo], groupIDs: [String: String])
+    {
         let log: (String) -> Void = { logger("[minimax-storage] \($0)") }
         var tokens: [TokenInfo] = []
         var groupIDs: [String: String] = [:]
@@ -28,7 +56,11 @@ enum MiniMaxLocalStorageImporter {
         let local = self.storageCandidates(browserDetection: browserDetection, storage: .localStorage)
         if !local.isEmpty { log("Chrome local storage candidates: \(local.count)") }
         for candidate in local {
-            let snapshot = self.readLocalStorage(from: candidate.url, logger: log)
+            let snapshot = self.readLocalStorage(
+                from: candidate.url,
+                origins: origins,
+                domainTokens: domainTokens,
+                logger: log)
             // A profile without local tokens can still supply a group for a later storage fallback.
             if let id = snapshot.groupID, groupIDs[candidate.label] == nil {
                 groupIDs[candidate.label] = id
@@ -55,27 +87,26 @@ enum MiniMaxLocalStorageImporter {
                 }
             }
         }
-        fallback(.sessionStorage, name: "session storage", read: self.readSessionStorageTokens)
-        fallback(self.indexedDBStorage, name: "IndexedDB", read: self.readIndexedDBTokens)
+        fallback(.sessionStorage, name: "session storage") { url, logger in
+            self.readSessionStorageTokens(from: url, origins: origins, logger: logger)
+        }
+        fallback(indexedDBStorage, name: "IndexedDB", read: self.readIndexedDBTokens)
         if tokens.isEmpty { log("No MiniMax access token found in browser storage") }
         return (tokens, groupIDs)
     }
 
     // MARK: - Chromium storage discovery
 
-    private static let origins = [
-        "https://platform.minimax.io",
-        "https://www.minimax.io",
-        "https://minimax.io",
-        "https://platform.minimax.cn",
-        "https://www.minimax.cn",
-        "https://minimax.cn",
-        "https://platform.minimaxi.com",
-        "https://www.minimaxi.com",
-        "https://minimaxi.com",
-    ]
-    static let indexedDBStorage = ChromiumLocalStorageDiscovery.Storage.indexedDB(
-        originPrefixes: Self.origins.map { $0.replacingOccurrences(of: "://", with: "_") + "_" })
+    private static let origins = MiniMaxAPIRegion.allCases.flatMap(\.localStorageOrigins)
+    static let indexedDBStorage = Self.indexedDBStorage(origins: Self.origins)
+
+    static func indexedDBStorage(for region: MiniMaxAPIRegion) -> ChromiumLocalStorageDiscovery.Storage {
+        self.indexedDBStorage(origins: region.localStorageOrigins)
+    }
+
+    private static func indexedDBStorage(origins: [String]) -> ChromiumLocalStorageDiscovery.Storage {
+        .indexedDB(originPrefixes: origins.map { $0.replacingOccurrences(of: "://", with: "_") + "_" })
+    }
 
     static func storageCandidates(
         browserDetection: BrowserDetection,
@@ -98,10 +129,12 @@ enum MiniMaxLocalStorageImporter {
 
     private static func readLocalStorage(
         from levelDBURL: URL,
+        origins: [String],
+        domainTokens: [String],
         logger: ((String) -> Void)? = nil) -> LocalStorageSnapshot
     {
         var entries: [SweetCookieKit.ChromiumLocalStorageEntry] = []
-        for origin in self.origins {
+        for origin in origins {
             entries.append(contentsOf: SweetCookieKit.ChromiumLocalStorageReader.readEntries(
                 for: origin,
                 in: levelDBURL,
@@ -131,9 +164,9 @@ enum MiniMaxLocalStorageImporter {
             let candidateEntries = textEntries.filter { entry in
                 let key = entry.key.lowercased()
                 let value = entry.value.lowercased()
-                return key.contains("minimax.io") || value.contains("minimax.io") ||
-                    key.contains("minimaxi.com") || value.contains("minimaxi.com") ||
-                    key.contains("minimax.cn") || value.contains("minimax.cn")
+                return domainTokens.contains { token in
+                    key.contains(token) || value.contains(token)
+                }
             }
             if !candidateEntries.isEmpty {
                 logger?("[minimax-storage] Local storage text entries: \(candidateEntries.count)")
@@ -178,6 +211,7 @@ enum MiniMaxLocalStorageImporter {
 
     private static func readSessionStorageTokens(
         from levelDBURL: URL,
+        origins: [String],
         logger: ((String) -> Void)? = nil) -> [String]
     {
         let entries = SweetCookieKit.ChromiumLocalStorageReader.readTextEntries(
@@ -185,7 +219,7 @@ enum MiniMaxLocalStorageImporter {
             logger: logger)
         guard !entries.isEmpty else { return [] }
 
-        let mapIDs = self.sessionStorageMapIDs(in: entries, logger: logger)
+        let mapIDs = self.sessionStorageMapIDs(in: entries, origins: origins, logger: logger)
         if mapIDs.isEmpty {
             logger?("[minimax-storage] No MiniMax session storage namespaces found")
             return []
@@ -236,11 +270,12 @@ enum MiniMaxLocalStorageImporter {
 
     private static func sessionStorageMapIDs(
         in entries: [SweetCookieKit.ChromiumLevelDBTextEntry],
+        origins: [String],
         logger: ((String) -> Void)? = nil) -> Set<Int>
     {
         var mapIDs = Set<Int>()
         for entry in entries where entry.key.hasPrefix("namespace-") {
-            if self.origins.contains(where: entry.key.localizedCaseInsensitiveContains),
+            if origins.contains(where: entry.key.localizedCaseInsensitiveContains),
                let mapID = Int(entry.value.trimmingCharacters(in: .whitespacesAndNewlines))
             {
                 mapIDs.insert(mapID)

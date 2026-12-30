@@ -75,6 +75,27 @@ public struct MiniMaxSettingsReader: Sendable {
             SettingsValue.cleaned(environment[self.billingHistoryURLKey]),
             policy: .init(requireProviderOwned: environment[self.requireProviderEndpointOverridesKey]))
     }
+
+    public static func effectiveRegion(
+        configuredRegion: MiniMaxAPIRegion = .global,
+        environment: [String: String] = ProcessInfo.processInfo.environment) -> MiniMaxAPIRegion
+    {
+        if let region = self.codingPlanURL(environment: environment).flatMap(MiniMaxAPIRegion.matching) {
+            return region
+        }
+        if let region = self.remainsURL(environment: environment).flatMap(MiniMaxAPIRegion.matching) {
+            return region
+        }
+        if let host = self.hostOverride(environment: environment),
+           let region = MiniMaxAPIRegion.matching(host: host)
+        {
+            return region
+        }
+        if let region = self.billingHistoryURL(environment: environment).flatMap(MiniMaxAPIRegion.matching) {
+            return region
+        }
+        return configuredRegion
+    }
 }
 
 public enum MiniMaxSettingsError: LocalizedError, Sendable {

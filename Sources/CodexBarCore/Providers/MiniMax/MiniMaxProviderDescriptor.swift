@@ -203,6 +203,12 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .web
     private static let log = CodexBarLog.logger(LogCategories.provider(.minimax, scope: "web"))
 
+    static func effectiveRegion(context: ProviderFetchContext) -> MiniMaxAPIRegion {
+        MiniMaxSettingsReader.effectiveRegion(
+            configuredRegion: context.settings?.minimax?.apiRegion ?? .global,
+            environment: context.env)
+    }
+
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         if MiniMaxProviderDescriptor
             .cookieOverride(environment: context.env, settings: context.settings?.minimax) != nil
@@ -210,8 +216,10 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
             return true
         }
         guard (context.settings?.minimax?.cookieSource ?? .auto) == .auto else { return false }
+        let region = Self.effectiveRegion(context: context)
+        let cacheScope = region.cookieCacheScope
         #if os(macOS)
-        if let cached = CookieHeaderCache.load(provider: .minimax),
+        if let cached = CookieHeaderCache.load(provider: .minimax, scope: cacheScope),
            !cached.cookieHeader.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         {
             return true
@@ -219,15 +227,16 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
         guard Self.allowsBrowserCookieImport(context: context) else {
             return false
         }
-        return MiniMaxCookieImporter.hasSession(browserDetection: context.browserDetection)
+        return MiniMaxCookieImporter.hasSession(region: region, browserDetection: context.browserDetection)
         #else
+        _ = (region, cacheScope)
         return false
         #endif
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let fetchContext = FetchContext(
-            region: context.settings?.minimax?.apiRegion ?? .global,
+            region: Self.effectiveRegion(context: context),
             environment: context.env,
             includeBillingHistory: context.includeOptionalUsage)
         if let override = MiniMaxProviderDescriptor.cookieOverride(
@@ -249,10 +258,13 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
             throw MiniMaxSettingsError.missingCookie
         }
         #if os(macOS)
-        let tokenContext = Self.loadTokenContext(browserDetection: context.browserDetection)
+        let cacheScope = fetchContext.region.cookieCacheScope
+        let tokenContext = Self.loadTokenContext(
+            region: fetchContext.region,
+            browserDetection: context.browserDetection)
 
         var lastError: Error = MiniMaxSettingsError.missingCookie
-        if let cached = CookieHeaderCache.load(provider: .minimax),
+        if let cached = CookieHeaderCache.load(provider: .minimax, scope: cacheScope),
            !cached.cookieHeader.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         {
             do {
@@ -266,12 +278,13 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
             } catch {
                 guard Self.shouldTryNextBrowser(for: error) else { throw error }
                 lastError = error
-                CookieHeaderCache.clear(provider: .minimax)
+                CookieHeaderCache.clear(provider: .minimax, scope: cacheScope)
             }
         }
 
         guard Self.allowsBrowserCookieImport(context: context) else { throw lastError }
         let sessions = (try? MiniMaxCookieImporter.sessionCandidates(
+            region: fetchContext.region,
             browserDetection: context.browserDetection)) ?? AnySequence([])
 
         for session in sessions {
@@ -284,6 +297,7 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
                     fetchContext: fetchContext)
                 CookieHeaderCache.store(
                     provider: .minimax,
+                    scope: cacheScope,
                     cookieHeader: session.cookieHeader,
                     sourceLabel: session.sourceLabel)
                 return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "web")
@@ -328,10 +342,15 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
         return label
     }
 
-    private static func loadTokenContext(browserDetection: BrowserDetection) -> TokenContext {
+    private static func loadTokenContext(
+        region: MiniMaxAPIRegion,
+        browserDetection: BrowserDetection) -> TokenContext
+    {
         #if os(macOS)
         let (accessTokens, groupIDs) = MiniMaxLocalStorageImporter.importCredentials(
-            browserDetection: browserDetection, logger: { Self.log.debug($0) })
+            region: region,
+            browserDetection: browserDetection,
+            logger: { Self.log.debug($0) })
         var tokensByLabel: [String: [String]] = [:]
         var groupIDByLabel: [String: String] = [:]
         for token in accessTokens {
