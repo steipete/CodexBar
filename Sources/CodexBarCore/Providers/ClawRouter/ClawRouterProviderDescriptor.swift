@@ -15,6 +15,23 @@ public enum ClawRouterProviderDescriptor {
         environmentKey: ClawRouterSettingsReader.apiKeyEnvironmentKey,
         missingCredentialMessage: { _ in ClawRouterSettingsReader.missingCredentialsMessage },
         additionalProjections: [.enterpriseHost(ClawRouterSettingsReader.baseURLEnvironmentKey)],
+        configValidator: { config in
+            guard let raw = config.sanitizedEnterpriseHost else { return [] }
+            do {
+                try ClawRouterSettingsReader.validateEndpointOverride(environment: [
+                    ClawRouterSettingsReader.baseURLEnvironmentKey: raw,
+                ])
+                return []
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? "Invalid ClawRouter base URL."
+                return [CodexBarConfigIssue(
+                    severity: .error,
+                    provider: .clawrouter,
+                    field: "enterpriseHost",
+                    code: "invalid_enterprise_host",
+                    message: message)]
+            }
+        },
         config: ProviderConfigCapabilities(supportsEnterpriseHost: true),
         presentation: ProviderUsagePresentation(costPresenter: { _ in
             ProviderCostPresentation(showsGenericFallback: false, menuCardStyle: .clawRouter)
