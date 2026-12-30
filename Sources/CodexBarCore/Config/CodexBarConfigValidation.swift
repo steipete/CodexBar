@@ -133,6 +133,7 @@ public enum CodexBarConfigValidator {
         let supportedSources = descriptor.fetchPlan.sourceModes
         let supportsWeb = supportedSources.contains(.auto) || supportedSources.contains(.web)
         let supportsAPI = supportedSources.contains(.api)
+        let tokenField = descriptor.credentials?.manualTokenField
 
         if let source = entry.source, !supportedSources.contains(source) {
             report(
@@ -141,7 +142,7 @@ public enum CodexBarConfigValidator {
                 severity: .error,
                 "Source \(source.rawValue) is not supported for \(provider.rawValue).")
         }
-        if self.isSet(entry.apiKey), !supportsAPI {
+        if self.isSet(entry.apiKey), !supportsAPI, tokenField == nil {
             report(
                 "apiKey",
                 code: "api_key_unused",
@@ -174,7 +175,9 @@ public enum CodexBarConfigValidator {
                 code: "cookie_header_unused",
                 "cookieHeader is set but \(provider.rawValue) does not use web cookies.")
         }
-        if entry.cookieSource == .manual, !self.isSet(entry.cookieHeader) {
+        let manualToken = entry[keyPath: tokenField ?? \ProviderConfig.cookieHeader]
+        let hasManualToken = self.isSet(manualToken) || (provider == .stepfun && entry.stepfunLegacyToken != nil)
+        if entry.cookieSource == .manual, !hasManualToken {
             report(
                 "cookieHeader",
                 code: "cookie_header_missing",
@@ -189,7 +192,7 @@ public enum CodexBarConfigValidator {
 
         issues.append(contentsOf: descriptor.credentials?.validateConfig(entry) ?? [])
 
-        if self.isSet(entry.region), descriptor.credentials?.usesRegion != true {
+        if self.isSet(entry.region), descriptor.credentials?.usesRegion != true, tokenField != \ProviderConfig.region {
             report(
                 "region",
                 code: "region_unused",

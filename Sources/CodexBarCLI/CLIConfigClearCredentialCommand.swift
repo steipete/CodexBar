@@ -24,8 +24,9 @@ extension CodexBarCLI {
             cookie: values.flags.contains("cookie"))
 
         let store = CodexBarConfigStore()
+        let loaded = Self.loadConfig(output: output)
         let (config, cleared) = Self.configClearingCredential(
-            Self.loadConfig(output: output),
+            loaded,
             provider: provider,
             fields: fields)
         // Nothing stored means nothing to write; a missing config file stays missing.
@@ -34,6 +35,13 @@ extension CodexBarCLI {
                 try store.save(config)
             } catch {
                 Self.exit(code: .failure, message: error.localizedDescription, output: output, kind: .config)
+            }
+            if provider == .stepfun, cleared.contains(.apiKey),
+               let previous = loaded.normalized().providerConfig(for: .stepfun)
+            {
+                for region in StepFunRegion.allCases {
+                    CookieHeaderCache.clear(provider: .stepfun, scope: previous.stepfunCacheScope(for: region))
+                }
             }
         }
 
@@ -70,22 +78,41 @@ extension CodexBarCLI {
         guard var providerConfig = updated.providerConfig(for: provider.instanceID) else { return (updated, []) }
         var cleared: [ConfigCredentialField] = []
         let tokenField = providerConfig.manualTokenField
-        if fields.contains(.apiKey), providerConfig.apiKey != nil {
-            // The paired password must never become a legacy manual token after clearing its username.
-            if tokenField != nil { providerConfig.cookieHeader = nil }
-            providerConfig.apiKey = nil
-            // Provider-specific by design: Settings drops Moonshot's key-bound region together with the key.
-            if provider == .moonshot {
-                providerConfig.apiKeyRegion = nil
+        if fields.contains(.apiKey) {
+            let hasStepFunLogin = provider == .stepfun && (
+                providerConfig.apiKey != nil
+                    || providerConfig.stepfunPassword != nil
+                    || (providerConfig.stepfunPasswordOwnerRegion != nil && providerConfig.cookieHeader != nil))
+            if provider == .stepfun ? hasStepFunLogin : providerConfig.apiKey != nil {
+                if provider == .stepfun {
+                    providerConfig.apiKey = nil
+                    providerConfig.stepfunPassword = nil
+                    for region in StepFunRegion.allCases {
+                        providerConfig.rotateStepFunSessionScope(for: region)
+                    }
+                } else {
+                    // The paired password must never become a legacy manual token after clearing its username.
+                    if tokenField != nil { providerConfig.cookieHeader = nil }
+                    providerConfig.apiKey = nil
+                    // Provider-specific by design: Settings drops Moonshot's key-bound region together with the key.
+                    if provider == .moonshot {
+                        providerConfig.apiKeyRegion = nil
+                    }
+                }
+                cleared.append(.apiKey)
             }
-            cleared.append(.apiKey)
         }
         if fields.contains(.cookieHeader) {
             if let tokenField, providerConfig[keyPath: tokenField] != nil {
                 providerConfig[keyPath: tokenField] = nil
                 cleared.append(.cookieHeader)
             }
-            if tokenField == nil || providerConfig.apiKey == nil, providerConfig.cookieHeader != nil {
+            let canClearCookieHeader: Bool = if provider == .stepfun {
+                providerConfig.stepfunLegacyToken != nil
+            } else {
+                tokenField == nil || providerConfig.apiKey == nil
+            }
+            if canClearCookieHeader, providerConfig.cookieHeader != nil {
                 providerConfig.cookieHeader = nil
                 if !cleared.contains(.cookieHeader) { cleared.append(.cookieHeader) }
             }

@@ -43,11 +43,23 @@ extension ProviderConfig {
     /// An older in-flight login can still write to its old scope after deletion.
     package mutating func invalidateStepFunSession(for region: StepFunRegion) {
         CookieHeaderCache.clear(provider: .stepfun, scope: self.stepfunCacheScope(for: region))
+        self.rotateStepFunSessionScope(for: region)
+    }
+
+    package mutating func rotateStepFunSessionScope(for region: StepFunRegion) {
         self.setExtensionValue(UUID(), forKey: "stepfunSession-\(region.rawValue)")
     }
 
+    package var stepfunPasswordOwnerRegion: StepFunRegion? {
+        if let storedOwner = self.extensionValue(StepFunRegion.self, forKey: "stepfunPasswordRegion") {
+            return storedOwner
+        }
+        guard self.sanitizedCookieHeader != nil, self.sanitizedAPIKey != nil else { return nil }
+        return .chinaMainland
+    }
+
     /// Only the old CLI stored a manual token in the password slot.
-    var stepfunLegacyToken: String? {
+    package var stepfunLegacyToken: String? {
         guard self.cookieSource == .manual, self.sanitizedAPIKey == nil,
               self.extensionValues["stepfunPasswordRegion"] == nil else { return nil }
         return self.sanitizedCookieHeader
