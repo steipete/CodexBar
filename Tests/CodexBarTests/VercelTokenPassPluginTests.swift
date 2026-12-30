@@ -77,6 +77,14 @@ struct VercelTokenPassPluginTests {
         #expect(extras.first?.title == "Token Pass monthly")
     }
 
+    @Test
+    func `monthly quota is offered as a named menu bar layout extra`() {
+        let descriptor = ProviderDescriptorRegistry.descriptor(for: .vercel)
+        #expect(descriptor.menuBarMetrics.namedExtras["token-pass-monthly"] == "Token Pass monthly")
+        #expect(descriptor.menuBarMetrics.namedExtraShortLabels["token-pass-monthly"] == "M")
+        #expect(descriptor.menuBarMetrics.supported == [.automatic])
+    }
+
     @Test(arguments: BundledPluginTestSupport.engines)
     func `monthly quota reports when the five-hour window is absent`(
         engine: ProviderPluginEngineKind) async throws

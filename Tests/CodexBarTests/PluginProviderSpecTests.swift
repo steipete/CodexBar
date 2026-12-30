@@ -156,7 +156,10 @@ struct PluginProviderSpecTests {
     @Test
     func `custom budgets and settings destinations stay explicit`() {
         #expect(AtlasCloudProviderDescriptor.descriptor.menuBarMetrics == .automaticOnly)
-        #expect(VercelProviderDescriptor.descriptor.menuBarMetrics == .automaticOnly)
+        let vercelMetrics = VercelProviderDescriptor.descriptor.menuBarMetrics
+        #expect(vercelMetrics.supported == [.automatic])
+        #expect(vercelMetrics.namedExtras["token-pass-monthly"] == "Token Pass monthly")
+        #expect(vercelMetrics.namedExtraShortLabels["token-pass-monthly"] == "M")
         #expect(DeepInfraProviderDescriptor.spec.timeout == 145)
         #expect(ZenMuxProviderDescriptor.spec.timeout == 35)
         #expect(DevPassProviderDescriptor.spec.apiKeyField?.action?.url == "https://devpass.llmgateway.io/dashboard")

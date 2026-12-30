@@ -32,7 +32,8 @@ monthly reset date, and, when present, the fixed 5-hour window's used / limit am
 decimal string and `remaining` is known, a **Monthly usage** row and a **Token Pass monthly** window show how much of
 the grant is used (`granted - remaining`). If either amount is missing or `granted` is not a finite positive decimal
 string, those monthly figures are omitted and the rest of the Token Pass section still appears. That window does not
-trigger weekly quota warnings. The 5-hour window is
+trigger weekly quota warnings. The monthly window is also available as a **Token Pass monthly** named extra in the menu
+bar layout, with the compact tag `M`. The 5-hour window is
 the primary quota. Its available percentage is capped by the remaining monthly credit when known. For example,
 with $1 left for the month, at most 25% of a $4 window is available. When monthly credit limits availability,
 the countdown shows the monthly reset. Otherwise it uses `window.resets_at`. The detail row keeps the actual

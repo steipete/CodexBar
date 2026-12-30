@@ -2755,6 +2755,35 @@ struct MenuBarLayoutRendererTests {
         }
     }
 
+    @Test
+    func `Token Pass monthly is a named menu bar extra with a compact tag`() {
+        let monthly = NamedRateWindow(
+            id: VercelProviderDescriptor.tokenPassMonthlyWindowID,
+            title: "Token Pass monthly",
+            window: RateWindow(
+                usedPercent: 4,
+                windowMinutes: nil,
+                resetsAt: self.now.addingTimeInterval(24 * 60 * 60),
+                resetDescription: "$0.80 / $20.00"))
+        let snapshot = UsageSnapshot(
+            primary: RateWindow(usedPercent: 25, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
+            secondary: nil,
+            extraRateWindows: [monthly],
+            updatedAt: self.now)
+        let windows = MenuBarLayoutNamedExtra.windows(provider: .vercel, snapshot: snapshot)
+        #expect(windows.map(\.id) == [VercelProviderDescriptor.tokenPassMonthlyWindowID])
+        let token = MenuBarLayoutToken.extraPercent(id: VercelProviderDescriptor.tokenPassMonthlyWindowID)
+        #expect(token.editorLabel(provider: .vercel, snapshot: snapshot) == "Token Pass monthly %")
+        let layout = MenuBarLayout(lines: [[.percent(window: .session)], [token]])
+        let rendered = MenuBarLayoutRenderer().render(
+            layout: layout,
+            data: self.data(provider: .vercel, extraRateWindows: windows.map(MenuBarLayoutRenderExtra.init)),
+            icon: nil,
+            options: self.options(showUsed: false))
+        #expect(rendered.attributedTitle.string == "5h 75%\nM 96%")
+        #expect(rendered.accessibilityLabel.contains("Token Pass monthly 96%"))
+    }
+
     private static var missingData: MenuBarLayoutRenderData {
         MenuBarLayoutRenderData(
             provider: .codex,
