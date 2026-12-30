@@ -198,6 +198,77 @@ struct ConfigValidationTests {
     }
 
     @Test
+    func `clawrouter validates enterpriseHost as HTTPS without credentials`() {
+        for host in ["https://router.example.com", "router.example.com/v1"] {
+            var config = CodexBarConfig.makeDefault()
+            config.setProviderConfig(ProviderConfig(
+                id: .clawrouter,
+                source: .api,
+                apiKey: "fixture",
+                enterpriseHost: host))
+            let invalidHostIssue = CodexBarConfigValidator.validate(config).first { issue in
+                issue.provider == .clawrouter && issue.code == "invalid_enterprise_host"
+            }
+
+            #expect(invalidHostIssue == nil)
+        }
+        for host in ["http://router.example.com", "https://user:pass@router.example.com"] {
+            var config = CodexBarConfig.makeDefault()
+            config.setProviderConfig(ProviderConfig(
+                id: .clawrouter,
+                source: .api,
+                apiKey: "fixture",
+                enterpriseHost: host))
+            let invalidHostIssue = CodexBarConfigValidator.validate(config).first { issue in
+                issue.provider == .clawrouter &&
+                    issue.field == "enterpriseHost" &&
+                    issue.code == "invalid_enterprise_host" &&
+                    issue.severity == .error
+            }
+
+            #expect(invalidHostIssue != nil)
+        }
+    }
+
+    @Test
+    func `aixy validates enterpriseHost allowing HTTPS and loopback or private HTTP`() {
+        for host in ["https://aixy.example.com/v1", "http://localhost:8080", "http://192.168.1.2:8080"] {
+            var config = CodexBarConfig.makeDefault()
+            config.setProviderConfig(ProviderConfig(
+                id: .aixy,
+                source: .api,
+                apiKey: "fixture",
+                enterpriseHost: host))
+            let invalidHostIssue = CodexBarConfigValidator.validate(config).first { issue in
+                issue.provider == .aixy && issue.code == "invalid_enterprise_host"
+            }
+
+            #expect(invalidHostIssue == nil)
+        }
+        for host in [
+            "http://aixy.example.com",
+            "https://user:pass@aixy.example.com",
+            "https://aixy.example.com?key=secret",
+            "https://aixy.example.com/#fragment",
+        ] {
+            var config = CodexBarConfig.makeDefault()
+            config.setProviderConfig(ProviderConfig(
+                id: .aixy,
+                source: .api,
+                apiKey: "fixture",
+                enterpriseHost: host))
+            let invalidHostIssue = CodexBarConfigValidator.validate(config).first { issue in
+                issue.provider == .aixy &&
+                    issue.field == "enterpriseHost" &&
+                    issue.code == "invalid_enterprise_host" &&
+                    issue.severity == .error
+            }
+
+            #expect(invalidHostIssue != nil)
+        }
+    }
+
+    @Test
     func `warns on unsupported token accounts`() {
         let accounts = ProviderTokenAccountData(
             version: 1,

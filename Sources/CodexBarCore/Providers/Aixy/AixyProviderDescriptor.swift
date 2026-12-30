@@ -22,6 +22,21 @@ public enum AixyProviderDescriptor {
             injection: .environment(key: AixySettingsReader.apiKeyEnvironmentKey),
             requiresManualCookieSource: false,
             cookieName: nil),
+        configValidator: { config in
+            guard let raw = config.sanitizedEnterpriseHost,
+                  AixySettingsReader.baseURL(environment: [
+                      AixySettingsReader.baseURLEnvironmentKey: raw,
+                  ]) == nil
+            else { return [] }
+            return [CodexBarConfigIssue(
+                severity: .error,
+                provider: .aixy,
+                field: "enterpriseHost",
+                code: "invalid_enterprise_host",
+                message:
+                "Set AIXY_BASE_URL to an HTTPS URL, or HTTP on loopback/private networks, " +
+                    "without embedded credentials.")]
+        },
         menuBarMetrics: .automaticOnly,
         presentation: ProviderUsagePresentation(
             costPresenter: { _ in ProviderCostPresentation(menuCardStyle: .apiSpend) },

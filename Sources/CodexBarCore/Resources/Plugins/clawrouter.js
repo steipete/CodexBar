@@ -60,11 +60,14 @@ defineProvider({
       const match = windowKey.match(/(\d{4})-(\d{2})$/);
       if (!match) return null;
       let year = Number(match[1]);
-      let month = Number(match[2]) + 1;
+      const rawMonth = Number(match[2]);
+      if (rawMonth < 1 || rawMonth > 12 || year < 1970 || year > 9999) return null;
+      let month = rawMonth + 1;
       if (month === 13) {
         year += 1;
         month = 1;
       }
+      if (year > 9999) return null;
       return ctx.date.iso(`${year}-${String(month).padStart(2, "0")}-01T00:00:00Z`);
     }
 

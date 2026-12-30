@@ -27,6 +27,22 @@ struct ClawRouterPluginGoldenTests {
         #expect(reset == expected)
     }
 
+    @Test(arguments: [
+        "openclaw/openclaw-smoke/2026-13",
+        "openclaw/openclaw-smoke/2026-00",
+        "openclaw/openclaw-smoke/9999-12",
+    ])
+    func `out-of-range windowKey months omit reset date without failing`(windowKey: String) async throws {
+        let body = Self.budgetedResponse.replacingOccurrences(
+            of: "openclaw/openclaw-smoke/2026-07",
+            with: windowKey)
+        let snapshot = try await Self.fetch(body: body, now: Date(timeIntervalSince1970: 1))
+
+        #expect(snapshot.primary?.usedPercent == 0.024)
+        #expect(snapshot.primary?.resetsAt == nil)
+        #expect(snapshot.providerCost?.resetsAt == nil)
+    }
+
     @Test
     func `unmetered fixture keeps arbitrary providers and spend`() async throws {
         let snapshot = try await Self.fetch(body: Self.unmeteredResponse)
