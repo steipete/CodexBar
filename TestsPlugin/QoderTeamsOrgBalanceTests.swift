@@ -359,6 +359,107 @@ struct QoderTeamsOrgBalanceTests {
         }
     }
 
+    @Test(arguments: [
+        ("text/html; charset=utf-8", "Sign in"),
+        ("application/json", "  <!DOCTYPE html><html>Sign in</html>"),
+    ], BundledPluginTestSupport.engines)
+    func `HTTP 200 HTML login page evicts stale session and fails over`(
+        htmlCase: (contentType: String, body: String),
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let stale = ProviderPluginCookieSession(
+            header: "session=stale", source: "First", origin: "https://qoder.com")
+        let fresh = ProviderPluginCookieSession(
+            header: "session=fresh", source: "Second", origin: "https://qoder.com")
+        let sessions = SessionQueue([stale, fresh])
+        let rejected = StringLog()
+        let runtime = try BundledPluginTestSupport.runtime(
+            "qoder",
+            engine: engine,
+            wallClock: Self.now,
+            transport: ProviderHTTPTransportHandler { request in
+                let url = try #require(request.url)
+                let cookie = request.value(forHTTPHeaderField: "Cookie")
+                if cookie == stale.header {
+                    let response = try #require(HTTPURLResponse(
+                        url: url,
+                        statusCode: 200,
+                        httpVersion: nil,
+                        headerFields: ["Content-Type": htmlCase.contentType]))
+                    return (Data(htmlCase.body.utf8), response)
+                }
+                return try BundledPluginTestSupport.response(request, body: Self.nonzeroMemberJSON)
+            })
+        let utc = try #require(TimeZone(identifier: "UTC"))
+        let usage = try await runtime.fetchUsage(
+            now: Self.now,
+            timeZone: utc,
+            cookieSource: .auto,
+            cookieSessionResolver: { domain, cachedOnly in
+                guard !cachedOnly, domain == "qoder.com" else { return nil }
+                return await sessions.next()
+            },
+            cookieSessionInvalidator: { domain, id in
+                #expect(domain == "qoder.com")
+                rejected.append(id)
+            })
+        #expect(usage.primary?.usedPercent == 25)
+        #expect(rejected.value == [stale.id])
+    }
+
+    @Test(arguments: [
+        (429, ProviderFetchClassifiedError.Kind.rateLimited),
+        (503, .providerUnavailable),
+    ], BundledPluginTestSupport.engines)
+    func `HTTP 429 and 503 classify as transient failures without evicting cookies`(
+        statusCase: (status: Int, kind: ProviderFetchClassifiedError.Kind),
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let invalidations = Counter()
+        let runtime = try BundledPluginTestSupport.runtime(
+            "qoder",
+            engine: engine,
+            wallClock: Self.now,
+            transport: ProviderHTTPTransportHandler { request in
+                try BundledPluginTestSupport.response(request, body: #"{"error":"busy"}"#, status: statusCase.status)
+            })
+        let utc = try #require(TimeZone(identifier: "UTC"))
+        await #expect {
+            try await runtime.fetchUsage(
+                now: Self.now,
+                timeZone: utc,
+                cookieSource: .manual,
+                cookieInvalidator: { _ in invalidations.increment() },
+                cookieResolver: { _, _ in "session=fixture" })
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == statusCase.kind }
+        #expect(invalidations.value == 0)
+    }
+
+    private actor SessionQueue {
+        private var sessions: [ProviderPluginCookieSession]
+
+        init(_ sessions: [ProviderPluginCookieSession]) {
+            self.sessions = sessions
+        }
+
+        func next() -> ProviderPluginCookieSession? {
+            self.sessions.isEmpty ? nil : self.sessions.removeFirst()
+        }
+    }
+
+    private final class StringLog: @unchecked Sendable {
+        private let lock = NSLock()
+        private var storage: [String] = []
+
+        func append(_ entry: String) {
+            self.lock.withLock { self.storage.append(entry) }
+        }
+
+        var value: [String] {
+            self.lock.withLock { self.storage }
+        }
+    }
+
     private static let memberReset = Date(timeIntervalSince1970: 1_767_225_600)
     private static let enterprise = reply("""
     {"displayMode":"enterprise","enterpriseUsage":{"detailUrl":"https://qoder.com/account/usage"}}
