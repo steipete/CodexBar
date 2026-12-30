@@ -12,6 +12,10 @@ TestCase {
         verify(!pending({provider: "codex", historyCoverageIsEstablished: false, error: "Synthetic failure"}));
         verify(!pending({provider: "claude", historyCoverageIsEstablished: false}));
     }
+    function test_providerDisplayNames() {
+        compare(Usage.providerName("fireworks_nexus"), "Fireworks Nexus");
+        compare(Usage.providerName("codex"), "Codex");
+    }
     function test_tokenGrouping_data() {
         return [
             {tag: "billions", value: 2992687053, expected: "2,992,687,053"},

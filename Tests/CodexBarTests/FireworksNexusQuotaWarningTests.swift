@@ -78,6 +78,8 @@ struct FireworksNexusQuotaWarningTests {
             #expect(view.overrideMode(for: .weekly) == .custom)
             #expect(ProviderQuotaWarningSettingsView(provider: .codex, settings: settings)
                 .windowDisplayName(.weekly) == "Weekly")
+            #expect(ProviderQuotaWarningSettingsView(provider: .mistral, settings: settings)
+                .windowDisplayName(.weekly) == "Weekly")
         }
 
         #expect(settings.quotaWarningEnabled(provider: .fireworks_nexus, window: .weekly))

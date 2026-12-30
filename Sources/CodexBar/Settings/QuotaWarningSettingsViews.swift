@@ -97,9 +97,11 @@ struct ProviderQuotaWarningSettingsView: View {
     func windowDisplayName(_ window: QuotaWarningWindow) -> String {
         switch window {
         case .session:
-            window.localizedCapitalizedDisplayName
+            return window.localizedCapitalizedDisplayName
         case .weekly:
-            L(ProviderDescriptorRegistry.descriptor(for: self.provider).metadata.weeklyLabel)
+            guard self.provider == .fireworks_nexus else { return window.localizedCapitalizedDisplayName }
+            let weeklyLabel = ProviderDescriptorRegistry.descriptor(for: self.provider).metadata.weeklyLabel
+            return weeklyLabel.isEmpty ? window.localizedCapitalizedDisplayName : L(weeklyLabel)
         }
     }
 
