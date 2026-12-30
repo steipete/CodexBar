@@ -187,6 +187,7 @@ enum DeepSeekPlatformTokenImporter {
         guard !Task.isCancelled else {
             return .unavailable
         }
+        outcomes = self.propagatingInvalidSiblings(in: outcomes, candidates: candidates)
         await self.record(outcomes: outcomes, cache: cache, now: now)
 
         var statusByID = self.resolvedStatuses(lookups: lookups, outcomes: outcomes)
@@ -198,18 +199,16 @@ enum DeepSeekPlatformTokenImporter {
         var validCandidates = candidates.filter { statusByID[$0.id] == true }
         var sessionDataByID = self.sessionDataByID(outcomes: outcomes)
 
-        // A lone profile is checked even before it is chosen, so that the picker never offers an expired one.
+        // A lone account is checked even before it is chosen, so that the picker never offers an expired one.
+        let soleAccountCandidate = validCandidates.first.flatMap { first in
+            validCandidates.allSatisfy { $0.token == first.token } ? first : nil
+        }
         if let candidate = self.selectedCandidate(candidates: validCandidates, selection: selection)
-            ?? (validCandidates.count == 1 ? validCandidates[0] : nil),
+            ?? soleAccountCandidate,
             sessionDataByID[candidate.id] == nil
         {
-            var refresh = await self.validate(candidates: [candidate], logger: logger, validate: validate)
-            if case .invalid? = refresh.first?.outcome {
-                let invalidSiblings = validCandidates
-                    .filter { $0.id != candidate.id && $0.token == candidate.token }
-                    .map { ValidationResult(candidate: $0, outcome: .invalid) }
-                refresh.append(contentsOf: invalidSiblings)
-            }
+            let validated = await self.validate(candidates: [candidate], logger: logger, validate: validate)
+            let refresh = self.propagatingInvalidSiblings(in: validated, candidates: candidates)
             await self.record(outcomes: refresh, cache: cache, now: now)
             outcomes.append(contentsOf: refresh)
             statusByID = self.resolvedStatuses(lookups: lookups, outcomes: outcomes)
@@ -349,6 +348,25 @@ enum DeepSeekPlatformTokenImporter {
             let outcomes = await self.validate(candidates: candidates, logger: logger, validate: validate)
             await self.record(outcomes: outcomes, cache: cache, now: Date())
         }
+    }
+
+    private static func propagatingInvalidSiblings(
+        in outcomes: [ValidationResult],
+        candidates: [TokenInfo]) -> [ValidationResult]
+    {
+        var invalidTokens: Set<String> = []
+        var invalidCandidateIDs: Set<String> = []
+        for result in outcomes {
+            if case .invalid = result.outcome {
+                invalidTokens.insert(result.candidate.token)
+                invalidCandidateIDs.insert(result.candidate.id)
+            }
+        }
+        guard !invalidTokens.isEmpty else { return outcomes }
+        let invalidSiblings = candidates
+            .filter { invalidTokens.contains($0.token) && !invalidCandidateIDs.contains($0.id) }
+            .map { ValidationResult(candidate: $0, outcome: .invalid) }
+        return outcomes + invalidSiblings
     }
 
     private static func resolvedStatuses(

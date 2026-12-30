@@ -426,6 +426,109 @@ struct DeepSeekPlatformTokenImporterTests {
         #expect(missingSaved.detailedUsageState == .profileSelectionRequired)
     }
 
+    @Test
+    func `selected profile expiring evicts all cached same-token siblings`() async {
+        actor CallCounter {
+            private(set) var count = 0
+            func increment() { self.count += 1 }
+        }
+
+        let candidates = [
+            Self.candidate(id: "chrome:Default", token: "shared-token"),
+            Self.candidate(id: "egoLite:Profile 1", token: "shared-token"),
+            Self.candidate(id: "chromium:Default", token: "shared-token"),
+        ]
+        let cache = DeepSeekPlatformValidationCache(validityTTL: 30 * 60)
+
+        let warm = await DeepSeekPlatformTokenImporter.resolve(
+            candidates: candidates,
+            cache: cache,
+            validate: { _ in Self.summary(marker: 1) })
+        #expect(warm.profiles.map(\.id) == ["chrome:Default", "egoLite:Profile 1", "chromium:Default"])
+
+        let calls = CallCounter()
+        let expired = await DeepSeekPlatformTokenImporter.resolve(
+            candidates: candidates,
+            selectedProfileID: "chrome:Default",
+            cache: cache,
+            validate: { _ in
+                await calls.increment()
+                throw DeepSeekUsageError.invalidPlatformToken
+            })
+        #expect(await calls.count == 1)
+        #expect(expired.profiles.isEmpty)
+        #expect(expired.selectedSummary == nil)
+        #expect(expired.detailedUsageState == .webSessionRequired)
+
+        for candidate in candidates {
+            let lookup = await cache.lookup(candidate: candidate, now: Date())
+            #expect(lookup.freshStatus == false)
+        }
+    }
+
+    @Test
+    func `selected profile expiring evicts dead same-token sibling while keeping other valid account`() async {
+        let candidates = [
+            Self.candidate(id: "profile-1", token: "token-1"),
+            Self.candidate(id: "profile-2", token: "token-1"),
+            Self.candidate(id: "profile-3", token: "token-2"),
+        ]
+        let cache = DeepSeekPlatformValidationCache(validityTTL: 30 * 60)
+
+        let warm = await DeepSeekPlatformTokenImporter.resolve(
+            candidates: candidates,
+            cache: cache,
+            validate: { token in Self.summary(marker: token == "token-1" ? 1 : 2) })
+        #expect(warm.profiles.map(\.id) == ["profile-1", "profile-2", "profile-3"])
+
+        let expired = await DeepSeekPlatformTokenImporter.resolve(
+            candidates: candidates,
+            selectedProfileID: "profile-1",
+            cache: cache,
+            validate: { token in
+                guard token == "token-2" else { throw DeepSeekUsageError.invalidPlatformToken }
+                return Self.summary(marker: 2)
+            })
+        #expect(expired.profiles.map(\.id) == ["profile-3"])
+        #expect(expired.selectedSummary == nil)
+        #expect(expired.detailedUsageState == .profileSelectionRequired)
+        #expect(await cache.lookup(candidate: candidates[0], now: Date()).freshStatus == false)
+        #expect(await cache.lookup(candidate: candidates[1], now: Date()).freshStatus == false)
+        #expect(await cache.lookup(candidate: candidates[2], now: Date()).freshStatus == true)
+    }
+
+    @Test(arguments: [nil, "removed"])
+    func `explicit or stale selection with duplicate same-token profiles re-validates on expiry`(
+        savedProfile: String?) async
+    {
+        let candidates = [
+            Self.candidate(id: "chrome:Default", token: "shared-token"),
+            Self.candidate(id: "egoLite:Profile 1", token: "shared-token"),
+        ]
+        let cache = DeepSeekPlatformValidationCache(validityTTL: 30 * 60)
+        func resolve(valid: Bool) async -> DeepSeekPlatformTokenImporter.Resolution {
+            await DeepSeekPlatformTokenImporter.resolve(
+                candidates: candidates,
+                selectedProfileID: savedProfile,
+                requiresExplicitSelection: savedProfile == nil,
+                cache: cache,
+                validate: { _ in
+                    guard valid else { throw DeepSeekUsageError.invalidPlatformToken }
+                    return Self.summary(marker: 1)
+                })
+        }
+
+        let first = await resolve(valid: true)
+        #expect(first.profiles.map(\.id) == ["chrome:Default", "egoLite:Profile 1"])
+        #expect(first.selectedSummary == nil)
+        #expect(first.detailedUsageState == .profileSelectionRequired)
+
+        let expired = await resolve(valid: false)
+        #expect(expired.profiles.isEmpty)
+        #expect(expired.selectedSummary == nil)
+        #expect(expired.detailedUsageState == .webSessionRequired)
+    }
+
     private static func candidate(id: String, token: String) -> DeepSeekPlatformTokenImporter.TokenInfo {
         DeepSeekPlatformTokenImporter.TokenInfo(id: id, token: token, sourceLabel: "Chrome \(id)")
     }

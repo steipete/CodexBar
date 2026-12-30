@@ -1,7 +1,9 @@
-import Foundation
 #if canImport(CryptoKit)
 import CryptoKit
+#else
+import Crypto
 #endif
+import Foundation
 
 public struct DeepSeekSettingsReader: Sendable {
     struct ProfileSelection: Sendable, Equatable {
@@ -64,14 +66,10 @@ public struct DeepSeekSettingsReader: Sendable {
         guard let apiKey = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines), !apiKey.isEmpty else {
             return self.browserProfileScope
         }
-        #if canImport(CryptoKit)
         let accountScope = selectedTokenAccountID?.uuidString.lowercased() ?? "environment"
         let input = "com.steipete.codexbar.deepseek-profile-scope.v1\0\(accountScope)\0\(apiKey)"
         let digest = SHA256.hash(data: Data(input.utf8))
         return "v1:" + digest.map { String(format: "%02x", $0) }.joined()
-        #else
-        return nil
-        #endif
     }
 
     static func profileSelection(
