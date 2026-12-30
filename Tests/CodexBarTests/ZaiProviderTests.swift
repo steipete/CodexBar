@@ -426,6 +426,152 @@ struct ZaiProviderTests {
         #expect(zero.detailRow(label: "Account balance")?.value == "¥0.00")
     }
 
+    @Test
+    func `unconfigured region infers bigmodel-cn from host override while explicit global still rejects it`()
+        async throws
+    {
+        let descriptor = ZaiProviderDescriptor.descriptor
+        let adapter = try #require(descriptor.credentials)
+        let unconfiguredContribution = try #require(descriptor.settingsSection.credentialContribution(
+            context: ProviderCredentialSettingsContext(config: ProviderConfig(id: .zai), account: nil)))
+        let unconfiguredSettings = ProviderSettingsSnapshot(contributions: [unconfiguredContribution])
+        #expect(unconfiguredSettings.zai?.configuredAPIRegion == nil)
+        #expect(unconfiguredSettings.zai?.apiRegion == .global)
+
+        for key in [ZaiSettingsReader.apiTokenKey, "BIGMODEL_API_KEY"] {
+            let env = [
+                ZaiSettingsReader.apiHostKey: "open.bigmodel.cn",
+                key: "fixture-key",
+            ]
+            #expect(ZaiSettingsReader.inferredRegion(environment: env) == .bigmodelCN)
+            let summary = adapter.diagnosticAuthSummary(
+                account: nil,
+                config: ProviderConfig(id: .zai),
+                environment: env,
+                settings: unconfiguredSettings)
+            #expect(summary.configured)
+            #expect(summary.modes == ["api"])
+
+            let context = Self.context(environment: env, settings: unconfiguredSettings)
+            let strategies = await descriptor.fetchPlan.pipeline.resolveStrategies(context)
+            let strategy = try #require(strategies.first)
+            #expect(await strategy.isAvailable(context))
+
+            // Validate that unconfigured region does not throw endpointRegionMismatch by reaching
+            // the subsequent team-context guard in validateContext before any network call.
+            let teamSettings = ProviderSettingsSnapshot.make(zai: .init(
+                configuredAPIRegion: nil,
+                usageScope: .team))
+            let teamContext = Self.context(environment: env, settings: teamSettings)
+            await #expect(throws: ZaiProviderSettingsError.missingTeamContext) {
+                _ = try await strategy.fetch(teamContext)
+            }
+        }
+
+        let explicitGlobalContribution = try #require(descriptor.settingsSection.credentialContribution(
+            context: ProviderCredentialSettingsContext(
+                config: ProviderConfig(id: .zai, region: ZaiAPIRegion.global.rawValue),
+                account: nil)))
+        let explicitGlobalSettings = ProviderSettingsSnapshot(contributions: [explicitGlobalContribution])
+        #expect(explicitGlobalSettings.zai?.configuredAPIRegion == .global)
+
+        let mismatchedEnv = [
+            ZaiSettingsReader.apiHostKey: "open.bigmodel.cn",
+            ZaiSettingsReader.apiTokenKey: "fixture-key",
+        ]
+        let mismatchedContext = Self.context(environment: mismatchedEnv, settings: explicitGlobalSettings)
+        let explicitStrategies = await descriptor.fetchPlan.pipeline.resolveStrategies(mismatchedContext)
+        let explicitStrategy = try #require(explicitStrategies.first)
+        await #expect(throws: ZaiSettingsError.endpointRegionMismatch(ZaiSettingsReader.apiHostKey, .global)) {
+            _ = try await explicitStrategy.fetch(mismatchedContext)
+        }
+
+        let globalWithBigModelKey = Self.context(
+            environment: [
+                ZaiSettingsReader.apiHostKey: "open.bigmodel.cn",
+                "BIGMODEL_API_KEY": "fixture-key",
+            ],
+            settings: explicitGlobalSettings)
+        #expect(await explicitStrategy.isAvailable(globalWithBigModelKey) == false)
+
+        // Unconfigured region still rejects mixed-region overrides against the inferred region.
+        let mixedGlobalQuotaEnv = [
+            ZaiSettingsReader.quotaURLKey: "https://api.z.ai/api/monitor/usage/quota/limit",
+            ZaiSettingsReader.apiHostKey: "open.bigmodel.cn",
+            ZaiSettingsReader.apiTokenKey: "fixture-key",
+        ]
+        let mixedGlobalContext = Self.context(environment: mixedGlobalQuotaEnv, settings: unconfiguredSettings)
+        let mixedGlobalStrategy = try #require(
+            await descriptor.fetchPlan.pipeline.resolveStrategies(mixedGlobalContext).first)
+        await #expect(throws: ZaiSettingsError.endpointRegionMismatch(ZaiSettingsReader.apiHostKey, .global)) {
+            _ = try await mixedGlobalStrategy.fetch(mixedGlobalContext)
+        }
+
+        let mixedCNQuotaEnv = [
+            ZaiSettingsReader.quotaURLKey: "https://open.bigmodel.cn/api/monitor/usage/quota/limit",
+            ZaiSettingsReader.apiHostKey: "api.z.ai",
+            ZaiSettingsReader.apiTokenKey: "fixture-key",
+        ]
+        let mixedCNContext = Self.context(environment: mixedCNQuotaEnv, settings: unconfiguredSettings)
+        let mixedCNStrategy = try #require(
+            await descriptor.fetchPlan.pipeline.resolveStrategies(mixedCNContext).first)
+        await #expect(throws: ZaiSettingsError.endpointRegionMismatch(ZaiSettingsReader.apiHostKey, .bigmodelCN)) {
+            _ = try await mixedCNStrategy.fetch(mixedCNContext)
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `plugin caps MCP usageDetails rows within section limit and skips invalid labels`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        var details: [[String: Any]] = [
+            ["modelCode": "   ", "usage": 1],
+            ["modelCode": String(repeating: "x", count: 121), "usage": 2],
+        ]
+        for index in 0..<25 {
+            details.append(["modelCode": "mcp-\(index)", "usage": index + 1])
+        }
+        let payload: [String: Any] = [
+            "code": 200,
+            "success": true,
+            "data": [
+                "planName": "Pro",
+                "limits": [
+                    ["type": "CREDIT_LIMIT", "unit": 3, "number": 5, "percentage": 10],
+                    ["type": "CREDIT_LIMIT", "unit": 6, "number": 1, "percentage": 20],
+                    ["type": "FUTURE_LIMIT", "unit": 3, "number": 1, "percentage": 5],
+                    ["type": "TIME_LIMIT", "unit": 5, "number": 1, "percentage": 30, "usageDetails": details],
+                ],
+            ],
+        ]
+        let quotaData = try JSONSerialization.data(withJSONObject: payload)
+        let quotaFixture = try #require(String(data: quotaData, encoding: .utf8))
+        let balanceFixture = #"{"success":true,"data":{"availableBalance":88.50}}"#
+
+        let globalSnapshot = try await Self.pluginSnapshot(
+            quotaFixture: quotaFixture,
+            modelUsageFixture: Self.emptyModelUsageFixture,
+            balanceFixture: nil,
+            engine: engine)
+        let globalSection = try #require(globalSnapshot.details.first { $0.title == "Quota details" })
+        #expect(globalSection.rows.count == ProviderDetailSection.maximumRowsPerSection)
+        #expect(globalSection.rows.contains { $0.label == "mcp-0" })
+        #expect(!globalSection.rows.contains { $0.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+        #expect(!globalSection.rows.contains { $0.label.count > 120 })
+
+        let cnSnapshot = try await Self.pluginSnapshot(
+            quotaFixture: quotaFixture,
+            modelUsageFixture: Self.emptyModelUsageFixture,
+            balanceFixture: balanceFixture,
+            engine: engine)
+        let cnSection = try #require(cnSnapshot.details.first { $0.title == "Quota details" })
+        #expect(cnSection.rows.count == ProviderDetailSection.maximumRowsPerSection)
+        #expect(cnSnapshot.detailRow(label: "Account balance")?.value == "¥88.50")
+        #expect(cnSection.rows.contains { $0.label == "mcp-0" })
+        #expect(!cnSection.rows.contains { $0.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+        #expect(!cnSection.rows.contains { $0.label.count > 120 })
+    }
+
     private static func context(
         environment: [String: String],
         settings: ProviderSettingsSnapshot? = nil) -> ProviderFetchContext

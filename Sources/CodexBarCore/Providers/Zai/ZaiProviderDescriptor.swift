@@ -14,11 +14,9 @@ public enum ZaiProviderDescriptor {
             cookieName: nil,
             showsTeamModeControls: true),
         authDetector: { environment, settings in
-            let token = if let region = settings?.zai?.apiRegion {
-                ZaiSettingsReader.apiToken(for: region, environment: environment)
-            } else {
-                ZaiSettingsReader.apiToken(environment: environment)
-            }
+            let region = settings?.zai?.configuredAPIRegion
+                ?? ZaiSettingsReader.inferredRegion(environment: environment)
+            let token = ZaiSettingsReader.apiToken(for: region, environment: environment)
             return token == nil ? [] : ["api"]
         },
         usesRegion: true,
@@ -52,8 +50,8 @@ public enum ZaiProviderDescriptor {
         ProviderDescriptor(
             id: .zai,
             settingsSection: .init(ZaiProviderSettingsKey.self, credentialSettings: { context in
-                let region = context.config?.sanitizedRegion.flatMap(ZaiAPIRegion.init(rawValue:)) ?? .global
-                return ZaiProviderSettings(apiRegion: region, account: context.account)
+                let configuredRegion = context.config?.sanitizedRegion.flatMap(ZaiAPIRegion.init(rawValue:))
+                return ZaiProviderSettings(configuredAPIRegion: configuredRegion, account: context.account)
             }),
             credentials: self.credentials,
             metadata: ProviderMetadata(
@@ -131,7 +129,8 @@ public enum ZaiProviderDescriptor {
                     sourceLabel: "api",
                     validateContext: { context in
                         let settings = context.settings?.zai
-                        let region = settings?.apiRegion ?? .global
+                        let region = settings?.configuredAPIRegion
+                            ?? ZaiSettingsReader.inferredRegion(environment: context.env)
                         try ZaiSettingsReader.validateEndpointOverrides(region: region, environment: context.env)
                         if settings?.usageScope == .team,
                            settings?.teamContext == nil,
@@ -142,7 +141,8 @@ public enum ZaiProviderDescriptor {
                     },
                     resolveValues: { context in
                         let settings = context.settings?.zai
-                        let region = settings?.apiRegion ?? .global
+                        let region = settings?.configuredAPIRegion
+                            ?? ZaiSettingsReader.inferredRegion(environment: context.env)
                         guard let token = ZaiSettingsReader.apiToken(
                             for: region,
                             environment: context.env)

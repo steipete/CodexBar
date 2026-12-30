@@ -127,7 +127,9 @@ public struct ZaiSettingsReader: Sendable {
         }
     }
 
-    private static func inferredRegion(environment: [String: String]) -> ZaiAPIRegion {
+    public static func inferredRegion(
+        environment: [String: String] = ProcessInfo.processInfo.environment) -> ZaiAPIRegion
+    {
         let url = self.quotaURL(environment: environment)
             ?? self.apiHost(environment: environment).flatMap(ProviderEndpointOverrideValidator.normalizedHTTPSURL)
         return url.flatMap(ZaiAPIRegion.matching) ?? .global

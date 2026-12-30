@@ -30,15 +30,21 @@ public struct ZaiBigModelTeamContext: Equatable, Sendable {
 
 public struct ZaiProviderSettings: Sendable {
     public let apiRegion: ZaiAPIRegion
+    public let configuredAPIRegion: ZaiAPIRegion?
     public let usageScope: ZaiUsageScope
     public let teamContext: ZaiBigModelTeamContext?
 
-    package init(apiRegion: ZaiAPIRegion, account: ProviderTokenAccount?) {
-        self.apiRegion = apiRegion
+    package init(configuredAPIRegion: ZaiAPIRegion?, account: ProviderTokenAccount?) {
+        self.apiRegion = configuredAPIRegion ?? .global
+        self.configuredAPIRegion = configuredAPIRegion
         self.usageScope = ZaiUsageScope(account: account)
         self.teamContext = self.usageScope == .team ? ZaiBigModelTeamContext(
             organizationID: account?.sanitizedOrganizationID,
             projectID: account?.sanitizedWorkspaceID) : nil
+    }
+
+    package init(apiRegion: ZaiAPIRegion, account: ProviderTokenAccount?) {
+        self.init(configuredAPIRegion: apiRegion, account: account)
     }
 
     public init(
@@ -47,6 +53,18 @@ public struct ZaiProviderSettings: Sendable {
         teamContext: ZaiBigModelTeamContext? = nil)
     {
         self.apiRegion = apiRegion
+        self.configuredAPIRegion = apiRegion
+        self.usageScope = usageScope
+        self.teamContext = teamContext
+    }
+
+    public init(
+        configuredAPIRegion: ZaiAPIRegion?,
+        usageScope: ZaiUsageScope = .personal,
+        teamContext: ZaiBigModelTeamContext? = nil)
+    {
+        self.apiRegion = configuredAPIRegion ?? .global
+        self.configuredAPIRegion = configuredAPIRegion
         self.usageScope = usageScope
         self.teamContext = teamContext
     }
