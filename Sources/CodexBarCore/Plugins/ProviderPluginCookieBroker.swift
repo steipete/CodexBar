@@ -266,7 +266,7 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
             do {
                 return try operation()
             } catch let error as BrowserCookieError {
-                guard case .accessDenied = error else { throw error }
+                guard error.isAccessFailure else { throw error }
                 BrowserCookieAccessGate.recordIfNeeded(error)
                 return []
             }

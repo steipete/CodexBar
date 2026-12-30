@@ -5,6 +5,7 @@ import Testing
 @testable import CodexBarCore
 #if os(macOS)
 import Security
+import SweetCookieKit
 #endif
 
 struct CLIUsageCacheTests {
@@ -278,6 +279,10 @@ struct CLIUsageCacheTests {
             ProviderBrowserSessionFailure(owner: nil, underlyingError: URLError(.timedOut)),
         ]
 
+        #if os(macOS)
+        let cancelled = BrowserCookieError.keychainCancelled(browser: .opera, details: "Synthetic")
+        #expect(CLIUsageCache.isCredentialAccessFailure(cancelled))
+        #endif
         #expect(credentialFailures.allSatisfy(CLIUsageCache.isCredentialAccessFailure))
         #expect(unrelatedFailures.allSatisfy { !CLIUsageCache.isCredentialAccessFailure($0) })
     }

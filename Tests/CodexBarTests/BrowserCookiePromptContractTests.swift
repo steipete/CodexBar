@@ -30,12 +30,23 @@ struct BrowserCookiePromptContractTests {
     private final class FakeKeychain: @unchecked Sendable {
         private let lock = NSLock()
         private var interactive = 0
+        private var silent = 0
         private let promptFreeServices: Set<String>
-        private let deniesInteraction: Bool
+        private let interactiveFailure: OSStatus?
+        private let silentFailure: OSStatus
 
-        init(promptFreeBrowser: Browser? = nil, deniesInteraction: Bool = false) {
-            self.deniesInteraction = deniesInteraction
+        init(
+            promptFreeBrowser: Browser? = nil,
+            interactiveFailure: OSStatus? = nil,
+            silentFailure: OSStatus = errSecInteractionNotAllowed)
+        {
+            self.silentFailure = silentFailure
+            self.interactiveFailure = interactiveFailure
             self.promptFreeServices = Set(promptFreeBrowser?.safeStorageLabels.map(\.service) ?? [])
+        }
+
+        var silentQueries: Int {
+            self.lock.withLock { self.silent }
         }
 
         var interactiveQueries: Int {
@@ -47,9 +58,12 @@ struct BrowserCookiePromptContractTests {
                 if self.promptFreeServices.contains(service) {
                     return (errSecSuccess, "synthetic-safe-storage-password")
                 }
-                guard allowInteraction else { return (errSecInteractionNotAllowed, nil) }
+                guard allowInteraction else {
+                    self.silent += 1
+                    return (self.silentFailure, nil)
+                }
                 self.interactive += 1
-                if self.deniesInteraction { return (errSecAuthFailed, nil) }
+                if let interactiveFailure = self.interactiveFailure { return (interactiveFailure, nil) }
                 return (errSecSuccess, "synthetic-safe-storage-password")
             }
         }
@@ -645,7 +659,7 @@ struct BrowserCookiePromptContractTests {
 
     @Test(arguments: [Browser.chrome, .braveOrigin, .claudeDesktop, .chromeDev])
     func `an actual interactive denial blocks the next manual action`(browser: Browser) {
-        let keychain = FakeKeychain(deniesInteraction: true)
+        let keychain = FakeKeychain(interactiveFailure: errSecAuthFailed)
         self.withFakeKeychain {
             KeychainAccessPreflight.withCheckGenericPasswordOverrideForTesting { _, _ in .allowed } operation: {
                 ProviderInteractionContext.$current.withValue(.userInitiated) {
@@ -817,6 +831,46 @@ struct BrowserCookiePromptContractTests {
                         }
                     }
                 }
+        }
+    }
+}
+
+extension BrowserCookiePromptContractTests {
+    @Test(arguments: [errSecUserCanceled, OSStatus(CSSMERR_CSP_USER_CANCELED)], [false, true])
+    func `cancelling Opera blocks further Chromium reads in the same manual action`(
+        status: OSStatus, interactive: Bool)
+    {
+        let keychain = interactive ? FakeKeychain(interactiveFailure: status) : FakeKeychain(silentFailure: status)
+        let failures = BrowserCookieAccessGate.AccessFailureCollector()
+        self.withFakeKeychain {
+            KeychainAccessPreflight.withCheckGenericPasswordOverrideForTesting { _, _ in .allowed } operation: {
+                ProviderInteractionContext.$current.withValue(.userInitiated) {
+                    BrowserCookieAccessGate.withExplicitRetry(bypassingCooldown: true) {
+                        _ = failures.observe {
+                            #expect {
+                                _ = try Self.readKey(for: .opera, keychain: keychain)
+                            } throws: { error in
+                                guard case BrowserCookieError.keychainCancelled(.opera, _) = error else { return false }
+                                return true
+                            }
+                        }
+                        #expect(failures.classifiedError?.kind == .permissionDenied)
+                        #expect(!BrowserCookieAccessGate.claimCredentialRead(service: "synthetic"))
+                        #expect(!BrowserCookieAccessGate.shouldAttempt(.chrome))
+                        #expect(!BrowserCookieAccessGate.shouldAttempt(.opera))
+                    }
+                    #expect(keychain.silentQueries == (interactive ? 2 : 1))
+                    #expect(keychain.interactiveQueries == (interactive ? 1 : 0))
+                    #expect(BrowserCookieAccessGate.hasActiveDenial(for: .opera))
+                    BrowserCookieAccessGate.withExplicitRetry {
+                        #expect(!BrowserCookieAccessGate.shouldAttempt(.opera))
+                        #expect(!BrowserCookieAccessGate.shouldAttempt(.chrome))
+                    }
+                    BrowserCookieAccessGate.withExplicitRetry(bypassingCooldown: true) {
+                        #expect(BrowserCookieAccessGate.shouldAttempt(.opera))
+                    }
+                }
+            }
         }
     }
 }

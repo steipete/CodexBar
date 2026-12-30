@@ -4,6 +4,15 @@ import Foundation
 import os.lock
 import SweetCookieKit
 
+extension BrowserCookieError {
+    var isAccessFailure: Bool {
+        switch self {
+        case .accessDenied, .keychainCancelled: true
+        case .notFound, .loadFailed: false
+        }
+    }
+}
+
 enum BrowserCookieStoreAccessDecision: Equatable {
     case allowed
     case suppressed
@@ -29,17 +38,35 @@ public enum BrowserCookieAccessGate {
     }
 
     private final class ExplicitRetryScope: @unchecked Sendable {
+        private enum ReadState {
+            case available
+            case claimed
+            case cancelled
+        }
+
         let bypassingCooldown: Bool
-        private let cookieReadClaimed = OSAllocatedUnfairLock(initialState: false)
+        private let readState = OSAllocatedUnfairLock(initialState: ReadState.available)
+
+        var wasCancelled: Bool {
+            self.readState.withLock { $0 == .cancelled }
+        }
 
         init(bypassingCooldown: Bool) {
             self.bypassingCooldown = bypassingCooldown
         }
 
+        func cancel() -> Bool {
+            self.readState.withLock { state in
+                guard state != .cancelled else { return false }
+                state = .cancelled
+                return true
+            }
+        }
+
         func claimCookieRead() -> Bool {
-            self.cookieReadClaimed.withLock { claimed in
-                guard !claimed else { return false }
-                claimed = true
+            self.readState.withLock { state in
+                guard state == .available else { return false }
+                state = .claimed
                 return true
             }
         }
@@ -158,6 +185,8 @@ public enum BrowserCookieAccessGate {
         #endif
         guard browser.usesKeychainForCookieDecryption else { return true }
         guard !KeychainAccessGate.isDisabled else { return false }
+        // An explicit override covers earlier cooldowns only. Respect a Deny during this action.
+        guard self.explicitRetryScope?.wasCancelled != true else { return false }
         guard ProviderInteractionContext.current == .userInitiated else {
             return self.shouldAttemptInBackground(browser)
         }
@@ -274,11 +303,15 @@ public enum BrowserCookieAccessGate {
     static func withRecordReadInteractionPolicy<T>(_ operation: () throws -> T) rethrows -> T {
         do {
             return try BrowserCookieKeychainAccessGate.withUserInteractionDisallowed(operation)
-        } catch {
+        } catch let error as BrowserCookieError {
+            // A legacy Keychain dialog can appear even on the no-UI lookup.
+            if case .keychainCancelled = error {
+                self.recordIfNeeded(error)
+                throw error
+            }
             // ACL metadata is not a secret read. Spend the action's shared allowance only after
             // the actual no-UI read fails; SweetCookieKit caches a successful key across profiles.
-            guard let cookieError = error as? BrowserCookieError,
-                  case let .accessDenied(browser, _) = cookieError,
+            guard case let .accessDenied(browser, _) = error,
                   browser.usesKeychainForCookieDecryption,
                   !BrowserCookieKeychainAccessGate.isUserInteractionDisallowed,
                   self.shouldAttempt(browser),
@@ -333,11 +366,14 @@ public enum BrowserCookieAccessGate {
     #endif
 
     public static func recordIfNeeded(_ error: Error, now: Date = Date(), afterInteractiveRetry: Bool = false) {
-        guard let error = error as? BrowserCookieError else { return }
-        guard case .accessDenied = error else { return }
+        guard let error = error as? BrowserCookieError, error.isAccessFailure else { return }
         self.recordAccessFailure(for: error.browser)
-        // A sibling can share a spent allowance without having made an interactive read.
-        if afterInteractiveRetry {
+        if case .keychainCancelled = error {
+            // Importers may report the same error again as it propagates.
+            if let scope = self.explicitRetryScope, !scope.cancel() { return }
+            self.recordDenied(for: error.browser, now: now)
+        } else if afterInteractiveRetry {
+            // A sibling can share a spent allowance without having made an interactive read.
             self.recordDenied(for: error.browser, now: now)
         }
     }

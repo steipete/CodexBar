@@ -161,7 +161,7 @@ public struct ProviderBrowserProfile: Sendable, Equatable {
                 matching: BrowserCookieQuery(domains: domains.sorted(), domainMatch: .exact), in: store)
                 .map(ProviderPluginCookieRecord.init)
         } catch let error as BrowserCookieError {
-            guard case .accessDenied = error else { throw error }
+            guard error.isAccessFailure else { throw error }
             throw ProviderFetchClassifiedError(
                 kind: .permissionDenied,
                 message: browser == .safari

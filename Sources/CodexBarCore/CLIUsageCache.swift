@@ -160,7 +160,7 @@ public struct CLIUsageCache: Codable, Sendable {
             }
         default:
             #if os(macOS)
-            if case BrowserCookieError.accessDenied = error { return true }
+            if let error = error as? BrowserCookieError { return error.isAccessFailure }
             #endif
             return false
         }

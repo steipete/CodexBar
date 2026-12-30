@@ -365,6 +365,14 @@ struct OllamaUsageFetcherTests {
         }
         #expect(browserName == "Brave")
 
+        let cancelled = OllamaCookieImporter.accessError(from: BrowserCookieError.keychainCancelled(
+            browser: .opera,
+            details: "Synthetic cancellation"))
+        guard case .browserCookieDecryptionDenied("Opera") = cancelled else {
+            Issue.record("Expected Opera Keychain denial")
+            return
+        }
+
         let ambiguous = OllamaCookieImporter.accessError(from: BrowserCookieError.loadFailed(
             browser: .brave,
             details: "SQLite failed"))
