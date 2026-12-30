@@ -30,7 +30,13 @@ defineProvider({
     const noPlanMessage = (): string =>
       message("Fireworks found no active Nexus plan for this key. Check your plan at nexus.fireworks.ai/plans.");
     const classify = (response: CodexBarHTTPTextResponse): void => {
-      if (response.status === 401) throw ctx.fail.authenticationExpired(message("Check your API key in Settings."));
+      if (response.status === 401) {
+        throw ctx.fail.authenticationExpired(
+          message(
+            "Fireworks Nexus rejected this API key. Replace it in Settings or the environment variable you used.",
+          ),
+        );
+      }
       if (response.status === 403) failKey();
       if (response.status === 429) {
         throw ctx.fail.rateLimited(message("Fireworks Nexus is rate limiting requests. Try again later."));
@@ -39,7 +45,9 @@ defineProvider({
         throw ctx.fail.providerUnavailable(message("Fireworks Nexus request failed. Try refreshing later."));
       }
       if (response.status !== 200) {
-        throw ctx.fail.apiFailure(`Fireworks Nexus returned HTTP ${response.status}.`);
+        throw ctx.fail.apiFailure(
+          message("Fireworks Nexus could not process this request. Check your Nexus API key and plan, then try again."),
+        );
       }
     };
     const parseWindow = (value: unknown): { usedPercent: number; windowMinutes: number; resetsAt: Date } => {
@@ -141,18 +149,36 @@ defineProvider({
           const plans = plansBody.nexusPlans.filter(isRecord);
           const inForce = plans.find((entry) => entry.state === "ACTIVE" || entry.state === "CANCELING");
           if (inForce && typeof inForce.tier === "string") {
+            const tierLabel = (tier: string): string | undefined => {
+              switch (tier) {
+                case "PRO":
+                  return "Pro";
+                case "MAX":
+                  return "Max";
+                case "ULTRA":
+                  return "Ultra";
+                case "TEAMS":
+                case "TEAM":
+                  return "Team";
+                case "ENTERPRISE":
+                  return "Enterprise";
+                default:
+                  return undefined;
+              }
+            };
+            const levelLabel = (level: string): string | undefined => {
+              switch (level) {
+                case "MAX":
+                  return "Max";
+                case "ULTRA":
+                  return "Ultra";
+                default:
+                  return undefined;
+              }
+            };
             const tier = inForce.tier.trim();
             const level = typeof inForce.level === "string" ? inForce.level.trim() : "";
-            const tierLabels: Record<string, string> = {
-              PRO: "Pro",
-              MAX: "Max",
-              ULTRA: "Ultra",
-              TEAMS: "Team",
-              TEAM: "Team",
-              ENTERPRISE: "Enterprise",
-            };
-            const levelLabels: Record<string, string> = { MAX: "Max", ULTRA: "Ultra" };
-            plan = tier === "PRO" ? (levelLabels[level] ?? "Pro") : tierLabels[tier];
+            plan = tier === "PRO" ? (levelLabel(level) ?? "Pro") : tierLabel(tier);
           }
         }
       } catch (error) {

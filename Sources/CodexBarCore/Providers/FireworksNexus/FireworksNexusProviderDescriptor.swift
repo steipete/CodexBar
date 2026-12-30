@@ -4,9 +4,11 @@ public enum FireworksNexusProviderDescriptor {
     static let diagnosticMessages = [
         "Check your API key in Settings.",
         "Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys.",
+        "Fireworks Nexus rejected this API key. Replace it in Settings or the environment variable you used.",
         "Fireworks found no active Nexus plan for this key. Check your plan at nexus.fireworks.ai/plans.",
         "Fireworks Nexus is rate limiting requests. Try again later.",
         "Fireworks Nexus request failed. Try refreshing later.",
+        "Fireworks Nexus could not process this request. Check your Nexus API key and plan, then try again.",
         "Fireworks Nexus returned an unrecognized response. Update CodexBar and try again.",
     ]
 

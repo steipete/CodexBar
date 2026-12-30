@@ -90,6 +90,19 @@ struct FireworksNexusPluginTests {
             engine,
             plansBody: #"{"nexusPlans":[{"tier":"PRO","state":"PENDING"}]}"#)
         #expect(unknownState.detailRow(label: "Plan") == nil)
+        let constructorTier = try await Self.fetch(
+            engine,
+            plansBody: #"{"nexusPlans":[{"tier":"constructor","state":"ACTIVE"}]}"#)
+        #expect(constructorTier.detailRow(label: "Plan") == nil)
+        #expect(constructorTier.primary?.usedPercent == 12)
+        #expect(constructorTier.secondary?.usedPercent == 48.87)
+        for level in ["constructor", "toString"] {
+            let body = #"{"nexusPlans":[{"tier":"PRO","level":"\#(level)","state":"ACTIVE"}]}"#
+            let snapshot = try await Self.fetch(engine, plansBody: body)
+            #expect(snapshot.detailRow(label: "Plan")?.value == "Pro")
+            #expect(snapshot.primary?.usedPercent == 12)
+            #expect(snapshot.secondary?.usedPercent == 48.87)
+        }
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -211,6 +224,30 @@ struct FireworksNexusPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `rejected keys and unexpected requests explain recovery`(engine: ProviderPluginEngineKind) async {
+        await #expect {
+            try await Self.fetch(engine, failureStage: "verify", failureStatus: 401)
+        } throws: { error in
+            let message = error.localizedDescription
+            return (error as? ProviderFetchClassifiedError)?.kind == .authenticationExpired &&
+                message.contains("rejected this API key") &&
+                message.contains("Settings") &&
+                message.contains("environment variable")
+        }
+        for stage in ["verify", "usage"] {
+            await #expect {
+                try await Self.fetch(engine, failureStage: stage, failureStatus: 400)
+            } throws: { error in
+                let message = error.localizedDescription
+                return (error as? ProviderFetchClassifiedError)?.kind == .apiFailure &&
+                    message.contains("could not process this request") &&
+                    !message.contains("HTTP 400") &&
+                    !message.contains("private-response-marker")
+            }
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `diagnostics use the host supplied translation`(engine: ProviderPluginEngineKind) async {
         await #expect {
             try await Self.fetch(engine, failureStage: "usage", failureStatus: 500, messages: [
@@ -242,16 +279,23 @@ struct FireworksNexusPluginTests {
                 #expect(request.httpMethod == "GET")
                 #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fw_nexus_fixture")
                 let path = request.url?.path ?? ""
-                let stage: String =
-                    if path.hasSuffix("/verifyApiKey") { "verify" }
-                    else if path.hasSuffix("/nexusPlanUsage") { "usage" }
-                    else if path.hasSuffix("/nexusPlans") { "plans" }
-                    else if path.hasSuffix("/users") { "users" }
-                    else { "other" }
+                let stage =
+                    if path.hasSuffix("/verifyApiKey") {
+                        "verify"
+                    } else if path.hasSuffix("/nexusPlanUsage") {
+                        "usage"
+                    } else if path.hasSuffix("/nexusPlans") {
+                        "plans"
+                    } else if path.hasSuffix("/users") {
+                        "users"
+                    } else {
+                        "other"
+                    }
                 let status = failureStage == stage ? failureStatus : (stage == "plans" ? plansStatus : 200)
                 let body: String =
-                    if failureStage == stage || status >= 400 { "private-response-marker" }
-                    else {
+                    if failureStage == stage || status >= 400 {
+                        "private-response-marker"
+                    } else {
                         switch stage {
                         case "verify": ""
                         case "users": usersBody
@@ -273,7 +317,7 @@ struct FireworksNexusPluginTests {
                     for await _ in pending {}
                     try Task.checkCancellation()
                 }))
-        let encoded = String(decoding: try JSONEncoder().encode(messages), as: UTF8.self)
+        let encoded = try String(decoding: JSONEncoder().encode(messages), as: UTF8.self)
         return try await runtime.fetchUsage(
             settings: ["MESSAGES": encoded],
             secrets: ["FIREWORKS_NEXUS_API_KEY": "fw_nexus_fixture"])

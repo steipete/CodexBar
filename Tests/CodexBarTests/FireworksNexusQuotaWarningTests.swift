@@ -59,4 +59,29 @@ struct FireworksNexusQuotaWarningTests {
         let hookWindow = try String(contentsOf: output, encoding: .utf8)
         #expect(hookWindow == "Monthly")
     }
+
+    @Test
+    func `Nexus quota warning settings name the Monthly lane but keep the weekly key`() {
+        let settings = testSettingsStore(suiteName: "nexus-plan-settings-labels")
+        defer { settings.configFileWatcher?.stop() }
+        settings.quotaWarningNotificationsEnabled = true
+        settings.setQuotaWarningOverride(
+            provider: .fireworks_nexus,
+            window: .weekly,
+            thresholds: [60, 10],
+            enabled: true)
+
+        CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            let view = ProviderQuotaWarningSettingsView(provider: .fireworks_nexus, settings: settings)
+            #expect(view.windowDisplayName(.session) == "Session")
+            #expect(view.windowDisplayName(.weekly) == "Monthly")
+            #expect(view.overrideMode(for: .weekly) == .custom)
+            #expect(ProviderQuotaWarningSettingsView(provider: .codex, settings: settings)
+                .windowDisplayName(.weekly) == "Weekly")
+        }
+
+        #expect(settings.quotaWarningEnabled(provider: .fireworks_nexus, window: .weekly))
+        #expect(settings.resolvedQuotaWarningThresholds(provider: .fireworks_nexus, window: .weekly) == [60, 10])
+        #expect(settings.hasQuotaWarningOverride(provider: .fireworks_nexus, window: .weekly))
+    }
 }

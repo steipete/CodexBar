@@ -94,15 +94,24 @@ struct ProviderQuotaWarningSettingsView: View {
         return L("quota_warning_provider_disabled")
     }
 
+    func windowDisplayName(_ window: QuotaWarningWindow) -> String {
+        switch window {
+        case .session:
+            window.localizedCapitalizedDisplayName
+        case .weekly:
+            L(ProviderDescriptorRegistry.descriptor(for: self.provider).metadata.weeklyLabel)
+        }
+    }
+
     private func windowRow(_ window: QuotaWarningWindow) -> some View {
         GridRow(alignment: .firstTextBaseline) {
-            Text(window.localizedCapitalizedDisplayName)
+            Text(self.windowDisplayName(window))
                 .font(.subheadline.weight(.semibold))
                 .fixedSize(horizontal: true, vertical: false)
                 .frame(minHeight: Self.windowRowMinHeight, alignment: .center)
                 .gridColumnAlignment(.leading)
 
-            Picker(window.localizedCapitalizedDisplayName, selection: self.overrideModeBinding(for: window)) {
+            Picker(self.windowDisplayName(window), selection: self.overrideModeBinding(for: window)) {
                 Text(L("quota_warning_global")).tag(ProviderQuotaWarningOverrideMode.global)
                 Text(L("Custom")).tag(ProviderQuotaWarningOverrideMode.custom)
                 Text(L("quota_warning_off")).tag(ProviderQuotaWarningOverrideMode.off)
@@ -125,7 +134,7 @@ struct ProviderQuotaWarningSettingsView: View {
         switch self.overrideMode(for: window) {
         case .custom:
             QuotaWarningThresholdField(
-                accessibilityContext: window.localizedCapitalizedDisplayName,
+                accessibilityContext: self.windowDisplayName(window),
                 shouldCommitOnDisappear: {
                     self.shouldCommitThresholdEditorOnDisappear(for: window)
                 },
