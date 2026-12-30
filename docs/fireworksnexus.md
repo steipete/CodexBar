@@ -52,7 +52,8 @@ Fireworks Nexus and `api.fireworks.ai` are operated by **Fireworks AI, Inc.** (U
 This is a first-party Fireworks product, not a hosted relay or upstream aggregator.
 
 The endpoint shapes come from the official Nexus documentation and the Nexus CLI's own gateway reads. The plugin is
-fixture-tested on QuickJS and JavaScriptCore; it has not been verified against a live Nexus account in this PR.
+fixture-tested on QuickJS and JavaScriptCore and verified live on 2026-12-30 against a Nexus Pro account: the CLI
+reported the current session and monthly Pass percentages, reset times, plan tier, and extra usage status.
 
 ## Key files
 
