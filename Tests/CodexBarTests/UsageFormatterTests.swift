@@ -342,6 +342,21 @@ struct UsageFormatterTests {
         #expect(text == "Resets in 11m")
     }
 
+    @Test
+    func `estimated resets mark the time in each display style`() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let reset = now.addingTimeInterval(600)
+        let window = RateWindow(usedPercent: 0, windowMinutes: nil, resetsAt: reset, resetDescription: nil)
+        let clock = UsageFormatter.resetDescription(from: reset, now: now)
+        func line(_ style: ResetTimeDisplayStyle, at date: Date) -> String? {
+            UsageFormatter.resetLine(for: window, style: style, now: date, estimated: true)
+        }
+        #expect(line(.countdown, at: now) == "Resets in ~10m")
+        #expect(line(.combined, at: now) == "Resets in ~10m (\(clock))")
+        #expect(line(.absolute, at: now) == "Resets ~\(clock)")
+        #expect(line(.countdown, at: reset) == "Resets ~now")
+    }
+
     @Test(arguments: ["zh-Hans", "en_US"])
     func `combined resets use the same local clock as absolute resets`(language: String) throws {
         UsageFormatter.setLocaleProvider { Locale(identifier: language) }

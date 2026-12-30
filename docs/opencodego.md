@@ -30,6 +30,13 @@ CodexBar accounts, manual cookies, workspace overrides, and Web mode never borro
 A successful CLI quota read reports `local+cli` when local history is available, or `cli` without local history.
 CLI quotas retain local daily history but never attach another browser account's balance.
 
+If OpenCode rejects the configured API key and Auto can still show local or browser usage, the menu and
+Settings show a warning. The CLI includes the warning in text, grid and brief cards, and the JSON
+`diagnostic` field. Replace or clear the key in Settings, or unset `OPENCODE_API_KEY` if it supplies the key.
+After removal, Auto can use the active CLI login if no usable browser session, explicit account, manual
+cookie or workspace override takes precedence. If a rejected key coincides with a stale cached session,
+unscoped Auto can try browser discovery once through the existing access gate.
+
 Credentials stay read-only and are reread on each fetch; renew an expired OAuth login through OpenCode.
 An existing v2 credential table prevents fallback to stale legacy credentials, including after logout. Credential
 lookup honors an absolute `XDG_DATA_HOME` and the CLI's `OPENCODE_DB` filename or absolute path; `:memory:` disables
@@ -45,6 +52,8 @@ percentage cannot establish that the account has headroom. Consumers deciding ac
 `dataConfidence` or request `--source api` / `--source web` with valid authentication.
 
 The menu bar prefixes estimated percentages with `~`; the expanded menu and text CLI label them as estimated.
+The expanded menu and CLI prefix locally inferred five-hour, weekly and monthly reset times with `~`.
+CLI text also labels those resets as unverified. Server-reported times keep their usual format.
 JSON retains numeric percentages and the explicit confidence field. Auto prefers available API meters and overlays
 Console meters from cached, manual, or newly discovered browser sessions before returning local estimates.
 Discovery uses the provider's default browser order and the shared browser-access gate: background Chromium reads

@@ -92,7 +92,7 @@ enum ProvidersPaneTestHarness {
             settingsToggles: [descriptors.toggle],
             settingsFields: [descriptors.fieldPlain, descriptors.fieldSecure],
             settingsTokenAccounts: descriptors.tokenAccountsEmpty,
-            errorDisplay: ProviderErrorDisplay(preview: "Preview", full: "Full"),
+            errorDisplay: ProviderErrorDisplay(title: "Error", preview: "Preview", full: "Full"),
             isErrorExpanded: expandedBinding,
             onRefresh: {},
             supplementarySettingsContent: {

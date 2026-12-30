@@ -35,7 +35,10 @@ enum CLIRenderer {
                 lines.append(self.labelValueLine("Pace", value: pace.summary, useColor: useColor))
             }
             let (reset, detail) = row.resetAndDetail(style: context.resetStyle, now: now)
-            if let reset { lines.append(self.subtleLine(reset, useColor: useColor)) }
+            if let reset {
+                let text = row.unverifiedReset ? "\(reset) (unverified)" : reset
+                lines.append(self.subtleLine(text, useColor: useColor))
+            }
             if let detail { lines.append(self.subtleLine(detail, useColor: useColor)) }
         }
         self.appendDetails(snapshot, cost: cost, useColor: useColor, lines: &lines)
@@ -63,12 +66,13 @@ enum CLIRenderer {
         let named: NamedRateWindow
         let slot: ProviderPaceSlot?
         let usesDetail: Bool
+        var unverifiedReset = false
 
         func resetAndDetail(style: ResetTimeDisplayStyle, now: Date) -> (reset: String?, detail: String?) {
             let window = self.named.window
             // Some providers use resetDescription for detail. Only a date can establish a reset then.
             let reset = self.usesDetail && window.resetsAt == nil
-                ? nil : UsageFormatter.resetLine(for: window, style: style, now: now)
+                ? nil : UsageFormatter.resetLine(for: window, style: style, now: now, estimated: self.unverifiedReset)
             let detail = self.usesDetail ? window.resetDescription?
                 .trimmingCharacters(in: .whitespacesAndNewlines) : nil
             return (reset, detail?.isEmpty == false ? detail : nil)
@@ -97,7 +101,8 @@ enum CLIRenderer {
             // Text historically hides only synthetic primary windows. Cards hide all synthetic slots.
             guard let window, layout == nil || !window.isSyntheticPlaceholder else { continue }
             let named = NamedRateWindow(id: title, title: title, window: window)
-            windows.append(WindowRow(named: named, slot: slot, usesDetail: usesDetail))
+            let unverified = descriptor.id == .opencodego && snapshot.dataConfidence == .estimated
+            windows.append(WindowRow(named: named, slot: slot, usesDetail: usesDetail, unverifiedReset: unverified))
             if layout == .brief { return (windows, false) }
         }
         for extra in descriptor.presentation.extraRateWindows(snapshot: snapshot) {

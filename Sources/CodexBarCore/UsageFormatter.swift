@@ -158,20 +158,24 @@ public enum UsageFormatter {
     public static func resetLine(
         for window: RateWindow,
         style: ResetTimeDisplayStyle,
-        now: Date = .init()) -> String?
+        now: Date = .init(),
+        estimated: Bool = false) -> String?
     {
         if let date = window.resetsAt, self.resetCountdownMinutes(from: date, now: now) != nil {
+            let prefix = estimated ? "~" : ""
             if style != .absolute {
                 let duration = self.resetCountdownDuration(from: date, now: now)
                 if duration == "now" {
-                    return self.localized("Resets now")
+                    return estimated
+                        ? self.localized("Resets %@", prefix + self.localized("now"))
+                        : self.localized("Resets now")
                 }
-                let countdown = self.localized("Resets in %@", duration)
+                let countdown = self.localized("Resets in %@", prefix + duration)
                 guard style == .combined else { return countdown }
                 return "\(countdown) (\(self.resetDescription(from: date, now: now)))"
             }
             let text = self.resetDescription(from: date, now: now)
-            return self.localized("Resets %@", text)
+            return self.localized("Resets %@", prefix + text)
         }
 
         if let desc = window.resetDescription {

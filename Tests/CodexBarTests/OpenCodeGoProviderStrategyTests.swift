@@ -36,6 +36,49 @@ struct OpenCodeGoProviderStrategyTests {
         #expect(strategies.map(\.id) == ["opencodego.local", "opencodego.api", "opencodego.web"])
     }
 
+    @Test(arguments: [false, true])
+    func `web fallback warns only on a rejected configured key without local history`(rejected: Bool) async throws {
+        let context = self.makeContext(env: ["OPENCODE_API_KEY": "synthetic-key"])
+        let strategies = await OpenCodeGoProviderDescriptor.makeDescriptor().fetchPlan.pipeline
+            .resolveStrategies(context)
+        let web = try #require(strategies.last as? OpenCodeGoUsageFetchStrategy)
+        let pipeline = ProviderFetchPipeline(resolveStrategies: { _ in
+            [
+                OpenCodeGoLocalUsageFetchStrategy(
+                    localSnapshotLoader: { _ in throw OpenCodeGoLocalUsageError.notDetected }),
+                OpenCodeGoAPIUsageFetchStrategy(usageFetcher: { _, _ in
+                    if rejected { throw OpenCodeGoUsageError.invalidCredentials }
+                    throw URLError(.timedOut)
+                }),
+                StubWebSuccess(strategy: web),
+            ]
+        })
+        let outcome = await pipeline.fetch(context: context, provider: .opencodego)
+        let result = try outcome.result.get()
+        #expect(result.sourceLabel == "web")
+        #expect(result.diagnostic == (rejected ? OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning : nil))
+    }
+
+    private struct StubWebSuccess: ProviderFetchStrategy {
+        let strategy: OpenCodeGoUsageFetchStrategy
+        var id: String {
+            self.strategy.id
+        }
+
+        var kind: ProviderFetchKind {
+            self.strategy.kind
+        }
+
+        func fetch(_: ProviderFetchContext) async throws -> ProviderFetchResult {
+            let usage = UsageSnapshot(primary: nil, secondary: nil, updatedAt: Date(), identity: nil)
+            return self.makeResult(usage: usage, sourceLabel: "web")
+        }
+
+        func diagnostic(forPriorFailure error: Error) -> String? {
+            self.strategy.diagnostic(forPriorFailure: error)
+        }
+    }
+
     @Test
     func `auto source tries web before local for selected token accounts`() async {
         let descriptor = OpenCodeGoProviderDescriptor.makeDescriptor()

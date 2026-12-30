@@ -1,20 +1,20 @@
 import SwiftUI
 
 struct ProviderErrorDisplay {
+    let title: String
     let preview: String
     let full: String
 }
 
 @MainActor
 struct ProviderErrorView: View {
-    let title: String
     let display: ProviderErrorDisplay
     @Binding var isExpanded: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(self.title)
+                Text(self.display.title)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()

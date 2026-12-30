@@ -379,6 +379,7 @@ extension CodexBarCLI {
                     source: input.source,
                     status: input.status,
                     notes: input.notes,
+                    diagnostic: input.diagnostic,
                     useColor: input.command.useColor,
                     resetStyle: input.command.resetStyle,
                     weeklyWorkDays: input.command.weeklyWorkDays,

@@ -223,8 +223,9 @@ struct OpenCodeGoLocalUsageFetchStrategy: ProviderFetchStrategy {
         defer { scan.cancel() }
         var local = try await Self.join(scan, timeout: self.localHistoryJoinTimeout)
         let remote: SnapshotResult?
+        let diagnostic: String?
         do {
-            remote = try await self.snapshot(context: context)
+            (remote, diagnostic) = try await self.snapshot(context: context)
         } catch {
             try Self.checkCancellation(error)
             if local == nil { _ = try await Self.join(scan) }
@@ -242,10 +243,15 @@ struct OpenCodeGoLocalUsageFetchStrategy: ProviderFetchStrategy {
                 : (remote.sourceLabel.isEmpty ? "local" : "local+\(remote.sourceLabel)")
             let usage = snapshot.toUsageSnapshot()
             return self.makeResult(
-                usage: remote.quotaIsAuthoritative ? usage : usage.withDataConfidence(.estimated), sourceLabel: source)
+                usage: remote.quotaIsAuthoritative ? usage : usage.withDataConfidence(.estimated),
+                sourceLabel: source,
+                diagnostic: diagnostic)
         }
         guard let local else { throw OpenCodeGoLocalUsageError.notDetected }
-        return self.makeResult(usage: local.toUsageSnapshot().withDataConfidence(.estimated), sourceLabel: "local")
+        return self.makeResult(
+            usage: local.toUsageSnapshot().withDataConfidence(.estimated),
+            sourceLabel: "local",
+            diagnostic: diagnostic)
     }
 
     func shouldFallback(on error: Error, context _: ProviderFetchContext) -> Bool {
@@ -270,37 +276,51 @@ struct OpenCodeGoLocalUsageFetchStrategy: ProviderFetchStrategy {
         }
     }
 
-    private func snapshot(context: ProviderFetchContext) async throws -> SnapshotResult? {
-        let fallback = try await self.snapshotWithoutCLILogin(context: context)
-        // Configured keys and usable browser sessions retain precedence over the ambient CLI account.
-        guard fallback == nil, OpenCodeGoSettingsReader.apiKey(environment: context.env) == nil else { return fallback }
-        do {
-            if let credential = try OpenCodeGoSettingsReader.usageCredential(
-                context: context, cliCredentialLoader: self.cliCredentialLoader)
-            {
-                return try await SnapshotResult(
-                    snapshot: self.apiUsageOverlayFetcher(context, credential.token), sourceLabel: "cli")
-            }
-        } catch {
-            try Self.checkCancellation(error)
-        }
-        return fallback
-    }
-
-    private func snapshotWithoutCLILogin(context: ProviderFetchContext) async throws -> SnapshotResult? {
+    private func snapshot(context: ProviderFetchContext) async throws -> (SnapshotResult?, String?) {
+        var diagnostic: String?
         var result: SnapshotResult?
-        if let apiKey = OpenCodeGoSettingsReader.apiKey(environment: context.env) {
+        let apiKey = OpenCodeGoSettingsReader.apiKey(environment: context.env)
+        if let apiKey {
             do {
                 result = try await SnapshotResult(
                     snapshot: self.apiUsageOverlayFetcher(context, apiKey),
                     sourceLabel: "api")
+            } catch OpenCodeGoUsageError.invalidCredentials {
+                try Task.checkCancellation()
+                diagnostic = OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning
             } catch {
                 try Self.checkCancellation(error)
                 // A session can still provide authoritative quota when the API is unavailable.
             }
         }
+        let fallback = try await self.overlayWebUsage(
+            context: context, apiResult: result, retryRejectedCookie: diagnostic != nil)
+        // Configured keys and usable browser sessions retain precedence over the ambient CLI account.
+        guard fallback == nil, apiKey == nil else {
+            return (fallback, diagnostic)
+        }
+        do {
+            if let credential = try OpenCodeGoSettingsReader.usageCredential(
+                context: context, cliCredentialLoader: self.cliCredentialLoader)
+            {
+                let cli = try await SnapshotResult(
+                    snapshot: self.apiUsageOverlayFetcher(context, credential.token), sourceLabel: "cli")
+                return (cli, nil)
+            }
+        } catch {
+            try Self.checkCancellation(error)
+        }
+        return (nil, nil)
+    }
+
+    private func overlayWebUsage(
+        context: ProviderFetchContext,
+        apiResult result: SnapshotResult?,
+        retryRejectedCookie: Bool) async throws -> SnapshotResult?
+    {
         guard context.settings?.opencodego?.cookieSource != .off else { return result }
         var cookie = Self.cachedOrManualCookie(context: context)
+        let startedWithCache = cookie?.cachedEntry != nil
         do {
             if cookie == nil, result == nil, context.sourceMode == .auto,
                (context.settings?.opencodego?.cookieSource ?? .auto) == .auto
@@ -337,8 +357,14 @@ struct OpenCodeGoLocalUsageFetchStrategy: ProviderFetchStrategy {
                 sourceLabel: "") }
         } catch OpenCodeGoUsageError.invalidCredentials {
             #if os(macOS)
-            if let cached = cookie?.cachedEntry {
-                _ = CookieHeaderCache.clearIfCurrent(provider: .opencodego, expected: cached)
+            if let cached = cookie?.cachedEntry,
+               CookieHeaderCache.clearIfCurrent(provider: .opencodego, expected: cached),
+               retryRejectedCookie, startedWithCache, context.sourceMode == .auto,
+               !OpenCodeGoSettingsReader.isExplicitlyScoped(context: context)
+            {
+                // Both the configured key and the cached session failed. Allow one gated discovery.
+                try Task.checkCancellation()
+                return try await self.overlayWebUsage(context: context, apiResult: nil, retryRejectedCookie: false)
             }
             #endif
             // A manually configured credential is an explicit account selection.
@@ -392,6 +418,8 @@ struct OpenCodeGoLocalUsageFetchStrategy: ProviderFetchStrategy {
 }
 
 struct OpenCodeGoAPIUsageFetchStrategy: ProviderFetchStrategy {
+    static let rejectedKeyWarning = "API key rejected. Replace or clear it in Settings or unset OPENCODE_API_KEY."
+
     let id: String = "opencodego.api"
     let kind: ProviderFetchKind = .apiToken
 
@@ -428,6 +456,12 @@ struct OpenCodeGoAPIUsageFetchStrategy: ProviderFetchStrategy {
 struct OpenCodeGoUsageFetchStrategy: ProviderFetchStrategy {
     let id: String = "opencodego.web"
     let kind: ProviderFetchKind = .web
+
+    func diagnostic(forPriorFailure error: Error) -> String? {
+        // Only a configured API key puts the API strategy before Web in Auto.
+        guard case OpenCodeGoUsageError.invalidCredentials = error else { return nil }
+        return OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning
+    }
 
     /// Usage-snapshot reads (`codexbar usage`, `codexbar serve`) are foreground commands, so a
     /// Zen balance that is merely slower than the subscription page is worth waiting for, bounded

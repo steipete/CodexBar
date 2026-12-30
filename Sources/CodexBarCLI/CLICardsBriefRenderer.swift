@@ -12,6 +12,7 @@ struct CLICardsBriefRow: Sendable, Equatable {
     let usedPercent: Double?
     let resetLabel: String?
     let resetAt: Date?
+    var warning: String?
 }
 
 private struct CLICardsBriefColumns {
@@ -49,7 +50,8 @@ enum CLICardsBriefRenderer {
                 metricLabel: metric?.label,
                 usedPercent: usedPercent,
                 resetLabel: resetLabel,
-                resetAt: metric?.resetAt)
+                resetAt: metric?.resetAt,
+                warning: card.warning)
         }
     }
 
@@ -201,10 +203,13 @@ enum CLICardsBriefRenderer {
         terminalWidth: Int,
         useColor: Bool) -> [String]
     {
-        let warnings = rows.compactMap { row -> String? in
+        var warnings = rows.compactMap { row -> String? in
             guard let used = row.usedPercent, used >= Self.warningUsedThreshold else { return nil }
             let label = row.metricLabel ?? "Usage"
             return "\(row.providerName) \(label): \(Int(used.rounded()))% used"
+        }
+        for row in rows {
+            if let warning = row.warning { warnings.append("\(row.providerName): \(warning)") }
         }
         guard !warnings.isEmpty else { return [] }
         let lines = Self.wrapText(

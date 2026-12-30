@@ -130,9 +130,6 @@ struct ProviderDetailView<SupplementaryContent: View>: View {
             if self.accountUsageOverview == nil, let errorDisplay {
                 Section {
                     ProviderErrorView(
-                        title: String(
-                            format: L("last_fetch_failed_with_provider"),
-                            self.store.metadata(for: self.provider).displayName),
                         display: errorDisplay,
                         isExpanded: self.$isErrorExpanded)
                 }
@@ -444,6 +441,7 @@ struct ProviderMetricsInlineView: View {
             ForEach(self.model.metrics, id: \.id) { metric in
                 ProviderMetricInlineRow(
                     metric: metric,
+                    resetLineLimit: self.provider == .opencodego ? 2 : 1,
                     title: L(UsageMenuCardView.popupMetricTitle(provider: self.provider, metric: metric)),
                     progressColor: self.model.progressColor)
             }
@@ -525,6 +523,7 @@ struct ProviderTokenUsageInlineView: View {
 
 private struct ProviderMetricInlineRow: View {
     let metric: UsageMenuCardView.Model.Metric
+    let resetLineLimit: Int
     let title: String
     let progressColor: Color
 
@@ -552,7 +551,8 @@ private struct ProviderMetricInlineRow: View {
                         Text(resetText)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .multilineTextAlignment(.trailing)
+                            .lineLimit(self.resetLineLimit)
                     }
                 }
 
