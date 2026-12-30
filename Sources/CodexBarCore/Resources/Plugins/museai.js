@@ -46,7 +46,10 @@ defineProvider({
           ctx.http
             .get(`${origin}${path}`, { headers: { Accept: "*/*", "User-Agent": userAgent } })
             .then((r) => (r.status === 200 ? r.bodyText : ""))
-            .catch(() => ""),
+            .catch((error) => {
+              if (error && error.transportClass === "cancelled") throw error;
+              return "";
+            }),
         ),
       );
     // The action ID changes on every deploy: `createServerReference("<id>", …, "fetchSubscriptionAction")`.
@@ -59,7 +62,7 @@ defineProvider({
         headers: { Cookie: cookie, Accept: "text/html", "User-Agent": userAgent },
       });
       if (signedOut(page)) return undefined;
-      if (page.status !== 200) throw ctx.fail.apiFailure(`muse.ai returned HTTP ${page.status}.`);
+      ctx.http.checkStatus(page.status, { only200: true, message: `muse.ai returned HTTP ${page.status}.` });
       // Fetch page chunks a few at a time and stop once the action turns up.
       const paths = chunkPaths(page.bodyText).slice(0, 192);
       let text = "";
@@ -114,7 +117,7 @@ defineProvider({
             `No muse.ai session found. Sign in at muse.ai. Supported browsers: ${ctx.browser.supportedBrowsers}. Or set a manual Cookie header.`,
           );
     }
-    if (response.status !== 200) throw ctx.fail.apiFailure(`muse.ai returned HTTP ${response.status}.`);
+    ctx.http.checkStatus(response.status, { only200: true, message: `muse.ai returned HTTP ${response.status}.` });
 
     // React flight rows look like `1:{...}`; the subscription is the row carrying `success`.
     let sub;
@@ -127,7 +130,14 @@ defineProvider({
     if (typeof sub?.usage?.percentUsed !== "number") throw ctx.fail.parseFailure("Unexpected muse.ai response.");
 
     ctx.storage.set("actionID", actionID);
-    const seconds = (value) => (typeof value === "number" ? ctx.date.unixSeconds(value) : undefined);
+    const seconds = (value) => {
+      if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
+      try {
+        return ctx.date.unixSeconds(value);
+      } catch {
+        return undefined;
+      }
+    };
     const tokensLeft = (label) => /\(([^()]+ tokens left)\)/.exec(label ?? "")?.[1];
     // Top-ups (purchased or from referrals) never expire and sit outside the weekly allowance. muse.ai reports
     // the balance in micro-dollars, so the fallback without its label is a dollar amount.
