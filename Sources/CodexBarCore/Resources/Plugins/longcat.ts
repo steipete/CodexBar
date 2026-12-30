@@ -94,7 +94,14 @@ defineProvider({
             });
           throw error;
         }
-        if (response.status === 401 || response.status === 403 || (response.status >= 300 && response.status < 400))
+        if (
+          response.status === 401 ||
+          response.status === 403 ||
+          (response.status >= 300 && response.status < 400) ||
+          (response.status === 200 &&
+            (/^text\/html\b/i.test(response.headers["content-type"] || "") ||
+              /^\s*<(?:!doctype\s+html|html)\b/i.test(response.bodyText)))
+        )
           throw expired();
         ctx.http.checkStatus(response.status, {
           only200: true,

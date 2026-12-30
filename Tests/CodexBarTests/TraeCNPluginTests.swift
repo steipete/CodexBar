@@ -230,6 +230,41 @@ struct TraeCNPluginTests {
         #expect(rejected.value == [stale.id])
     }
 
+    @Test(arguments: [
+        ("text/html; charset=utf-8", "Sign in"),
+        ("application/json", "  <!DOCTYPE html><html>Sign in</html>"),
+    ], BundledPluginTestSupport.engines)
+    func `HTTP 200 HTML login page rejects stale Trae CN session and fails over`(
+        htmlCase: (contentType: String, body: String),
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let stale = ProviderPluginCookieSession(
+            header: "stale=fixture", source: "First", origin: "https://api.trae.cn")
+        let fresh = ProviderPluginCookieSession(header: Self.cookie, source: "Second", origin: stale.origin)
+        let rejected = LockIsolated<[String]>([])
+        let runtime = try Self.runtime(
+            engine: engine,
+            tokenBody: { cookie in
+                cookie == stale.header ? htmlCase.body : #"{"Result":{"Token":"fixture-jwt"}}"#
+            },
+            tokenContentType: { cookie in
+                cookie == stale.header ? htmlCase.contentType : "application/json"
+            })
+        let next = LockIsolated(0)
+        let usage = try await runtime.fetchUsage(
+            now: Self.now,
+            cookieSource: .auto,
+            cookieSessionResolver: { _, _ in
+                let index = next.value
+                next.setValue(index + 1)
+                return index == 0 ? stale : (index == 1 ? fresh : nil)
+            },
+            cookieSessionInvalidator: { _, id in rejected.setValue(rejected.value + [id]) })
+        #expect(usage.primary?.usedPercent == 20)
+        #expect(next.value == 2)
+        #expect(rejected.value == [stale.id])
+    }
+
     @Test(arguments: BundledPluginTestSupport.engines)
     func `unexpected token replies preserve the session unless explicitly signed out`(
         engine: ProviderPluginEngineKind) async throws
@@ -319,7 +354,8 @@ struct TraeCNPluginTests {
         body: String = Self.fixture,
         usageStatus: Int = 200,
         requests: LockIsolated<[String]> = LockIsolated([]),
-        tokenBody: (@Sendable (String) -> String)? = nil) throws -> ProviderPluginRuntime
+        tokenBody: (@Sendable (String) -> String)? = nil,
+        tokenContentType: (@Sendable (String) -> String)? = nil) throws -> ProviderPluginRuntime
     {
         try BundledPluginTestSupport.runtime(
             "traecn",
@@ -342,11 +378,12 @@ struct TraeCNPluginTests {
                     let payload = try JSONSerialization.jsonObject(with: bodyData) as? [String: Bool]
                     #expect(payload == ["require_usage": true, "full_data": true])
                 }
+                let contentType = isToken ? (tokenContentType?(cookie) ?? "application/json") : "application/json"
                 let response = try #require(HTTPURLResponse(
                     url: url,
                     statusCode: status,
                     httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]))
+                    headerFields: ["Content-Type": contentType]))
                 let payload = if status == 200 {
                     isToken ? (tokenBody?(cookie) ?? #"{"Result":{"Token":"fixture-jwt"}}"#) : body
                 } else {

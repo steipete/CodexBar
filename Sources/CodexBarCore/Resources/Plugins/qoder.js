@@ -189,10 +189,15 @@ defineProvider({
             : undefined;
         const login =
           /^(?:(?:https:)?\/\/(?:www\.)?(qoder\.com(?:\.cn)?)(?::443)?)?\/(?:login|signin)(?:[/?#]|$)/i.exec(loginURL);
+        const htmlLogin =
+          response.status === 200 &&
+          (/^text\/html\b/i.test(response.headers["content-type"] || "") ||
+            /^\s*<(?:!doctype\s+html|html)\b/i.test(response.bodyText));
         if (
           response.status === 401 ||
           response.status === 403 ||
-          (login && (!login[1] || login[1].toLowerCase() === domain))
+          (login && (!login[1] || login[1].toLowerCase() === domain)) ||
+          htmlLogin
         ) {
           rejected = true;
           ctx.browser.rejectCookie(domain, session);
@@ -200,8 +205,7 @@ defineProvider({
             throw ctx.fail.authenticationExpired("Qoder session is invalid or expired. Please sign in to Qoder again.");
           continue;
         }
-        if (response.status < 200 || response.status >= 300)
-          throw ctx.fail.apiFailure(`Qoder API returned HTTP ${response.status}.`);
+        ctx.http.checkStatus(response.status, { message: `Qoder API returned HTTP ${response.status}.` });
         const source = session.source.endsWith(` / ${domain}`) ? session.source : `${session.source} / ${domain}`;
         const member = parseMember(response.bodyText, source);
         if (member.planTotal > 0) return member.snapshot;

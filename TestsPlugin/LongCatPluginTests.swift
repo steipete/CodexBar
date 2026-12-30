@@ -87,6 +87,35 @@ struct LongCatPluginTests {
         } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .authenticationExpired }
     }
 
+    @Test(arguments: [
+        ("text/html; charset=utf-8", "Sign in"),
+        ("application/json", "  <!DOCTYPE html><html>Sign in</html>"),
+    ], BundledPluginTestSupport.engines)
+    func `HTTP 200 HTML login page rejects stale session and advances profiles`(
+        htmlCase: (contentType: String, body: String),
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let transport = Fixture([
+            .init("/api/v1/user-current", body: htmlCase.body, contentType: htmlCase.contentType),
+            .init("/api/v1/user-current", body: "{}"),
+            .init("/api/pay/quota/metering/token-packs/summary", method: "POST", body:
+                #"{"currentLot":{"status":"ACTIVE","totalToken":100,"consumedToken":10}}"#),
+            .init("/api/lc-platform/v1/pending-fuel-packages", body: "{}"),
+        ])
+        let rejected = Counter()
+        let runtime = try BundledPluginTestSupport.runtime("longcat", engine: engine, transport: transport)
+        let sessions = Sessions(count: 2)
+        let usage = try await runtime.fetchUsage(
+            cookieSessionResolver: { _, _ in await sessions.next() },
+            cookieSessionInvalidator: { domain, _ in
+                #expect(domain == "longcat.chat")
+                rejected.increment()
+            })
+        #expect(usage.primary?.usedPercent == 10)
+        #expect(rejected.value == 1)
+        #expect(await transport.remaining == 0)
+    }
+
     @Test(arguments: BundledPluginTestSupport.engines)
     func `required server failures do not advance profiles`(engine: ProviderPluginEngineKind) async throws {
         await #expect {
@@ -208,11 +237,19 @@ struct LongCatPluginTests {
             let method: String
             let status: Int
             let body: String
-            init(_ path: String, method: String = "GET", status: Int = 200, body: String = "{}") {
+            let contentType: String?
+            init(
+                _ path: String,
+                method: String = "GET",
+                status: Int = 200,
+                body: String = "{}",
+                contentType: String? = nil)
+            {
                 self.path = path
                 self.method = method
                 self.status = status
                 self.body = body
+                self.contentType = contentType
             }
         }
         var steps: [Step]
@@ -227,8 +264,10 @@ struct LongCatPluginTests {
             #expect(request.value(forHTTPHeaderField: "Cookie") == "session=fixture")
             #expect(request.value(forHTTPHeaderField: "Origin") == "https://longcat.chat")
             if step.method == "POST" { #expect(request.httpBody == Data("{}".utf8)) }
-            return try (Data(step.body.utf8), #require(HTTPURLResponse(
-                url: url, statusCode: step.status, httpVersion: nil, headerFields: nil)))
+            let headers = step.contentType.map { ["Content-Type": $0] }
+            let response = try #require(HTTPURLResponse(
+                url: url, statusCode: step.status, httpVersion: nil, headerFields: headers))
+            return (Data(step.body.utf8), response)
         }
     }
 }

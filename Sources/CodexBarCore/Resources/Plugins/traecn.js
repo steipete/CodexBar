@@ -14,7 +14,12 @@ defineProvider({
     };
     const finite = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
     const rejected = (response) =>
-      response.status === 401 || response.status === 403 || (response.status >= 300 && response.status < 400);
+      response.status === 401 ||
+      response.status === 403 ||
+      (response.status >= 300 && response.status < 400) ||
+      (response.status === 200 &&
+        (/^text\/html\b/i.test(response.headers["content-type"] || "") ||
+          /^\s*<(?:!doctype\s+html|html)\b/i.test(response.bodyText)));
     const read = (response) => {
       const message = "Trae CN request failed. Try refreshing later.";
       if (response.status === 429) throw ctx.fail.rateLimited(message);
