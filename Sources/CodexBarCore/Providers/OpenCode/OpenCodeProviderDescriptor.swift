@@ -13,6 +13,8 @@ public enum OpenCodeProviderDescriptor {
     static func makeDescriptor() -> ProviderDescriptor {
         ProviderDescriptor(
             id: .opencode,
+            menuBarMetrics: ProviderMenuBarMetricCapabilities(
+                supported: [.automatic, .primary, .secondary, .tertiary]),
             settingsSection: .init(
                 OpenCodeProviderSettingsKey.self,
                 cookieSettings: { settings in
@@ -34,8 +36,8 @@ public enum OpenCodeProviderDescriptor {
                 displayName: "OpenCode",
                 sessionLabel: "5-hour",
                 weeklyLabel: "Weekly",
-                opusLabel: nil,
-                supportsOpus: false,
+                opusLabel: "Monthly",
+                supportsOpus: true,
                 supportsCredits: false,
                 creditsHint: "",
                 toggleTitle: "Show OpenCode usage",
@@ -59,15 +61,20 @@ public enum OpenCodeProviderDescriptor {
             tokenCost: ProviderTokenCostConfig(
                 supportsTokenCost: false,
                 noDataMessage: { "OpenCode cost summary is not supported." }),
-            pace: ProviderPaceCapability(secondary: .weekly),
-            presentation: ProviderUsagePresentation(costPresenter: { snapshot in
-                // A pay-as-you-go workspace with no configured limit has no percentage to show,
-                // so it renders spend and remaining balance instead of the generic budget bar.
-                let style: ProviderCostMenuCardStyle = (snapshot.providerCost?.limit ?? 1) <= 0
-                    ? .payAsYouGoSpend
-                    : .generic
-                return ProviderCostPresentation(menuCardStyle: style)
-            }),
+            pace: ProviderPaceCapability(
+                resetWindowPace: .windowDuration(minutes: ProviderPaceCapability.monthlyWindowSentinelMinutes),
+                inferredMonthlyDuration: .windowDuration(minutes: ProviderPaceCapability.monthlyWindowSentinelMinutes),
+                secondary: .weekly),
+            presentation: ProviderUsagePresentation(
+                costPresenter: { snapshot in
+                    // A pay-as-you-go workspace with no configured limit has no percentage to show,
+                    // so it renders spend and remaining balance instead of the generic budget bar.
+                    let style: ProviderCostMenuCardStyle = (snapshot.providerCost?.limit ?? 1) <= 0
+                        ? .payAsYouGoSpend
+                        : .generic
+                    return ProviderCostPresentation(menuCardStyle: style)
+                },
+                planUtilizationSeriesResolver: OpenCodeQuotaLanes.planUtilizationSeries),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .web],
                 pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [OpenCodeUsageFetchStrategy()] })),

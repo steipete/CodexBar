@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- OpenCode: the web quota shows the monthly meter instead of a 100% left Renews bar when both share the same reset.
 - Claude: with the web source, the Sonnet or Opus weekly limit shows its own reset time instead of the one for all models (#5869, #5870). Thanks @MeloMei!
 - Codex: a deleted session leaves the cost totals at the next refresh instead of the one after it, and without rebuilding the whole report (#5874).
 - Codex: a session that is moved or compressed at the exact moment it is read no longer goes missing from the cost totals (#5874).

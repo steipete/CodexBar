@@ -334,6 +334,47 @@ struct UsageStorePlanUtilizationTests {
 
     @MainActor
     @Test
+    func `opencode quota samples persist session weekly and monthly history`() {
+        let store = Self.makeStore()
+        let now = Date(timeIntervalSince1970: 1_700_086_400)
+        let snapshot = UsageSnapshot(
+            primary: RateWindow(usedPercent: 12, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
+            secondary: RateWindow(usedPercent: 57, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
+            tertiary: RateWindow(usedPercent: 34, windowMinutes: 43200, resetsAt: nil, resetDescription: nil),
+            updatedAt: now,
+            identity: nil)
+
+        let samples = store.planUtilizationSeriesSamples(
+            provider: .opencode,
+            snapshot: snapshot,
+            capturedAt: now)
+
+        #expect(samples.map { "\($0.name.rawValue):\($0.windowMinutes)" } == [
+            "session:300",
+            "weekly:10080",
+            "monthly:43200",
+        ])
+    }
+
+    @MainActor
+    @Test
+    func `opencode pay as you go monthly budget is not recorded as quota history`() {
+        let store = Self.makeStore()
+        let now = Date(timeIntervalSince1970: 1_700_086_400)
+        let snapshot = OpenCodeUsageSnapshot.payAsYouGo(
+            .init(monthlyUsageUSD: 15, monthlyLimitUSD: 20, balanceUSD: nil),
+            updatedAt: now).toUsageSnapshot()
+
+        let samples = store.planUtilizationSeriesSamples(
+            provider: .opencode,
+            snapshot: snapshot,
+            capturedAt: now)
+
+        #expect(samples.isEmpty)
+    }
+
+    @MainActor
+    @Test
     func `session chart uses native reset boundaries and fills missing windows`() throws {
         let firstBoundary = try planMarchDate(day: 4, hour: 10, timeZone: TimeZone.current)
         let thirdBoundary = try planMarchDate(day: 4, hour: 20, timeZone: TimeZone.current)

@@ -690,6 +690,24 @@ extension UsageMenuCardView.Model {
         return metrics + extra
     }
 
+    private static let renewalCoverageTolerance: TimeInterval = 1
+
+    static func hidesDuplicateRenewalWindow(input: Input) -> Bool {
+        // Provider-specific by design: both OpenCode providers publish the synthetic renewal window beside Monthly.
+        guard input.provider == .opencode || input.provider == .opencodego,
+              let snapshot = input.snapshot,
+              let monthly = snapshot.tertiary,
+              monthly.windowMinutes == ProviderPaceCapability.monthlyWindowSentinelMinutes,
+              let monthlyReset = monthly.resetsAt,
+              let renewal = snapshot.extraRateWindows?.first(where: { $0.id == "renewal" }),
+              let renewalReset = renewal.window.resetsAt
+        else {
+            return false
+        }
+        // Console reset countdowns truncate to whole seconds; treat that rounding as the same instant.
+        return abs(renewalReset.timeIntervalSince(monthlyReset)) < Self.renewalCoverageTolerance
+    }
+
     static func extraRateWindowMetrics(
         snapshot: UsageSnapshot,
         input: Input,

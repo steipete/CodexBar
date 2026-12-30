@@ -375,9 +375,47 @@ struct OpenCodeGoWebOverlayTests {
         #expect(usage.primary?.usedPercent == 0)
         #expect(usage.secondary?.usedPercent == 52)
         #expect(usage.tertiary?.usedPercent == 64)
-        #expect(usage.tertiary?.resetsAt == Self.updatedAt.addingTimeInterval(1_539_000))
+        #expect(usage.tertiary?.resetsAt == Self.updatedAt.addingTimeInterval(1_539_002))
         #expect(usage.opencodegoUsage?.daily.count == 1)
         #expect(usage.extraRateWindows?.contains { $0.id == "renewal" } == true)
+    }
+
+    @Test
+    func `overlay preserves the fractional web reset clock for a shared billing end`() throws {
+        let localObservedAt = Self.updatedAt.addingTimeInterval(0.4)
+        let webObservedAt = Self.updatedAt.addingTimeInterval(3.2)
+        let billingEnd = Self.updatedAt.addingTimeInterval(1004)
+        // The Console parser truncates the 1000.8-second interval to 1000 seconds at web observation.
+        let web = OpenCodeGoUsageSnapshot(
+            hasMonthlyUsage: true,
+            rollingUsagePercent: 0,
+            weeklyUsagePercent: 1,
+            monthlyUsagePercent: 2,
+            rollingResetInSec: 200,
+            weeklyResetInSec: 300,
+            monthlyResetInSec: 1000,
+            renewsAt: billingEnd,
+            updatedAt: webObservedAt)
+        let local = OpenCodeGoUsageSnapshot(
+            hasMonthlyUsage: true,
+            rollingUsagePercent: 1,
+            weeklyUsagePercent: 2,
+            monthlyUsagePercent: 3,
+            rollingResetInSec: 100,
+            weeklyResetInSec: 200,
+            monthlyResetInSec: 300,
+            daily: [Self.dailyEntry()],
+            updatedAt: localObservedAt)
+
+        let merged = local.applyingWebUsage(web)
+        let usage = merged.toUsageSnapshot()
+        let monthlyReset = try #require(usage.tertiary?.resetsAt)
+
+        #expect(merged.updatedAt == localObservedAt)
+        #expect(merged.quotaObservedAt == webObservedAt)
+        #expect(merged.monthlyResetInSec == 1000)
+        #expect(abs(monthlyReset.timeIntervalSince(billingEnd)) < 1)
+        #expect(usage.extraRateWindows?.map(\.id) == ["renewal"])
     }
 
     @Test

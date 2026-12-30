@@ -16,6 +16,8 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
     public private(set) var renewsAt: Date?
     public private(set) var daily: [CostUsageDailyReport.Entry]
     public private(set) var updatedAt: Date
+    /// Observation clock that produced the reset intervals; kept across local-history overlays.
+    private(set) var quotaObservedAt: Date?
 
     public init(
         isBalanceOnly: Bool = false,
@@ -74,14 +76,10 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
         }
 
         let quota = OpenCodeUsageSnapshot(quota: self)
-        let monthly = self.hasMonthlyUsage ? quota.window(
-            used: self.monthlyUsagePercent,
-            minutes: 30 * 24 * 60,
-            reset: self.monthlyResetInSec) : nil
         return UsageSnapshot(
             primary: quota.rollingWindow,
             secondary: quota.weeklyWindow,
-            tertiary: monthly,
+            tertiary: quota.monthlyWindow,
             extraRateWindows: quota.renewalWindows,
             providerCost: self.providerCostSnapshot,
             opencodegoUsage: self,
@@ -117,6 +115,7 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
             return self.withZenBalanceUSD(web.zenBalanceUSD ?? self.zenBalanceUSD)
         }
         var copy = web.withDaily(self.daily)
+        copy.quotaObservedAt = web.quotaObservedAt ?? web.updatedAt
         copy.zenBalanceUSD = web.zenBalanceUSD ?? self.zenBalanceUSD
         copy.renewsAt = web.renewsAt ?? self.renewsAt
         copy.updatedAt = self.updatedAt
