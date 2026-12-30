@@ -692,24 +692,20 @@ extension UsageMenuCardView.Model {
 
     private static let renewalCoverageTolerance: TimeInterval = 1
 
-    private static func extraRateWindowsForDisplay(
-        _ windows: [NamedRateWindow],
-        provider: UsageProvider,
-        snapshot: UsageSnapshot) -> [NamedRateWindow]
-    {
+    static func hidesDuplicateRenewalWindow(input: Input) -> Bool {
         // Provider-specific by design: both OpenCode providers publish the synthetic renewal window beside Monthly.
-        guard provider == .opencode || provider == .opencodego,
+        guard input.provider == .opencode || input.provider == .opencodego,
+              let snapshot = input.snapshot,
               let monthly = snapshot.tertiary,
               monthly.windowMinutes == ProviderPaceCapability.monthlyWindowSentinelMinutes,
-              let monthlyReset = monthly.resetsAt
+              let monthlyReset = monthly.resetsAt,
+              let renewal = snapshot.extraRateWindows?.first(where: { $0.id == "renewal" }),
+              let renewalReset = renewal.window.resetsAt
         else {
-            return windows
+            return false
         }
-        return windows.filter { window in
-            guard window.id == "renewal", let renewalReset = window.window.resetsAt else { return true }
-            // Console reset countdowns truncate to whole seconds; treat that rounding as the same instant.
-            return abs(renewalReset.timeIntervalSince(monthlyReset)) >= Self.renewalCoverageTolerance
-        }
+        // Console reset countdowns truncate to whole seconds; treat that rounding as the same instant.
+        return abs(renewalReset.timeIntervalSince(monthlyReset)) < Self.renewalCoverageTolerance
     }
 
     static func extraRateWindowMetrics(
@@ -717,10 +713,7 @@ extension UsageMenuCardView.Model {
         input: Input,
         percentStyle: PercentStyle) -> [Metric]
     {
-        var extraRateWindows = Self.extraRateWindowsForDisplay(
-            snapshot.extraRateWindows ?? [],
-            provider: input.provider,
-            snapshot: snapshot)
+        var extraRateWindows = snapshot.extraRateWindows ?? []
         if input.provider == .claude, input.showOptionalCreditsAndExtraUsage,
            MenuBarMetricWindowResolver.claudeSpendLimitWindow(snapshot: snapshot) != nil,
            let spend = snapshot.claudeMonthlySpendWindow

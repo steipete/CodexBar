@@ -194,9 +194,13 @@ extension UsageMenuCardView.Model {
     }
 
     func applyingUsageItemVisibility(hiddenItemIDs: Set<ProviderUsageItemID>) -> Self {
-        guard !hiddenItemIDs.isEmpty else { return self }
         var projected = self
         projected.metrics.removeAll { hiddenItemIDs.contains(.metric($0.id)) }
+        if projected.hidesMatchingRenewalWhenMonthlyVisible,
+           projected.metrics.contains(where: { $0.id == "tertiary" })
+        {
+            projected.metrics.removeAll { $0.id == "renewal" }
+        }
         if hiddenItemIDs.contains(.credits) {
             projected.creditsText = nil
             projected.creditsRemaining = nil

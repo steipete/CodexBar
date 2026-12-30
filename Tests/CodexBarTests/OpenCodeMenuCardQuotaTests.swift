@@ -9,7 +9,8 @@ struct OpenCodeMenuCardQuotaTests {
 
     private func makeModel(
         _ snapshot: UsageSnapshot,
-        provider: UsageProvider = .opencode) throws -> UsageMenuCardView.Model
+        provider: UsageProvider = .opencode,
+        hiddenItemIDs: Set<ProviderUsageItemID> = []) throws -> UsageMenuCardView.Model
     {
         let metadata = try #require(ProviderDefaults.metadata[provider])
         return ProviderMenuCardTestFixture.make(
@@ -18,6 +19,7 @@ struct OpenCodeMenuCardQuotaTests {
             snapshot: snapshot,
             hidePersonalInfo: false,
             now: Self.now)
+            .applyingUsageItemVisibility(hiddenItemIDs: hiddenItemIDs)
     }
 
     private func makeConsoleQuota(
@@ -112,6 +114,27 @@ struct OpenCodeMenuCardQuotaTests {
         let model = try self.makeModel(local.applyingWebUsage(web).toUsageSnapshot(), provider: .opencodego)
 
         #expect(model.metrics.map(\.title) == ["5-hour", "Weekly", "Monthly"])
+    }
+
+    @Test
+    func `hiding Monthly keeps the matching Renews row visible`() throws {
+        let snapshot = OpenCodeGoUsageSnapshot(
+            hasMonthlyUsage: true,
+            rollingUsagePercent: 5,
+            weeklyUsagePercent: 16,
+            monthlyUsagePercent: 8,
+            rollingResetInSec: 5940,
+            weeklyResetInSec: 361_440,
+            monthlyResetInSec: Self.monthlyReset,
+            renewsAt: Self.now.addingTimeInterval(TimeInterval(Self.monthlyReset)),
+            updatedAt: Self.now).toUsageSnapshot()
+
+        let model = try self.makeModel(
+            snapshot,
+            provider: .opencodego,
+            hiddenItemIDs: [.metric("tertiary")])
+
+        #expect(model.metrics.map(\.title) == ["5-hour", "Weekly", "Renews"])
     }
 
     @Test

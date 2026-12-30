@@ -162,6 +162,8 @@ struct UsageMenuCardView: View {
         let placeholder: String?
         /// The latest refresh failed, so the bars still show the previous measurement.
         var showsRetainedMeasurement = false
+        /// Hide the synthetic renewal row only while the Monthly row that carries the same reset remains visible.
+        var hidesMatchingRenewalWhenMonthlyVisible = false
         let progressColor: Color
     }
 
@@ -887,6 +889,7 @@ extension UsageMenuCardView.Model {
             tokenUsage: tokenUsage,
             placeholder: placeholder,
             showsRetainedMeasurement: showsRetainedMeasurement,
+            hidesMatchingRenewalWhenMonthlyVisible: Self.hidesDuplicateRenewalWindow(input: input),
             // Quota rows apply retained-measurement tint independently of supplemental costs and charts.
             progressColor: Self.progressColor(for: input.provider))
     }
