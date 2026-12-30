@@ -796,5 +796,19 @@
     "strategies": ["lumo.js"],
     "supportsTokenCost": false,
     "workspaceOrder": null
+  },
+  {
+    "availability": [false, false, true],
+    "cliResolution": {"FIREWORKS-NEXUS": ["fireworksnexus"], "FIREWORKSNEXUS": ["fireworksnexus"], "FWNEXUS": ["fireworksnexus"], "NEXUS": ["fireworksnexus"]},
+    "enterpriseHost": false,
+    "environmentAvailability": [[false, false], [true, true], [true, true], [true, true]],
+    "fields": ["secure"],
+    "id": "fireworksnexus",
+    "projectToken": "",
+    "projections": {"FIREWORKS_NEXUS_API_KEY": "fixture-key"},
+    "sourceModes": ["api", "auto"],
+    "strategies": ["fireworksnexus.js"],
+    "supportsTokenCost": false,
+    "workspaceOrder": null
   }
 ]

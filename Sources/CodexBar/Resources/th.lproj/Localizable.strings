@@ -2665,3 +2665,9 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "คุณออกจากระบบ Claude Code แล้ว เรียกใช้ `claude auth login`";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "แสดงการใช้งาน Fireworks Nexus";
+"Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys." = "Fireworks Nexus ปฏิเสธคีย์ API นี้ โปรดใช้คีย์ API ของ Nexus จาก nexus.fireworks.ai/settings/api-keys";
+"Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
+"Fireworks Nexus request failed. Try refreshing later." = "คำขอ Fireworks Nexus ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
+"Fireworks Nexus returned an unrecognized response. Update CodexBar and try again." = "Fireworks Nexus ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";

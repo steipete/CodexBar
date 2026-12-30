@@ -2639,3 +2639,9 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code 已登出。請執行 `claude auth login`。";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "顯示 Fireworks Nexus 用量";
+"Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys." = "Fireworks Nexus 拒絕了這個 API 金鑰。請使用來自 nexus.fireworks.ai/settings/api-keys 的 Nexus API 金鑰。";
+"Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus 正在限制請求頻率。請稍後再試。";
+"Fireworks Nexus request failed. Try refreshing later." = "Fireworks Nexus 請求失敗。請稍後嘗試重新整理。";
+"Fireworks Nexus returned an unrecognized response. Update CodexBar and try again." = "Fireworks Nexus 傳回了無法辨識的回應。請更新 CodexBar 後再試。";

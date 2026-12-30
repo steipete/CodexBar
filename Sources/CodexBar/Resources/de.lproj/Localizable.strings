@@ -2661,3 +2661,9 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ berechnet · %2$d Anfrage (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ berechnet · %2$d Anfragen (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Du bist bei Claude Code abgemeldet. Führe `claude auth login` aus.";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Nutzung von Fireworks Nexus anzeigen";
+"Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys." = "Fireworks Nexus hat diesen API-Schlüssel abgelehnt. Verwende einen Nexus-API-Schlüssel von nexus.fireworks.ai/settings/api-keys.";
+"Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus begrenzt die Anzahl der Anfragen. Versuche es später erneut.";
+"Fireworks Nexus request failed. Try refreshing later." = "Die Anfrage an Fireworks Nexus ist fehlgeschlagen. Versuche es später erneut.";
+"Fireworks Nexus returned an unrecognized response. Update CodexBar and try again." = "Fireworks Nexus hat eine unbekannte Antwort zurückgegeben. Aktualisiere CodexBar und versuche es erneut.";

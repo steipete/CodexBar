@@ -2653,3 +2653,9 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot：%1$@ 已计费 · %2$d 次请求（%3$@）";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot：%1$@ 已计费 · %2$d 次请求（%3$@）";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code 已退出登录。请运行 `claude auth login`。";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "显示 Fireworks Nexus 用量";
+"Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys." = "Fireworks Nexus 拒绝了这个 API 密钥。请使用来自 nexus.fireworks.ai/settings/api-keys 的 Nexus API 密钥。";
+"Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus 正在限制请求频率。请稍后重试。";
+"Fireworks Nexus request failed. Try refreshing later." = "Fireworks Nexus 请求失败。请稍后尝试刷新。";
+"Fireworks Nexus returned an unrecognized response. Update CodexBar and try again." = "Fireworks Nexus 返回了无法识别的响应。请更新 CodexBar 后重试。";

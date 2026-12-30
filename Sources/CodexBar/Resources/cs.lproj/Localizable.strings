@@ -2669,3 +2669,9 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: účtováno %@ · %d požadavek (%@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: účtováno %@ · požadavků: %d (%@)";
 "Claude Code is signed out. Run `claude auth login`." = "V Claude Code nejste přihlášeni. Spusťte `claude auth login`.";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Zobrazit využití Fireworks Nexus";
+"Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys." = "Fireworks Nexus odmítl tento klíč API. Použijte klíč API pro Nexus z nexus.fireworks.ai/settings/api-keys.";
+"Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus omezuje počet požadavků. Zkuste to znovu později.";
+"Fireworks Nexus request failed. Try refreshing later." = "Požadavek na Fireworks Nexus selhal. Zkuste obnovit později.";
+"Fireworks Nexus returned an unrecognized response. Update CodexBar and try again." = "Fireworks Nexus vrátil nerozpoznanou odpověď. Aktualizujte CodexBar a zkuste to znovu.";

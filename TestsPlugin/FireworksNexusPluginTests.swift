@@ -1,0 +1,242 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+import Testing
+@testable import CodexBarCore
+
+struct FireworksNexusPluginTests {
+    private static let usageFixture = """
+    {"monthly":{"startTime":"2026-12-24T00:00:00Z","endTime":"2027-01-01T00:00:00Z","usedPercent":48.87},\
+    "name":"accounts/acct/users/user/nexusPlanUsage","overageStatus":"OVERAGE_STATUS_DISABLED",\
+    "rollingWindow":{"startTime":"2026-12-30T18:00:00Z","endTime":"2026-12-30T23:00:00Z","usedPercent":12}}
+    """
+
+    private static let monthlyOnlyFixture = """
+    {"monthly":{"startTime":"2026-12-24T00:00:00Z","endTime":"2027-01-01T00:00:00Z","usedPercent":0},\
+    "overageStatus":"OVERAGE_STATUS_ACTIVE","rollingWindow":null}
+    """
+
+    private static let plansFixture = """
+    {"nexusPlans":[{"tier":"PRO","state":"ACTIVE"},{"tier":"MAX","state":"ENDED"}]}
+    """
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `session and monthly windows, plan, and extra usage are parsed`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let snapshot = try await Self.fetch(engine)
+        let primary = try #require(snapshot.primary)
+        #expect(primary.usedPercent == 12)
+        #expect(primary.windowMinutes == 300)
+        #expect(primary.resetsAt == Date(timeIntervalSince1970: 1_798_671_600))
+        let secondary = try #require(snapshot.secondary)
+        #expect(abs(secondary.usedPercent - 48.87) < 0.000_001)
+        #expect(secondary.windowMinutes == 11520)
+        #expect(secondary.resetsAt == Date(timeIntervalSince1970: 1_798_761_600))
+        #expect(snapshot.details.map(\.title) == ["Nexus plan"])
+        let rows = try #require(snapshot.details.first).rows
+        #expect(rows.map(\.label) == ["Plan", "Extra usage"])
+        #expect(rows.map(\.value) == ["Pro", "Off"])
+        #expect(snapshot.dataConfidence == .percentOnly)
+        #expect(snapshot.identity == nil)
+        #expect(snapshot.providerCost == nil)
+        #expect(snapshot.tertiary == nil)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a null rolling window omits the session without inventing a reset`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let snapshot = try await Self.fetch(engine, usageBody: Self.monthlyOnlyFixture)
+        #expect(snapshot.primary == nil)
+        #expect(snapshot.secondary?.usedPercent == 0)
+        #expect(snapshot.detailRow(label: "Extra usage")?.value == "On")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `plan lookup failure keeps the usage windows`(engine: ProviderPluginEngineKind) async throws {
+        for body in ["private-response", "null", "[]"] {
+            let snapshot = try await Self.fetch(engine, plansBody: body, plansStatus: 200)
+            #expect(snapshot.primary?.usedPercent == 12)
+            #expect(snapshot.secondary?.usedPercent == 48.87)
+            #expect(snapshot.detailRow(label: "Plan") == nil)
+            #expect(snapshot.detailRow(label: "Extra usage")?.value == "Off")
+        }
+        let failed = try await Self.fetch(engine, plansBody: "private-response", plansStatus: 500)
+        #expect(failed.secondary?.usedPercent == 48.87)
+        #expect(failed.detailRow(label: "Plan") == nil)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `active plan wins over a newer ended plan and unknown tiers stay sanitized`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let body = #"{"nexusPlans":[{"tier":"PRO","state":"ENDED"},{"tier":"TEAMS","state":"CANCELING"}]}"#
+        let team = try await Self.fetch(engine, plansBody: body)
+        #expect(team.detailRow(label: "Plan")?.value == "Team")
+        let unknown = try await Self.fetch(engine, plansBody: #"{"nexusPlans":[{"tier":"CUSTOM","state":"ACTIVE"}]}"#)
+        #expect(unknown.detailRow(label: "Plan") == nil)
+        let unsafe = try await Self.fetch(
+            engine,
+            plansBody: #"{"nexusPlans":[{"tier":"private-response-marker","state":"ACTIVE"}]}"#)
+        #expect(unsafe.detailRow(label: "Plan") == nil)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `malformed usage responses fail closed without disclosing the response`(
+        engine: ProviderPluginEngineKind) async
+    {
+        for body in [
+            "not-json", "[]", "{}", #"{"monthly":null}"#,
+            #"{"monthly":{"usedPercent":"private-response-marker","startTime":"2026-12-24T00:00:00Z","endTime":"2027-01-01T00:00:00Z"}}"#,
+            #"{"monthly":{"usedPercent":-1,"startTime":"2026-12-24T00:00:00Z","endTime":"2027-01-01T00:00:00Z"}}"#,
+            #"{"monthly":{"usedPercent":1e309,"startTime":"2026-12-24T00:00:00Z","endTime":"2027-01-01T00:00:00Z"}}"#,
+            #"{"monthly":{"usedPercent":5,"startTime":"not-a-date","endTime":"2027-01-01T00:00:00Z"}}"#,
+            #"{"monthly":{"usedPercent":5,"startTime":"2027-01-01T00:00:00Z","endTime":"2026-12-24T00:00:00Z"}}"#,
+            #"{"monthly":{"usedPercent":5,"endTime":"2027-01-01T00:00:00Z"}}"#,
+            #"{"monthly":{"usedPercent":5,"startTime":"2026-12-24T00:00:00Z","endTime":"2027-01-01T00:00:00Z"},"rollingWindow":{"usedPercent":5}}"#,
+            #"{"monthly":{"usedPercent":5,"startTime":"2026-12-24T00:00:00Z","endTime":"2027-01-01T00:00:00Z"},"overageStatus":1}"#,
+        ] {
+            await #expect {
+                try await Self.fetch(engine, usageBody: body)
+            } throws: { error in
+                (error as? ProviderFetchClassifiedError)?.kind == .parseFailure &&
+                    !error.localizedDescription.contains("private-response-marker")
+            }
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `unresolvable accounts and users fail without exposing identities`(
+        engine: ProviderPluginEngineKind) async
+    {
+        let badHeaders: [[String: String]] = [
+            ["x-fireworks-developer-email": "dev@example.com"],
+            ["x-fireworks-account-id": "acct"],
+            ["x-fireworks-account-id": "../acct", "x-fireworks-developer-email": "dev@example.com"],
+            ["x-fireworks-account-id": "acct", "x-fireworks-developer-email": "not-an-email"],
+            ["x-fireworks-account-id": "acct", "x-fireworks-developer-email": #"dev"@example.com"#],
+        ]
+        for headers in badHeaders {
+            await #expect {
+                try await Self.fetch(engine, verifyHeaders: headers)
+            } throws: { error in
+                (error as? ProviderFetchClassifiedError)?.kind == .parseFailure &&
+                    !error.localizedDescription.contains("example.com")
+            }
+        }
+        for body in [
+            "not-json", "[]", "{}", #"{"users":[]}"#,
+            #"{"users":[{"name":"accounts/acct/users/one"},{"name":"accounts/acct/users/two"}]}"#,
+            #"{"users":[{"name":"accounts/other/users/one"}]}"#,
+            #"{"users":[{"name":"accounts/acct/users/private-response-marker!"}]}"#,
+        ] {
+            await #expect {
+                try await Self.fetch(engine, usersBody: body)
+            } throws: { error in
+                (error as? ProviderFetchClassifiedError)?.kind == .parseFailure &&
+                    !error.localizedDescription.contains("private-response-marker")
+            }
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `HTTP failures are classified without retrying or exposing server messages`(
+        engine: ProviderPluginEngineKind) async
+    {
+        let stages: [(String, Int, ProviderFetchClassifiedError.Kind)] = [
+            ("verify", 401, .authenticationExpired),
+            ("verify", 403, .permissionDenied),
+            ("verify", 429, .rateLimited),
+            ("verify", 500, .providerUnavailable),
+            ("verify", 404, .apiFailure),
+            ("users", 401, .authenticationExpired),
+            ("users", 403, .permissionDenied),
+            ("users", 500, .providerUnavailable),
+            ("usage", 401, .authenticationExpired),
+            ("usage", 403, .permissionDenied),
+            ("usage", 404, .apiFailure),
+            ("usage", 429, .rateLimited),
+            ("usage", 500, .providerUnavailable),
+            ("usage", 400, .apiFailure),
+        ]
+        for (stage, status, kind) in stages {
+            await #expect {
+                try await Self.fetch(engine, failureStage: stage, failureStatus: status)
+            } throws: { error in
+                (error as? ProviderFetchClassifiedError)?.kind == kind &&
+                    !error.localizedDescription.contains("private-response-marker")
+            }
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `diagnostics use the host supplied translation`(engine: ProviderPluginEngineKind) async {
+        await #expect {
+            try await Self.fetch(engine, failureStage: "usage", failureStatus: 500, messages: [
+                "Fireworks Nexus request failed. Try refreshing later.": "Localized fixture failure.",
+            ])
+        } throws: { error in
+            (error as? ProviderFetchClassifiedError)?.kind == .providerUnavailable &&
+                error.localizedDescription == "Localized fixture failure."
+        }
+    }
+
+    private static func fetch(
+        _ engine: ProviderPluginEngineKind,
+        verifyHeaders: [String: String] = [
+            "x-fireworks-account-id": "accounts/acct",
+            "x-fireworks-developer-email": "dev@example.com",
+        ],
+        usersBody: String = #"{"users":[{"name":"accounts/acct/users/user"}]}"#,
+        usageBody: String = FireworksNexusPluginTests.usageFixture,
+        plansBody: String = FireworksNexusPluginTests.plansFixture,
+        plansStatus: Int = 200,
+        failureStage: String? = nil,
+        failureStatus: Int = 200,
+        messages: [String: String] = [:]) async throws -> UsageSnapshot
+    {
+        let runtime = try BundledPluginTestSupport.runtime(
+            "fireworksnexus", engine: engine, transport: ProviderHTTPTransportHandler { request in
+                #expect(request.url?.host == "api.fireworks.ai")
+                #expect(request.httpMethod == "GET")
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fw_nexus_fixture")
+                let path = request.url?.path ?? ""
+                let stage: String =
+                    if path.hasSuffix("/verifyApiKey") { "verify" }
+                    else if path.hasSuffix("/nexusPlanUsage") { "usage" }
+                    else if path.hasSuffix("/nexusPlans") { "plans" }
+                    else if path.hasSuffix("/users") { "users" }
+                    else { "other" }
+                let status = failureStage == stage ? failureStatus : (stage == "plans" ? plansStatus : 200)
+                let body: String =
+                    if failureStage == stage || status >= 400 { "private-response-marker" }
+                    else {
+                        switch stage {
+                        case "verify": ""
+                        case "users": usersBody
+                        case "usage": usageBody
+                        case "plans": plansBody
+                        default: ""
+                        }
+                    }
+                let headers = stage == "verify" ? verifyHeaders : ["Content-Type": "application/json"]
+                let response = try #require(HTTPURLResponse(
+                    url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers))
+                return (Data(body.utf8), response)
+            },
+            contextOptions: ProviderPluginContextOptions(
+                optionalRequestTimeoutSeconds: nil,
+                waitForOptionalDeadline: { _, _ in
+                    let (pending, release) = AsyncStream<Void>.makeStream()
+                    defer { release.finish() }
+                    for await _ in pending {}
+                    try Task.checkCancellation()
+                }))
+        let encoded = String(decoding: try JSONEncoder().encode(messages), as: UTF8.self)
+        return try await runtime.fetchUsage(
+            settings: ["MESSAGES": encoded],
+            secrets: ["FIREWORKS_NEXUS_API_KEY": "fw_nexus_fixture"])
+    }
+}
