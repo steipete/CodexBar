@@ -215,8 +215,15 @@ defineProvider({
     if (hasCreditLimit) result.details[0].rows.push(quotaRateRow());
     if (timeLimit) {
       result.details[0].rows.push(limitRow("MCP quota", timeLimit));
-      for (const detail of timeLimit.details.slice(0, 20)) {
-        if (detail && typeof detail.modelCode === "string" && Number.isInteger(detail.usage)) {
+      const maxRowsBeforeBalance = region === "bigmodel-cn" ? 23 : 24;
+      for (const detail of timeLimit.details) {
+        if (result.details[0].rows.length >= maxRowsBeforeBalance) break;
+        if (
+          detail &&
+          typeof detail.modelCode === "string" &&
+          ctx.isDetailLabel(detail.modelCode) &&
+          Number.isInteger(detail.usage)
+        ) {
           result.details[0].rows.push({ label: detail.modelCode, value: String(detail.usage) });
         }
       }

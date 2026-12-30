@@ -2,10 +2,13 @@ import CodexBarCore
 import Foundation
 
 extension SettingsStore {
+    var zaiConfiguredAPIRegion: ZaiAPIRegion? {
+        self.configSnapshot.providerConfig(for: .zai)?.sanitizedRegion.flatMap(ZaiAPIRegion.init(rawValue:))
+    }
+
     var zaiAPIRegion: ZaiAPIRegion {
         get {
-            let raw = self.configSnapshot.providerConfig(for: .zai)?.region
-            return ZaiAPIRegion(rawValue: raw ?? "") ?? .global
+            self.zaiConfiguredAPIRegion ?? .global
         }
         set {
             self.updateProviderConfig(provider: .zai) { entry in
@@ -24,7 +27,7 @@ extension SettingsStore {
             provider: .zai,
             settings: self,
             override: tokenOverride)
-        return ZaiProviderSettings(apiRegion: self.zaiAPIRegion, account: account)
+        return ZaiProviderSettings(configuredAPIRegion: self.zaiConfiguredAPIRegion, account: account)
     }
 
     func zaiEffectiveUsageScope() -> ZaiUsageScope {

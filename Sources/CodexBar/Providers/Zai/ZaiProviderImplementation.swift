@@ -16,8 +16,10 @@ struct ZaiProviderImplementation: ProviderImplementation {
 
     @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
+        let region = context.settings.zaiConfiguredAPIRegion
+            ?? ZaiSettingsReader.inferredRegion(environment: context.environment)
         if ZaiSettingsReader.apiToken(
-            for: context.settings.zaiAPIRegion,
+            for: region,
             environment: context.environment) != nil
         {
             return true
