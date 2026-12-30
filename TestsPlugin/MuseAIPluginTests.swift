@@ -135,23 +135,83 @@ struct MuseAIPluginTests {
         #expect(result.storedID == Self.actionID)
     }
 
-    @Test(arguments: [408, 429, 500], BundledPluginTestSupport.engines)
+    @Test(arguments: [
+        (408, ProviderFetchClassifiedError.Kind.apiFailure),
+        (429, .rateLimited),
+        (500, .providerUnavailable),
+    ], BundledPluginTestSupport.engines)
     func `transient action failures do not rediscover or discard the cached action`(
-        status: Int,
+        statusCase: (status: Int, kind: ProviderFetchClassifiedError.Kind),
         engine: ProviderPluginEngineKind) async
     {
         do {
-            _ = try await Self.fetch(engine: engine, storedID: Self.actionID, action: "", actionStatus: status) {
-                requests, stored in
+            _ = try await Self.fetch(
+                engine: engine, storedID: Self.actionID, action: "", actionStatus: statusCase.status)
+            { requests, stored in
                 #expect(requests == ["POST / \(Self.actionID)"])
                 #expect(stored == Self.actionID)
             }
-            Issue.record("Expected an API failure")
+            Issue.record("Expected a classified transient failure")
         } catch let error as ProviderFetchClassifiedError {
-            #expect(error.kind == .apiFailure)
+            #expect(error.kind == statusCase.kind)
         } catch {
             Issue.record("Unexpected error: \(error)")
         }
+    }
+
+    @Test(arguments: [
+        (429, ProviderFetchClassifiedError.Kind.rateLimited),
+        (503, .providerUnavailable),
+    ], BundledPluginTestSupport.engines)
+    func `discovery page failures classify rate limits and server errors`(
+        statusCase: (status: Int, kind: ProviderFetchClassifiedError.Kind),
+        engine: ProviderPluginEngineKind) async
+    {
+        do {
+            _ = try await Self.fetch(engine: engine, storedID: nil, action: "", pageStatus: statusCase.status)
+            Issue.record("Expected a classified transient failure")
+        } catch let error as ProviderFetchClassifiedError {
+            #expect(error.kind == statusCase.kind)
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `cancelled chunk discovery stops immediately instead of fetching remaining batches`(
+        engine: ProviderPluginEngineKind) async
+    {
+        let page = (0..<24).map { "<script src=\"/_next/static/chunks/chunk\($0).js\"></script>" }.joined()
+        await #expect {
+            _ = try await Self.fetch(
+                engine: engine,
+                storedID: nil,
+                action: Self.free,
+                chunks: ["/": page],
+                cancelChunks: true)
+            { requests, stored in
+                let chunkRequests = requests.filter { $0.hasPrefix("GET /_next/") }
+                #expect(!chunkRequests.isEmpty)
+                #expect(chunkRequests.count <= 8)
+                #expect(stored == nil)
+            }
+        } throws: { error in
+            error is CancellationError || (error as? URLError)?.code == .cancelled
+        }
+    }
+
+    @Test(arguments: ["0", "-1", "1e24"], BundledPluginTestSupport.engines)
+    func `non-positive or out-of-range timestamps omit optional dates without failing`(
+        timestamp: String,
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let action = Self.maximum
+            .replacing(#""resetsAt":1790634838"#, with: #""resetsAt":\#(timestamp)"#)
+            .replacing(#""currentPeriodEndTime":1790721238"#, with: #""currentPeriodEndTime":\#(timestamp)"#)
+        let result = try await Self.fetch(engine: engine, storedID: Self.actionID, action: action)
+        #expect(result.snapshot.primary?.usedPercent == 3)
+        #expect(result.snapshot.primary?.resetsAt == nil)
+        #expect(result.snapshot.subscriptionRenewsAt == nil)
     }
 
     @Test(arguments: [(307, 200), (200, 403)], BundledPluginTestSupport.engines)
@@ -309,6 +369,7 @@ struct MuseAIPluginTests {
         cookieSource: ProviderCookieSource = .auto,
         expiredPage: String? = nil,
         chunks: [String: String] = Self.chunks,
+        cancelChunks: Bool = false,
         observe: @Sendable ([String], String?) -> Void = { _, _ in }) async throws
         -> (snapshot: UsageSnapshot, requests: [String], storedID: String?, rejected: [String])
     {
@@ -351,6 +412,9 @@ struct MuseAIPluginTests {
                     }
                 } else {
                     #expect(request.value(forHTTPHeaderField: "Cookie") == nil)
+                    if cancelChunks {
+                        throw URLError(.cancelled)
+                    }
                 }
                 let response = HTTPURLResponse(
                     url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!
