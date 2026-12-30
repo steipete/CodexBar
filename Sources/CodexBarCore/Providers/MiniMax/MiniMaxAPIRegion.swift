@@ -68,6 +68,69 @@ public enum MiniMaxAPIRegion: String, CaseIterable, Sendable {
         self.codingPlanURL
     }
 
+    public var cookieCacheScope: CookieHeaderCache.Scope? {
+        switch self {
+        case .global:
+            nil
+        case .chinaMainland:
+            .providerVariant("minimax.cn")
+        }
+    }
+
+    public var cookieDomains: [String] {
+        switch self {
+        case .global:
+            [
+                "platform.minimax.io",
+                "openplatform.minimax.io",
+                "account.minimax.io",
+                "www.minimax.io",
+                "minimax.io",
+            ]
+        case .chinaMainland:
+            [
+                "platform.minimax.cn",
+                "account.minimax.cn",
+                "www.minimax.cn",
+                "minimax.cn",
+                "platform.minimaxi.com",
+                "openplatform.minimaxi.com",
+                "account.minimaxi.com",
+                "www.minimaxi.com",
+                "minimaxi.com",
+            ]
+        }
+    }
+
+    public var localStorageOrigins: [String] {
+        switch self {
+        case .global:
+            [
+                "https://platform.minimax.io",
+                "https://www.minimax.io",
+                "https://minimax.io",
+            ]
+        case .chinaMainland:
+            [
+                "https://platform.minimax.cn",
+                "https://www.minimax.cn",
+                "https://minimax.cn",
+                "https://platform.minimaxi.com",
+                "https://www.minimaxi.com",
+                "https://minimaxi.com",
+            ]
+        }
+    }
+
+    var localStorageDomainTokens: [String] {
+        switch self {
+        case .global:
+            ["minimax.io"]
+        case .chinaMainland:
+            ["minimaxi.com", "minimax.cn"]
+        }
+    }
+
     public func billingHistoryURL(page: Int, limit: Int) -> URL {
         var components = URLComponents(string: self.baseURLString)!
         components.path = "/" + Self.billingHistoryPath

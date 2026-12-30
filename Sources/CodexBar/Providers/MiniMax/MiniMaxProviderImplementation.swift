@@ -60,7 +60,9 @@ struct MiniMaxProviderImplementation: ProviderImplementation {
                 },
                 onChange: nil,
                 trailingText: {
-                    ProviderCookieSourceUI.cachedTrailingText(provider: .minimax)
+                    ProviderCookieSourceUI.cachedTrailingText(
+                        provider: .minimax,
+                        scope: context.settings.minimaxAPIRegion.cookieCacheScope)
                 }),
             ProviderSettingsPickerDescriptor(
                 id: "minimax-region",
