@@ -284,6 +284,44 @@ struct ConfigValidationTests {
     }
 
     @Test
+    func `stepfun validation respects repurposed login and manual token fields`() {
+        var manualTokenConfig = CodexBarConfig.makeDefault()
+        manualTokenConfig.setProviderConfig(ProviderConfig(
+            id: .stepfun,
+            apiKey: "alice@example.invalid",
+            cookieHeader: "fixture",
+            cookieSource: .manual,
+            region: "manual-fixture"))
+        let manualIssues = CodexBarConfigValidator.validate(manualTokenConfig)
+            .filter { $0.provider == .stepfun }
+            .map(\.code)
+        #expect(!manualIssues.contains("api_key_unused"))
+        #expect(!manualIssues.contains("region_unused"))
+        #expect(!manualIssues.contains("cookie_header_missing"))
+
+        var legacyManualConfig = CodexBarConfig.makeDefault()
+        legacyManualConfig.setProviderConfig(ProviderConfig(
+            id: .stepfun,
+            cookieHeader: "legacy-oasis-token",
+            cookieSource: .manual))
+        let legacyIssues = CodexBarConfigValidator.validate(legacyManualConfig)
+            .filter { $0.provider == .stepfun }
+            .map(\.code)
+        #expect(!legacyIssues.contains("cookie_header_missing"))
+
+        var passwordOnlyManualConfig = CodexBarConfig.makeDefault()
+        passwordOnlyManualConfig.setProviderConfig(ProviderConfig(
+            id: .stepfun,
+            apiKey: "alice@example.invalid",
+            cookieHeader: "fixture",
+            cookieSource: .manual))
+        let missingIssues = CodexBarConfigValidator.validate(passwordOnlyManualConfig)
+            .filter { $0.provider == .stepfun }
+            .map(\.code)
+        #expect(missingIssues.contains("cookie_header_missing"))
+    }
+
+    @Test
     func `warns when zai team token account is missing BigModel context`() {
         let accounts = ProviderTokenAccountData(
             version: 1,

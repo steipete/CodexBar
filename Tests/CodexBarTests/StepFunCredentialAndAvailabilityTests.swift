@@ -136,4 +136,33 @@ struct StepFunCredentialAndAvailabilityTests {
         settings.stepfunUsername = "bob@example.invalid"
         #expect(cached(.chinaMainland) == nil)
     }
+
+    @Test
+    func `writing password after switching region invalidates previous password owner session`() {
+        let settings = testSettingsStore(suiteName: #function)
+        settings.stepfunUsername = "alice@example.invalid"
+        settings.stepfunRegion = .chinaMainland
+        settings.stepfunPassword = "old-password"
+
+        func scope(_ region: StepFunRegion) -> CookieHeaderCache.Scope? {
+            settings.providerConfig(for: .stepfun)?.stepfunCacheScope(for: region)
+        }
+        let cnOldScope = scope(.chinaMainland)
+        let intlOldScope = scope(.international)
+        for region in StepFunRegion.allCases {
+            CookieHeaderCache.store(
+                provider: .stepfun,
+                scope: scope(region),
+                cookieHeader: region.rawValue,
+                sourceLabel: "login")
+        }
+
+        settings.stepfunRegion = .international
+        settings.stepfunPassword = "replacement"
+
+        #expect(CookieHeaderCache.load(provider: .stepfun, scope: cnOldScope) == nil)
+        #expect(CookieHeaderCache.load(provider: .stepfun, scope: intlOldScope) == nil)
+        #expect(scope(.chinaMainland) != cnOldScope)
+        #expect(scope(.international) != intlOldScope)
+    }
 }

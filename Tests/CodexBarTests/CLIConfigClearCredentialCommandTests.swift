@@ -78,6 +78,75 @@ struct CLIConfigClearCredentialCommandTests {
     }
 
     @Test
+    func `clear credential handles stepfun login credentials, session scopes, and manual tokens`() throws {
+        var stepfun = ProviderConfig(
+            id: .stepfun,
+            apiKey: "alice@example.invalid",
+            cookieSource: .manual,
+            region: "manual-fixture")
+        stepfun.stepfunRegion = .international
+        stepfun.stepfunPassword = "fixture"
+        let beforeCNScope = stepfun.stepfunCacheScope(for: .chinaMainland)
+        let beforeIntlScope = stepfun.stepfunCacheScope(for: .international)
+
+        var config = CodexBarConfig.makeDefault()
+        config.setProviderConfig(stepfun)
+
+        // Clearing the cookie field removes only the manual token and keeps the login fields intact.
+        let (cookieClearedConfig, cookieCleared) = CodexBarCLI.configClearingCredential(
+            config,
+            provider: .stepfun,
+            fields: [.cookieHeader])
+        #expect(cookieCleared == [.cookieHeader])
+        let afterCookie = try #require(cookieClearedConfig.providerConfig(for: .stepfun))
+        #expect(afterCookie.region == nil)
+        #expect(afterCookie.apiKey == "alice@example.invalid")
+        #expect(afterCookie.stepfunPassword == "fixture")
+
+        // Clearing the login field removes username/password/owner and rotates all region session scopes.
+        let (loginClearedConfig, loginCleared) = CodexBarCLI.configClearingCredential(
+            config,
+            provider: .stepfun,
+            fields: [.apiKey])
+        #expect(loginCleared == [.apiKey])
+        let afterLogin = try #require(loginClearedConfig.providerConfig(for: .stepfun))
+        #expect(afterLogin.apiKey == nil)
+        #expect(afterLogin.cookieHeader == nil)
+        #expect(afterLogin.stepfunPassword == nil)
+        #expect(afterLogin.stepfunPasswordOwnerRegion == nil)
+        #expect(afterLogin.region == "manual-fixture")
+        #expect(afterLogin.stepfunCacheScope(for: .chinaMainland) != beforeCNScope)
+        #expect(afterLogin.stepfunCacheScope(for: .international) != beforeIntlScope)
+    }
+
+    @Test
+    func `clear credential never clears region-owned stepfun password as a manual cookie`() throws {
+        var stepfun = ProviderConfig(id: .stepfun, cookieSource: .auto)
+        stepfun.stepfunRegion = .international
+        stepfun.stepfunPassword = "fixture"
+        var config = CodexBarConfig.makeDefault()
+        config.setProviderConfig(stepfun)
+
+        let (afterCookieConfig, cookieCleared) = CodexBarCLI.configClearingCredential(
+            config,
+            provider: .stepfun,
+            fields: [.cookieHeader])
+        #expect(cookieCleared.isEmpty)
+        let untouched = try #require(afterCookieConfig.providerConfig(for: .stepfun))
+        #expect(untouched.stepfunPassword == "fixture")
+
+        let (afterAPIKeyConfig, apiKeyCleared) = CodexBarCLI.configClearingCredential(
+            config,
+            provider: .stepfun,
+            fields: [.apiKey])
+        #expect(apiKeyCleared == [.apiKey])
+        let cleared = try #require(afterAPIKeyConfig.providerConfig(for: .stepfun))
+        #expect(cleared.cookieHeader == nil)
+        #expect(cleared.stepfunPassword == nil)
+        #expect(cleared.stepfunPasswordOwnerRegion == nil)
+    }
+
+    @Test
     func `clear credential parses flags and is documented`() throws {
         let parser = CommandParser(signature: CommandSignature.describe(ConfigClearCredentialOptions()).flattened())
         let values = try parser.parse(arguments: ["--provider", "claude", "--api-key", "--cookie", "--json"])

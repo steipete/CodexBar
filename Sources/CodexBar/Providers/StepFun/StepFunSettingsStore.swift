@@ -37,6 +37,10 @@ extension SettingsStore {
             self.updateProviderConfig(provider: .stepfun) { entry in
                 let password = self.normalizedConfigValue(newValue)
                 guard entry.stepfunPassword != password else { return }
+                let previousOwner = entry.stepfunPasswordOwnerRegion
+                if let previousOwner, previousOwner != entry.stepfunRegion {
+                    entry.invalidateStepFunSession(for: previousOwner)
+                }
                 entry.invalidateStepFunSession(for: entry.stepfunRegion)
                 entry.stepfunPassword = password
             }
