@@ -1,7 +1,9 @@
-import Foundation
 #if canImport(CryptoKit)
 import CryptoKit
+#else
+import Crypto
 #endif
+import Foundation
 
 /// Live proof of the browser session that supplied a balance. Never persisted with usage snapshots.
 public struct DeepSeekPlatformBalanceOwner: Sendable, Equatable {
@@ -12,14 +14,10 @@ public struct DeepSeekPlatformBalanceOwner: Sendable, Equatable {
         let profileID = profileID.trimmingCharacters(in: .whitespacesAndNewlines)
         let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !profileID.isEmpty, !token.isEmpty else { return nil }
-        #if canImport(CryptoKit)
         self.profileID = profileID
         let material = "com.steipete.codexbar.deepseek-platform-balance.v1\0" + token
         self.tokenDigest = SHA256.hash(data: Data(material.utf8))
             .map { String(format: "%02x", $0) }.joined()
-        #else
-        return nil
-        #endif
     }
 }
 

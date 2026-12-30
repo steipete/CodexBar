@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import CodexBarCLI
 @testable import CodexBarCore
@@ -33,6 +34,45 @@ struct DeepSeekSourceModeTests {
                 "DEEPSEEK_API_KEY": "synthetic-api-key",
                 "DEEPSEEK_PLATFORM_TOKEN": "unscoped-platform-token",
             ]))
+    }
+
+    @Test
+    func `Scoped platform token paired with API key works with swift-crypto on Linux`() async throws {
+        let accountID = UUID(uuidString: "11111111-2222-3333-4444-555555555555")
+        let envScope = try #require(DeepSeekSettingsReader.profileScope(
+            selectedTokenAccountID: nil,
+            apiKey: "synthetic-api-key"))
+        let accountScope = try #require(DeepSeekSettingsReader.profileScope(
+            selectedTokenAccountID: accountID,
+            apiKey: "synthetic-api-key"))
+        let otherKeyScope = try #require(DeepSeekSettingsReader.profileScope(
+            selectedTokenAccountID: nil,
+            apiKey: "other-api-key"))
+
+        #expect(envScope.hasPrefix("v1:"))
+        #expect(envScope.count == 67)
+        #expect(envScope != accountScope)
+        #expect(envScope != otherKeyScope)
+
+        let environment = [
+            "DEEPSEEK_API_KEY": "synthetic-api-key",
+            "DEEPSEEK_PLATFORM_TOKEN": "scoped-platform-token",
+            DeepSeekSettingsReader.profileScopeEnvironmentKey: envScope,
+        ]
+        #expect(DeepSeekSettingsReader.scopedPlatformToken(
+            environment: environment,
+            selectedTokenAccountID: nil,
+            apiKey: "synthetic-api-key") == "scoped-platform-token")
+        #expect(await !CodexBarCLI.sourceModeRequiresWebSupport(
+            .web,
+            provider: .deepseek,
+            environment: environment))
+
+        let owner = try #require(DeepSeekPlatformBalanceOwner(
+            profileID: "chrome:Default",
+            token: "scoped-platform-token"))
+        #expect(owner.profileID == "chrome:Default")
+        #expect(owner.tokenDigest.count == 64)
     }
 }
 
