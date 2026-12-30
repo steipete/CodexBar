@@ -131,6 +131,27 @@ public enum MiniMaxAPIRegion: String, CaseIterable, Sendable {
         }
     }
 
+    public static func matching(host: String) -> MiniMaxAPIRegion? {
+        let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let extractedHost = URL(string: "https://\(trimmed)")?.host ?? trimmed
+        let normalized = extractedHost.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        if normalized == "minimaxi.com" || normalized.hasSuffix(".minimaxi.com") ||
+            normalized == "minimax.cn" || normalized.hasSuffix(".minimax.cn")
+        {
+            return .chinaMainland
+        }
+        if normalized == "minimax.io" || normalized.hasSuffix(".minimax.io") {
+            return .global
+        }
+        return nil
+    }
+
+    public static func matching(_ url: URL) -> MiniMaxAPIRegion? {
+        guard let host = url.host else { return nil }
+        return self.matching(host: host)
+    }
+
     public func billingHistoryURL(page: Int, limit: Int) -> URL {
         var components = URLComponents(string: self.baseURLString)!
         components.path = "/" + Self.billingHistoryPath

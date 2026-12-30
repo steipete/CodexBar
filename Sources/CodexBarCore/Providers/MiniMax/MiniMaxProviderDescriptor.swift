@@ -203,6 +203,12 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .web
     private static let log = CodexBarLog.logger(LogCategories.provider(.minimax, scope: "web"))
 
+    static func effectiveRegion(context: ProviderFetchContext) -> MiniMaxAPIRegion {
+        MiniMaxSettingsReader.effectiveRegion(
+            configuredRegion: context.settings?.minimax?.apiRegion ?? .global,
+            environment: context.env)
+    }
+
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         if MiniMaxProviderDescriptor
             .cookieOverride(environment: context.env, settings: context.settings?.minimax) != nil
@@ -210,7 +216,7 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
             return true
         }
         guard (context.settings?.minimax?.cookieSource ?? .auto) == .auto else { return false }
-        let region = context.settings?.minimax?.apiRegion ?? .global
+        let region = Self.effectiveRegion(context: context)
         let cacheScope = region.cookieCacheScope
         #if os(macOS)
         if let cached = CookieHeaderCache.load(provider: .minimax, scope: cacheScope),
@@ -230,7 +236,7 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let fetchContext = FetchContext(
-            region: context.settings?.minimax?.apiRegion ?? .global,
+            region: Self.effectiveRegion(context: context),
             environment: context.env,
             includeBillingHistory: context.includeOptionalUsage)
         if let override = MiniMaxProviderDescriptor.cookieOverride(

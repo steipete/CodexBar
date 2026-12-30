@@ -237,6 +237,48 @@ struct MiniMaxLocalStorageImporterTests {
             .isDisjoint(with: Set(MiniMaxAPIRegion.chinaMainland.localStorageOrigins)))
     }
 
+    @Test
+    func `effective region honors MiniMax endpoint overrides over default region`() {
+        #expect(MiniMaxSettingsReader.effectiveRegion(
+            configuredRegion: .global,
+            environment: [MiniMaxSettingsReader.hostKey: "platform.minimaxi.com"]) == .chinaMainland)
+        #expect(MiniMaxSettingsReader.effectiveRegion(
+            configuredRegion: .global,
+            environment: [MiniMaxSettingsReader.hostKey: "platform.minimax.cn"]) == .chinaMainland)
+        #expect(MiniMaxSettingsReader.effectiveRegion(
+            configuredRegion: .chinaMainland,
+            environment: [
+                MiniMaxSettingsReader.codingPlanURLKey:
+                    "https://platform.minimax.io/user-center/payment/coding-plan?cycle_type=3",
+            ]) == .global)
+        #expect(MiniMaxSettingsReader.effectiveRegion(
+            configuredRegion: .global,
+            environment: [
+                MiniMaxSettingsReader.remainsURLKey:
+                    "https://www.minimax.cn/backend/account/token_plan/remains_percent",
+            ]) == .chinaMainland)
+        #expect(MiniMaxSettingsReader.effectiveRegion(
+            configuredRegion: .chinaMainland,
+            environment: [MiniMaxSettingsReader.hostKey: "proxy.example.invalid"]) == .chinaMainland)
+        #expect(MiniMaxSettingsReader.effectiveRegion(
+            configuredRegion: .global,
+            environment: [:]) == .global)
+
+        let context = ProviderFetchContext(
+            runtime: .app,
+            sourceMode: .auto,
+            includeCredits: false,
+            webTimeout: 5,
+            webDebugDumpHTML: false,
+            verbose: false,
+            env: [MiniMaxSettingsReader.hostKey: "platform.minimaxi.com"],
+            settings: ProviderSettingsSnapshot.make(minimax: .init(cookieSource: .auto, apiRegion: .global)),
+            fetcher: UsageFetcher(),
+            claudeFetcher: ClaudeUsageFetcher(),
+            browserDetection: BrowserDetection())
+        #expect(MiniMaxCodingPlanFetchStrategy.effectiveRegion(context: context) == .chinaMainland)
+    }
+
     private static func makeJWT(payload: [String: Any]) -> String {
         let header = ["alg": "none", "typ": "JWT"]
         let headerData = try? JSONSerialization.data(withJSONObject: header)
