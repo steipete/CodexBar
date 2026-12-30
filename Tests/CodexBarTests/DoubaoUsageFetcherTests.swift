@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import CodexBarCLI
 @testable import CodexBarCore
 
 struct DoubaoUsageSnapshotTests {
@@ -579,6 +580,34 @@ struct DoubaoUsageFetcherTests {
         } throws: { error in
             guard case DoubaoUsageError.arkcliAuthenticationRequired = error else { return false }
             return true
+        }
+    }
+
+    @Test(arguments: [
+        #"{"viewer":{"auth_method":"none"}}"#,
+        #"{"viewer":{"auth_method":"none"},"items":null}"#,
+        #"{"viewer":{"auth_method":" None "}}"#,
+    ])
+    func `arkcli unauthenticated response without items requires login`(payload: String) {
+        #expect {
+            _ = try DoubaoUsageFetcher.decodeArkcliUsage(from: Data(payload.utf8))
+        } throws: { error in
+            guard case DoubaoUsageError.arkcliAuthenticationRequired = error else { return false }
+            return true
+        }
+    }
+
+    @Test(arguments: [
+        #"{"viewer":{"auth_method":"sso"}}"#,
+        #"{"viewer":{"auth_method":"sso"},"items":null}"#,
+        "{}",
+    ])
+    func `arkcli authenticated response without items fails to parse`(payload: String) {
+        #expect {
+            _ = try DoubaoUsageFetcher.decodeArkcliUsage(from: Data(payload.utf8))
+        } throws: { error in
+            guard case let DoubaoUsageError.parseFailed(message) = error else { return false }
+            return message == "Missing items"
         }
     }
 
@@ -1371,5 +1400,103 @@ extension DoubaoUsageFetcherTests {
         let usage = try await DoubaoUsageFetcher.fetchUsage(apiKey: "fixture-key", session: transport)
             .toUsageSnapshot()
         #expect(usage.primary?.usedPercent == 25)
+    }
+
+    @Test
+    func `CLI renderer displays disambiguated Agent Plan and Team windows`() {
+        let now = Date(timeIntervalSince1970: 1_784_191_193)
+        let snapshot = DoubaoCodingPlanUsage(
+            status: "sso",
+            updateTime: now,
+            quotas: [
+                .init(level: "session", percent: 10, resetTime: nil),
+                .init(level: "weekly", percent: 20, resetTime: nil),
+                .init(level: "monthly", percent: 30, resetTime: nil),
+                .init(level: "agent_5h", percent: 5, resetTime: nil),
+                .init(level: "agent_weekly", percent: 15, resetTime: nil),
+                .init(level: "agent_monthly", percent: 25, resetTime: nil),
+                .init(level: "coding_team_session", percent: 40, resetTime: nil),
+                .init(level: "coding_team_weekly", percent: 50, resetTime: nil),
+                .init(level: "coding_team_monthly", percent: 60, resetTime: nil),
+                .init(level: "agent_team_5h", percent: 70, resetTime: nil),
+                .init(level: "agent_team_weekly", percent: 80, resetTime: nil),
+                .init(level: "agent_team_monthly", percent: 90, resetTime: nil),
+            ]).toUsageSnapshot(updatedAt: now)
+
+        #expect(snapshot.extraRateWindows?.map(\.title) == [
+            "5-hour", "Weekly", "Monthly",
+            "5-hour", "Weekly", "Monthly",
+            "5-hour", "Weekly", "Monthly",
+        ])
+
+        let metrics = CLIRenderer.collectCardMetrics(
+            provider: .doubao,
+            snapshot: snapshot,
+            resetStyle: .countdown,
+            now: now)
+        #expect(metrics.map(\.label) == [
+            "5-hour", "Weekly", "Monthly",
+            "Agent 5-hour", "Agent Weekly", "Agent Monthly",
+            "5-hour (Team)", "Weekly (Team)", "Monthly (Team)",
+            "Agent 5-hour (Team)", "Agent Weekly (Team)", "Agent Monthly (Team)",
+        ])
+        #expect(metrics.compactMap(\.remainingPercent) == [90, 80, 70, 95, 85, 75, 60, 50, 40, 30, 20, 10])
+
+        let text = CLIRenderer.renderText(
+            provider: .doubao,
+            snapshot: snapshot,
+            credits: nil,
+            context: RenderContext(header: "Doubao", status: nil, useColor: false, resetStyle: .countdown),
+            now: now)
+        #expect(text.contains("5-hour: 90% left"))
+        #expect(text.contains("Agent 5-hour: 95% left"))
+        #expect(text.contains("Agent Weekly: 85% left"))
+        #expect(text.contains("Agent Monthly: 75% left"))
+        #expect(text.contains("5-hour (Team): 60% left"))
+        #expect(text.contains("Agent 5-hour (Team): 30% left"))
+    }
+
+    @Test
+    func `CLI renderer shows Agent-only windows and falls back to existing title for unknown IDs`() {
+        let now = Date(timeIntervalSince1970: 1_784_191_193)
+        let agentOnly = DoubaoCodingPlanUsage(
+            status: "sso",
+            updateTime: now,
+            quotas: [
+                .init(level: "agent_5h", percent: 12, resetTime: nil),
+                .init(level: "agent_weekly", percent: 31, resetTime: nil),
+                .init(level: "agent_monthly", percent: 72, resetTime: nil),
+            ]).toUsageSnapshot(updatedAt: now)
+
+        let metrics = CLIRenderer.collectCardMetrics(
+            provider: .doubao,
+            snapshot: agentOnly,
+            resetStyle: .countdown,
+            now: now)
+        #expect(metrics.map(\.label) == ["Agent 5-hour", "Agent Weekly", "Agent Monthly"])
+        #expect(metrics.compactMap(\.remainingPercent) == [88, 69, 28])
+
+        let text = CLIRenderer.renderText(
+            provider: .doubao,
+            snapshot: agentOnly,
+            credits: nil,
+            context: RenderContext(header: "Doubao", status: nil, useColor: false, resetStyle: .countdown),
+            now: now)
+        #expect(text.contains("Agent 5-hour: 88% left"))
+        #expect(text.contains("Agent Weekly: 69% left"))
+        #expect(text.contains("Agent Monthly: 28% left"))
+
+        let custom = UsageSnapshot(
+            primary: nil,
+            secondary: nil,
+            extraRateWindows: [
+                NamedRateWindow(
+                    id: "doubao-custom-quota",
+                    title: "Custom Quota",
+                    window: RateWindow(usedPercent: 10, windowMinutes: 300, resetsAt: nil, resetDescription: nil)),
+            ],
+            updatedAt: now)
+        let selected = DoubaoProviderDescriptor.descriptor.presentation.extraRateWindows(snapshot: custom)
+        #expect(selected.map(\.title) == ["Custom Quota"])
     }
 }

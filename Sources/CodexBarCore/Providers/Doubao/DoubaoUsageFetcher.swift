@@ -408,15 +408,18 @@ public struct DoubaoUsageFetcher: Sendable {
 
     static func decodeArkcliUsage(from data: Data) throws -> DoubaoCodingPlanUsage {
         let response = try self.decode(ArkcliUsageResponse.self, from: data)
-        var allQuotas: [DoubaoCodingPlanUsage.Quota] = []
-        var updateTime: Date?
         let authMethod = response.viewer?.authMethod?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if authMethod?.lowercased() == "none" {
             throw DoubaoUsageError.arkcliAuthenticationRequired
         }
+        guard let items = response.items else {
+            throw DoubaoUsageError.parseFailed("Missing items")
+        }
+        var allQuotas: [DoubaoCodingPlanUsage.Quota] = []
+        var updateTime: Date?
         var firstError: String?
-        for item in response.items {
+        for item in items {
             let product = item.product.lowercased()
             let prefix: String
             switch product {
@@ -665,7 +668,7 @@ public struct DoubaoUsageFetcher: Sendable {
 
     private struct ArkcliUsageResponse: Decodable {
         let viewer: ArkcliViewer?
-        let items: [ArkcliUsageItem]
+        let items: [ArkcliUsageItem]?
     }
 
     private struct ArkcliViewer: Decodable {
