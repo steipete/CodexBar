@@ -240,9 +240,7 @@ public enum KiroUsageLimitsAPI: Sendable {
             throw KiroUsageLimitsError.parseError(error.localizedDescription)
         }
 
-        var credits = response.usageBreakdownList.lazy
-            .filter { $0.resourceType == self.creditResource && $0.dimensionType != self.poolDimension }
-            .makeIterator()
+        var credits = response.usageBreakdownList.lazy.compactMap(\.ownCredits).makeIterator()
         guard let credit = credits.next() else {
             throw KiroUsageLimitsError.parseError("no credit balance reported")
         }
@@ -345,15 +343,34 @@ public enum KiroUsageLimitsAPI: Sendable {
     // MARK: - Response shape
 
     private struct UsageLimitsResponse: Decodable {
-        let usageBreakdownList: [UsageBreakdown]
+        let usageBreakdownList: [UsageEntry]
         let overageConfiguration: OverageConfiguration?
         let subscriptionInfo: SubscriptionInfo?
         let nextDateReset: Double?
     }
 
-    /// Every field is optional, so an entry that is not the user's cannot fail the whole answer.
+    /// Reads the amounts of the user's own credits only, so no other entry can fail the whole answer.
+    private struct UsageEntry: Decodable {
+        let ownCredits: UsageBreakdown?
+
+        private enum CodingKeys: String, CodingKey {
+            case resourceType
+            case dimensionType
+        }
+
+        init(from decoder: any Decoder) throws {
+            guard let container = try? decoder.container(keyedBy: CodingKeys.self),
+                  (try? container.decode(String.self, forKey: .resourceType)) == KiroUsageLimitsAPI.creditResource,
+                  try container.decodeIfPresent(String.self, forKey: .dimensionType) != KiroUsageLimitsAPI.poolDimension
+            else {
+                self.ownCredits = nil
+                return
+            }
+            self.ownCredits = try UsageBreakdown(from: decoder)
+        }
+    }
+
     private struct UsageBreakdown: Decodable {
-        let resourceType: String?
         let dimensionType: String?
         let currentUsage: Double?
         let currentUsageWithPrecision: Double?
@@ -385,6 +402,16 @@ public enum KiroUsageLimitsAPI: Sendable {
 
     private struct SubscriptionInfo: Decodable {
         let subscriptionTitle: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case subscriptionTitle
+        }
+
+        /// The title is only a label, so an unreadable one must not discard the usage.
+        init(from decoder: any Decoder) throws {
+            let container = try? decoder.container(keyedBy: CodingKeys.self)
+            self.subscriptionTitle = try? container?.decodeIfPresent(String.self, forKey: .subscriptionTitle)
+        }
     }
 
     // MARK: - CLI credentials

@@ -138,6 +138,36 @@ struct KiroUsageLimitsAPITests {
         #expect(limits.creditsUsedWithoutTotal == nil)
     }
 
+    @Test(arguments: [
+        #"{"resourceType":"CREDIT","dimensionType":"POOLED","usageLimit":"0"}"#,
+        #"{"resourceType":"TOKEN","currentUsageWithPrecision":"7"}"#,
+        "null",
+    ])
+    func `unreadable entries of others do not discard the member's usage`(entry: String) throws {
+        let json = Self.creditPoolResponse(member: #""currentUsageWithPrecision":0.59"#, pool: nil)
+            .replacingOccurrences(of: #""usageBreakdownList":["#, with: #""usageBreakdownList":[\#(entry),"#)
+        #expect(try KiroUsageLimitsAPI.parse(Data(json.utf8)).creditsUsedWithoutTotal == 0.59)
+    }
+
+    @Test
+    func `credit entry with an unreadable dimension stays an error`() {
+        let json = Self.creditPoolResponse(member: #""currentUsageWithPrecision":0.59"#, pool: nil)
+            .replacingOccurrences(of: #""NON_POOLED""#, with: "1")
+        #expect(throws: KiroUsageLimitsError.self) {
+            try KiroUsageLimitsAPI.parse(Data(json.utf8))
+        }
+    }
+
+    @Test(arguments: [#""subscriptionInfo":[]"#, #""subscriptionInfo":{"subscriptionTitle":{}}"#])
+    func `unreadable plan title does not discard the usage`(subscription: String) throws {
+        let json = #"{\#(subscription),"nextDateReset":1.7987616E9,"usageBreakdownList":[{"resourceType":"CREDIT","#
+            + #""currentUsageWithPrecision":20,"usageLimitWithPrecision":50}]}"#
+        let limits = try KiroUsageLimitsAPI.parse(Data(json.utf8))
+        #expect(limits.planTitle == nil)
+        #expect(limits.planUsed == 20)
+        #expect(limits.planLimit == 50)
+    }
+
     @Test(arguments: ["null", "0", "-1"])
     func `missing or unusable limit outside a credit pool stays an error`(limit: String) {
         let json = Self.overageInUseResponse
