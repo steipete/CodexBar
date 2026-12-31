@@ -250,15 +250,15 @@ public enum KiroUsageLimitsAPI: Sendable {
 
         // Validate each component rather than the sum: a negative one would otherwise hide inside a
         // positive total and produce an authoritative wrong percentage.
-        let limits = [credit.usageLimitWithPrecision, credit.usageLimit].compactMap(\.self)
-        // Neither 0 nor the stand-in hides a real limit in the other field.
-        let ownLimit = limits.first { $0 != 0 && $0 != self.noIndividualLimit }
+        let limits = [credit.usageLimitWithPrecision, credit.usageLimit].compactMap(\.?.value)
+        // Neither 0 nor the stand-in hides a real limit in the other field, and an unreadable one is not "no limit".
+        let ownLimit = limits.first { $0.isFinite && $0 != 0 && $0 != self.noIndividualLimit }
+            ?? limits.first { !$0.isFinite }
         let hasNoLimit = ownLimit == nil
             && (limits.contains(self.noIndividualLimit) || credit.dimensionType == self.poolMemberDimension)
         let planLimit = try hasNoLimit ? 0 : self.usableCredits(ownLimit ?? limits.first, field: "plan limit")
-        let totalUsed = try self.usableCredits(
-            credit.currentUsageWithPrecision ?? credit.currentUsage,
-            field: "usage")
+        let used = [credit.currentUsageWithPrecision, credit.currentUsage].compactMap(\.?.value)
+        let totalUsed = try self.usableCredits(used.first(where: \.isFinite), field: "usage")
         let overageUsed = try self.usableCredits(
             credit.currentOveragesWithPrecision ?? 0,
             field: "overage usage")
@@ -370,12 +370,24 @@ public enum KiroUsageLimitsAPI: Sendable {
         }
     }
 
+    /// Credits sent as a number or as text. NaN keeps an unreadable value apart from a missing one.
+    private struct Amount: Decodable {
+        let value: Double
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            self.value = (try? container.decode(Double.self))
+                ?? (try? container.decode(String.self)).flatMap(Double.init)
+                ?? .nan
+        }
+    }
+
     private struct UsageBreakdown: Decodable {
         let dimensionType: String?
-        let currentUsage: Double?
-        let currentUsageWithPrecision: Double?
-        let usageLimit: Double?
-        let usageLimitWithPrecision: Double?
+        let currentUsage: Amount?
+        let currentUsageWithPrecision: Amount?
+        let usageLimit: Amount?
+        let usageLimitWithPrecision: Amount?
         let currentOveragesWithPrecision: Double?
         let overageCapWithPrecision: Double?
         let overageCharges: Double?

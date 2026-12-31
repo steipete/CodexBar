@@ -23,7 +23,8 @@ Kiro reuses `kiro-cli` authentication for API usage reads and CLI fallback. The 
      A member without an individual limit has no limit there, 0, or the stand-in value
      [999999](https://kiro.dev/docs/enterprise/monitor-and-track/user-activity/csv/). Unless there is unseparated bonus
      spend, that supplies the credits used and the reset date without a total. A real limit in either `usageLimit` or
-     `usageLimitWithPrecision` wins over 0 and 999999. A missing limit on any other plan falls back to the CLI.
+     `usageLimitWithPrecision` wins over 0 and 999999. An unreadable limit, or a missing one on any other plan, falls
+     back to the CLI.
    - Endpoint follows the CLI profile ARN: US East uses `POST https://codewhisperer.us-east-1.amazonaws.com/`;
      Frankfurt uses `POST https://q.eu-central-1.amazonaws.com/`. Invalid or unsupported profile ARNs skip the API.
      Header `X-Amz-Target: AmazonCodeWhispererService.GetUsageLimits`, body `{"profileArn": ...}`.
