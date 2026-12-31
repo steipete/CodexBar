@@ -1005,11 +1005,9 @@ extension UsageMenuCardView.Model {
     private static func quotaResetText(for window: RateWindow, input: Input) -> String? {
         let inferred = input.snapshot?.dataConfidence == .estimated
             && ProviderDescriptorRegistry.descriptor(for: input.provider).presentation.estimatedResetsAreInferred
-        return UsageFormatter.resetLine(
-            for: window,
-            style: input.resetTimeDisplayStyle,
-            now: input.now,
-            estimated: inferred)
+        return inferred
+            ? UsageFormatter.estimatedResetLine(for: window, style: input.resetTimeDisplayStyle, now: input.now)
+            : UsageFormatter.resetLine(for: window, style: input.resetTimeDisplayStyle, now: input.now)
     }
 
     private static func metrics(input: Input) -> [Metric] {

@@ -71,8 +71,13 @@ enum CLIRenderer {
         func resetAndDetail(style: ResetTimeDisplayStyle, now: Date) -> (reset: String?, detail: String?) {
             let window = self.named.window
             // Some providers use resetDescription for detail. Only a date can establish a reset then.
-            let reset = self.usesDetail && window.resetsAt == nil
-                ? nil : UsageFormatter.resetLine(for: window, style: style, now: now, estimated: self.unverifiedReset)
+            let reset = if self.usesDetail && window.resetsAt == nil {
+                nil as String?
+            } else if self.unverifiedReset {
+                UsageFormatter.estimatedResetLine(for: window, style: style, now: now)
+            } else {
+                UsageFormatter.resetLine(for: window, style: style, now: now)
+            }
             let detail = self.usesDetail ? window.resetDescription?
                 .trimmingCharacters(in: .whitespacesAndNewlines) : nil
             return (reset, detail?.isEmpty == false ? detail : nil)

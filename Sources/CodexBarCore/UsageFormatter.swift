@@ -97,12 +97,11 @@ public enum UsageFormatter {
         self.countdownDescription(from: date, now: now, relative: true, estimated: false)
     }
 
-    public static func resetCountdownDescription(
+    package static func estimatedResetCountdownDescription(
         from date: Date,
-        now: Date = .init(),
-        estimated: Bool) -> String
+        now: Date = .init()) -> String
     {
-        self.countdownDescription(from: date, now: now, relative: true, estimated: estimated)
+        self.countdownDescription(from: date, now: now, relative: true, estimated: true)
     }
 
     /// The countdown without a leading preposition, for sentences that supply their own ("Runs out in %@").
@@ -175,13 +174,21 @@ public enum UsageFormatter {
         style: ResetTimeDisplayStyle,
         now: Date = .init()) -> String?
     {
-        self.resetLine(for: window, style: style, now: now, estimated: false)
+        self.formatResetLine(for: window, style: style, now: now, estimated: false)
     }
 
-    public static func resetLine(
+    package static func estimatedResetLine(
         for window: RateWindow,
         style: ResetTimeDisplayStyle,
-        now: Date = .init(),
+        now: Date = .init()) -> String?
+    {
+        self.formatResetLine(for: window, style: style, now: now, estimated: true)
+    }
+
+    private static func formatResetLine(
+        for window: RateWindow,
+        style: ResetTimeDisplayStyle,
+        now: Date,
         estimated: Bool) -> String?
     {
         if let date = window.resetsAt, self.resetCountdownMinutes(from: date, now: now) != nil {

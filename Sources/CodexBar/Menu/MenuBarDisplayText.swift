@@ -165,7 +165,9 @@ enum MenuBarDisplayText {
     {
         switch style {
         case .countdown, .combined:
-            return UsageFormatter.resetCountdownDescription(from: date, now: now, estimated: estimated)
+            return estimated
+                ? UsageFormatter.estimatedResetCountdownDescription(from: date, now: now)
+                : UsageFormatter.resetCountdownDescription(from: date, now: now)
         case .absolute:
             let value = UsageFormatter.resetDescription(from: date, now: now)
             return estimated ? "~\(value)" : value

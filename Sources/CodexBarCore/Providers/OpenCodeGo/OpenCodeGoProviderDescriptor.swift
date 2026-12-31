@@ -95,7 +95,6 @@ public enum OpenCodeGoProviderDescriptor {
                         : .generic
                     return ProviderCostPresentation(menuCardStyle: style)
                 },
-                estimatedResetsAreInferred: true,
                 switcherUsesAutomaticMenuBarWindow: true,
                 menuBarWindowResolver: { context in
                     guard context.metric == .automatic else { return .unhandled }
@@ -125,7 +124,8 @@ public enum OpenCodeGoProviderDescriptor {
                                 context.snapshot?.secondary == nil &&
                                 context.snapshot?.providerCost?.period == "Zen balance")
                     },
-                    supportsInlineTokenCostDashboard: true)),
+                    supportsInlineTokenCostDashboard: true))
+                .withEstimatedResetsInferred(),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .api, .web],
                 pipeline: ProviderFetchPipeline(
