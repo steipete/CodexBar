@@ -149,12 +149,17 @@ public enum OpenCodeGoProviderDescriptor {
         return previous
     }
 
-    /// CLI-only installs cannot open Settings, so the CLI diagnostic names the terminal replacement command.
+    /// CLI-only installs cannot open Settings, so the CLI diagnostic names the terminal commands.
     public static func cliDiagnostic(for provider: UsageProvider, diagnostic: String?) -> String? {
-        guard provider == .opencodego,
-              diagnostic == OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning
-        else { return diagnostic }
-        return OpenCodeGoAPIUsageFetchStrategy.rejectedKeyCLIWarning
+        guard provider == .opencodego else { return diagnostic }
+        return switch diagnostic {
+        case OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning:
+            OpenCodeGoAPIUsageFetchStrategy.rejectedKeyCLIWarning
+        case OpenCodeGoAPIUsageFetchStrategy.scopedRejectedKeyWarning:
+            OpenCodeGoAPIUsageFetchStrategy.scopedRejectedKeyCLIWarning
+        default:
+            diagnostic
+        }
     }
 
     private static func resolveStrategies(context: ProviderFetchContext) async -> [any ProviderFetchStrategy] {
@@ -324,7 +329,7 @@ struct OpenCodeGoLocalUsageFetchStrategy: ProviderFetchStrategy {
                     sourceLabel: "api")
             } catch OpenCodeGoUsageError.invalidCredentials {
                 try Task.checkCancellation()
-                diagnostic = OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning
+                diagnostic = OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning(for: context)
             } catch {
                 try Self.checkCancellation(error)
                 // A session can still provide authoritative quota when the API is unavailable.
@@ -449,10 +454,22 @@ struct OpenCodeGoAPIUsageFetchStrategy: ProviderFetchStrategy {
     static let rejectedKeyWarning =
         "API key rejected. Replace or clear it in Settings or unset OPENCODE_API_KEY. " +
         "Auto can then use your CLI login."
+    static let scopedRejectedKeyWarning =
+        "API key rejected. Replace or clear it in Settings or unset OPENCODE_API_KEY."
     static let rejectedKeyCLIWarning =
         "API key rejected. Replace a saved key with codexbar config set-api-key --provider opencodego --stdin, " +
-        "or clear it in Settings or unset OPENCODE_API_KEY. " +
-        "After clearing it, Auto can use your active OpenCode CLI login."
+        "clear it with codexbar config clear-credential --provider opencodego --api-key or in Settings, " +
+        "or unset OPENCODE_API_KEY. After clearing it, Auto can use your active OpenCode CLI login."
+    static let scopedRejectedKeyCLIWarning =
+        "API key rejected. Replace a saved key with codexbar config set-api-key --provider opencodego --stdin, " +
+        "clear it with codexbar config clear-credential --provider opencodego --api-key or in Settings, " +
+        "or unset OPENCODE_API_KEY."
+
+    static func rejectedKeyWarning(for context: ProviderFetchContext) -> String {
+        OpenCodeGoSettingsReader.isExplicitlyScoped(context: context)
+            ? self.scopedRejectedKeyWarning
+            : self.rejectedKeyWarning
+    }
 
     let id: String = "opencodego.api"
     let kind: ProviderFetchKind = .apiToken
@@ -483,7 +500,7 @@ struct OpenCodeGoAPIUsageFetchStrategy: ProviderFetchStrategy {
             snapshot = try await self.usageFetcher(context, credential.token)
         } catch OpenCodeGoUsageError.invalidCredentials {
             if context.sourceMode == .auto, credential.source == "api" {
-                throw OpenCodeGoRejectedKeyError(diagnostic: Self.rejectedKeyWarning)
+                throw OpenCodeGoRejectedKeyError(diagnostic: Self.rejectedKeyWarning(for: context))
             }
             throw OpenCodeGoUsageError.invalidCredentials
         }

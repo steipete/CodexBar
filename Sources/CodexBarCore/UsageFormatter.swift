@@ -93,10 +93,14 @@ public enum UsageFormatter {
         return String(format: "%.0f%%", clamped)
     }
 
+    public static func resetCountdownDescription(from date: Date, now: Date = .init()) -> String {
+        self.countdownDescription(from: date, now: now, relative: true, estimated: false)
+    }
+
     public static func resetCountdownDescription(
         from date: Date,
         now: Date = .init(),
-        estimated: Bool = false) -> String
+        estimated: Bool) -> String
     {
         self.countdownDescription(from: date, now: now, relative: true, estimated: estimated)
     }
@@ -169,8 +173,16 @@ public enum UsageFormatter {
     public static func resetLine(
         for window: RateWindow,
         style: ResetTimeDisplayStyle,
+        now: Date = .init()) -> String?
+    {
+        self.resetLine(for: window, style: style, now: now, estimated: false)
+    }
+
+    public static func resetLine(
+        for window: RateWindow,
+        style: ResetTimeDisplayStyle,
         now: Date = .init(),
-        estimated: Bool = false) -> String?
+        estimated: Bool) -> String?
     {
         if let date = window.resetsAt, self.resetCountdownMinutes(from: date, now: now) != nil {
             let prefix = estimated ? "~" : ""

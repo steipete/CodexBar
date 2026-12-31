@@ -355,6 +355,10 @@ struct UsageFormatterTests {
         #expect(line(.combined, at: now) == "Resets in ~10m (\(clock))")
         #expect(line(.absolute, at: now) == "Resets ~\(clock)")
         #expect(line(.countdown, at: reset) == "Resets ~now")
+        let countdownFn: (Date, Date) -> String = UsageFormatter.resetCountdownDescription(from:now:)
+        let lineFn: (RateWindow, ResetTimeDisplayStyle, Date) -> String? = UsageFormatter.resetLine(for:style:now:)
+        #expect(countdownFn(reset, now) == "in 10m")
+        #expect(lineFn(window, .countdown, now) == "Resets in 10m")
         #expect(UsageFormatter.resetCountdownDescription(from: reset, now: now, estimated: true) == "in ~10m")
         #expect(UsageFormatter.resetCountdownDescription(from: reset, now: now) == "in 10m")
     }

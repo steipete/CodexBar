@@ -1003,12 +1003,13 @@ extension UsageMenuCardView.Model {
     }
 
     private static func quotaResetText(for window: RateWindow, input: Input) -> String? {
-        // Provider-specific by design: OpenCode Go prefixes locally inferred resets with ~.
-        UsageFormatter.resetLine(
+        let inferred = input.snapshot?.dataConfidence == .estimated
+            && ProviderDescriptorRegistry.descriptor(for: input.provider).presentation.estimatedResetsAreInferred
+        return UsageFormatter.resetLine(
             for: window,
             style: input.resetTimeDisplayStyle,
             now: input.now,
-            estimated: input.provider == .opencodego && input.snapshot?.dataConfidence == .estimated)
+            estimated: inferred)
     }
 
     private static func metrics(input: Input) -> [Metric] {

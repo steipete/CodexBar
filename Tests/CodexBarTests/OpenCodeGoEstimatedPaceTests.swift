@@ -86,6 +86,8 @@ struct OpenCodeGoEstimatedPaceTests {
             #expect(output.contains("API key rejected"))
             #expect(output.contains("codexbar"))
             #expect(output.contains("set-api-key"))
+            #expect(output.contains("clear-credential"))
+            #expect(output.contains("--api-key"))
             #expect(output.contains("--stdin"))
             #expect(output.components(separatedBy: "OPENCODE_API_KEY").count == 2)
         }
@@ -245,6 +247,41 @@ struct OpenCodeGoEstimatedPaceTests {
             #expect(capability.allowsPace(dataConfidence: .unknown))
             #expect(capability.allowsPace(dataConfidence: .exact))
         }
+    }
+
+    @Test
+    func `menu card and CLI follow the descriptor inferred reset policy`() throws {
+        let estimated = OpenCodeGoPaceTestSupport.snapshot(confidence: .estimated)
+        let museMetadata = try #require(ProviderDefaults.metadata[.muse])
+        let museInput = UsageMenuCardView.Model.Input(
+            provider: .muse,
+            metadata: museMetadata,
+            snapshot: estimated,
+            credits: nil,
+            creditsError: nil,
+            dashboardError: nil,
+            tokenSnapshot: nil,
+            tokenError: nil,
+            account: AccountInfo(email: nil, plan: nil),
+            isRefreshing: false,
+            lastError: nil,
+            usageBarsShowUsed: false,
+            resetTimeDisplayStyle: .countdown,
+            tokenCostUsageEnabled: false,
+            showOptionalCreditsAndExtraUsage: true,
+            hidePersonalInfo: true,
+            now: OpenCodeGoPaceTestSupport.now)
+        let museMenu = UsageMenuCardView.Model.make(museInput)
+        #expect(museMenu.metrics.allSatisfy { $0.resetText?.contains("~") != true })
+
+        let museText = CLIRenderer.renderText(
+            provider: .muse,
+            snapshot: estimated,
+            credits: nil,
+            context: RenderContext(header: "Muse", status: nil, useColor: false, resetStyle: .countdown),
+            now: OpenCodeGoPaceTestSupport.now)
+        #expect(!museText.contains("~"))
+        #expect(!museText.contains("(unverified)"))
     }
 }
 

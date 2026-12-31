@@ -117,14 +117,61 @@ struct OpenCodeGoProviderStrategyTests {
     }
 
     @Test
-    func `CLI rejected-key diagnostic names the terminal replacement command`() {
-        let diagnostic = OpenCodeGoProviderDescriptor.cliDiagnostic(
+    func `CLI rejected-key diagnostic names the terminal replacement and clear commands`() {
+        let unscoped = OpenCodeGoProviderDescriptor.cliDiagnostic(
             for: .opencodego,
             diagnostic: OpenCodeGoAPIUsageFetchStrategy.rejectedKeyWarning)
+        let scoped = OpenCodeGoProviderDescriptor.cliDiagnostic(
+            for: .opencodego,
+            diagnostic: OpenCodeGoAPIUsageFetchStrategy.scopedRejectedKeyWarning)
 
-        #expect(diagnostic == OpenCodeGoAPIUsageFetchStrategy.rejectedKeyCLIWarning)
-        #expect(diagnostic?.contains("codexbar config set-api-key --provider opencodego --stdin") == true)
+        #expect(unscoped == OpenCodeGoAPIUsageFetchStrategy.rejectedKeyCLIWarning)
+        #expect(unscoped?.contains("codexbar config set-api-key --provider opencodego --stdin") == true)
+        #expect(unscoped?.contains("codexbar config clear-credential --provider opencodego --api-key") == true)
+        #expect(unscoped?.contains("CLI login") == true)
+        #expect(scoped == OpenCodeGoAPIUsageFetchStrategy.scopedRejectedKeyCLIWarning)
+        #expect(scoped?.contains("codexbar config set-api-key --provider opencodego --stdin") == true)
+        #expect(scoped?.contains("codexbar config clear-credential --provider opencodego --api-key") == true)
+        #expect(scoped?.contains("CLI login") == false)
         #expect(OpenCodeGoProviderDescriptor.cliDiagnostic(for: .codex, diagnostic: "Other") == "Other")
+    }
+
+    @Test
+    func `scoped auto fetch omits the CLI login hint when a configured key is rejected`() async throws {
+        let settings = ProviderSettingsSnapshot.make(opencodego: .init(
+            cookieSource: .off,
+            manualCookieHeader: nil,
+            workspaceID: "wrk_team"))
+        let context = self.makeContext(env: ["OPENCODE_API_KEY": "synthetic-key"], settings: settings)
+        let localSnapshot = try OpenCodeGoUsageFetcher.parseAPIUsage(
+            text: #"{"usage":{"rolling":{"percent":10},"weekly":{"percent":8},"monthly":{"percent":9}}}"#,
+            now: Date(timeIntervalSince1970: 1_800_000_000))
+        let local = OpenCodeGoLocalUsageFetchStrategy(
+            localSnapshotLoader: { _ in localSnapshot },
+            apiUsageOverlayFetcher: { _, _ in throw OpenCodeGoUsageError.invalidCredentials },
+            cliCredentialLoader: { _ in
+                Issue.record("A scoped request must not borrow implicit CLI credentials")
+                return nil
+            })
+        let result = try await local.fetch(context)
+
+        #expect(result.sourceLabel == "local")
+        #expect(result.diagnostic == OpenCodeGoAPIUsageFetchStrategy.scopedRejectedKeyWarning)
+        #expect(result.diagnostic?.contains("CLI login") == false)
+        #expect(OpenCodeGoProviderDescriptor.cliDiagnostic(
+            for: .opencodego,
+            diagnostic: result.diagnostic) == OpenCodeGoAPIUsageFetchStrategy.scopedRejectedKeyCLIWarning)
+
+        let api = OpenCodeGoAPIUsageFetchStrategy(
+            cliCredentialLoader: { _ in nil },
+            usageFetcher: { _, _ in throw OpenCodeGoUsageError.invalidCredentials })
+        do {
+            _ = try await api.fetch(context)
+            Issue.record("Expected scoped auto rejection error")
+        } catch let rejection as OpenCodeGoRejectedKeyError {
+            #expect(rejection.diagnostic == OpenCodeGoAPIUsageFetchStrategy.scopedRejectedKeyWarning)
+            #expect(rejection.diagnostic.contains("CLI login") == false)
+        }
     }
 
     @Test

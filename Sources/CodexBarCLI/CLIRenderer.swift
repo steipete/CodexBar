@@ -101,8 +101,8 @@ enum CLIRenderer {
             // Text historically hides only synthetic primary windows. Cards hide all synthetic slots.
             guard let window, layout == nil || !window.isSyntheticPlaceholder else { continue }
             let named = NamedRateWindow(id: title, title: title, window: window)
-            // Provider-specific by design: OpenCode Go's estimated local snapshots infer reset times.
-            let unverified = descriptor.id == .opencodego && snapshot.dataConfidence == .estimated
+            let unverified = snapshot.dataConfidence == .estimated
+                && descriptor.presentation.estimatedResetsAreInferred
             windows.append(WindowRow(named: named, slot: slot, usesDetail: usesDetail, unverifiedReset: unverified))
             if layout == .brief { return (windows, false) }
         }

@@ -32,10 +32,12 @@ CLI quotas retain local daily history but never attach another browser account's
 
 If OpenCode rejects the configured API key and Auto can still show local or browser usage, the menu and
 Settings show a warning. The CLI includes the warning in text, grid and brief cards, and the JSON
-`diagnostic` field; its copy also names `codexbar config set-api-key --provider opencodego --stdin` for
-terminal-only installs. Replace or clear the key in Settings, or unset `OPENCODE_API_KEY` if it supplies the key.
-After removal, Auto can use the active CLI login if no usable browser session, explicit account, manual
-cookie or workspace override takes precedence.
+`diagnostic` field; its copy also names `codexbar config set-api-key --provider opencodego --stdin` and
+`codexbar config clear-credential --provider opencodego --api-key` for terminal-only installs. Replace or clear
+the key in Settings, or unset `OPENCODE_API_KEY` if it supplies the key. For unscoped fetches, removing the
+key lets Auto use the active CLI login if no usable browser session takes precedence. Scoped fetches (explicit
+account, manual cookie, or workspace override) omit the CLI-login hint because they never borrow implicit CLI
+credentials.
 
 Credentials stay read-only and are reread on each fetch; renew an expired OAuth login through OpenCode.
 An existing v2 credential table prevents fallback to stale legacy credentials, including after logout. Credential
