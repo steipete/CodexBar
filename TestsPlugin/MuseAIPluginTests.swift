@@ -229,6 +229,24 @@ struct MuseAIPluginTests {
         }
     }
 
+    /// A cold discovery spent 60.5s on the network and the 20s plugin default timed it out (#5983).
+    @Test func `slow discovery keeps the bounded web deadline instead of the plugin default`() throws {
+        let web = try #require(MuseAIProviderDescriptor.spec.webSource)
+        func deadline(_ webTimeout: TimeInterval) -> TimeInterval {
+            MuseAIProviderDescriptor.spec
+                .webStrategy(web, context: Self.context(webTimeout: webTimeout)).timeout
+        }
+        let app = deadline(60)
+        #expect(app > 60.5)
+        #expect(app > ProviderPluginRuntime.defaultTimeout)
+        // `--web-timeout 90` must still raise the deadline; padding lands after the 90s clamp.
+        #expect(deadline(90) > app)
+        #expect(deadline(90) >= 90)
+        #expect(deadline(5) >= 30)
+        // A non-finite budget stays bounded by the descriptor's maximum instead of running unbounded.
+        #expect(deadline(.infinity) == deadline(90))
+    }
+
     @Test(arguments: BundledPluginTestSupport.engines)
     func `failed rediscovery is classified and never caches the unusable action`(
         engine: ProviderPluginEngineKind) async
@@ -296,6 +314,16 @@ struct MuseAIPluginTests {
         var postContentTypes: [String?] = []
         func append(_ entry: String) { self.lock.withLock { self.entries.append(entry) } }
         func appendContentType(_ value: String?) { self.lock.withLock { self.postContentTypes.append(value) } }
+    }
+
+    private static func context(webTimeout: TimeInterval) -> ProviderFetchContext {
+        ProviderFetchContext(
+            runtime: .app, sourceMode: .web, includeCredits: false,
+            webTimeout: webTimeout, webDebugDumpHTML: false, verbose: false, env: [:],
+            settings: nil,
+            fetcher: UsageFetcher(environment: [:]),
+            claudeFetcher: ClaudeUsageFetcher(browserDetection: BrowserDetection()),
+            browserDetection: BrowserDetection())
     }
 
     private static func fetch(
