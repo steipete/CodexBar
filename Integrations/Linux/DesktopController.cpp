@@ -93,6 +93,13 @@ QJSValue DesktopController::call(const QJSValue &model, const QString &function,
     return model.property(function).call(args);
 }
 
+int DesktopController::usageDeadlineMs(const QString &selection, bool nexusEnabled) {
+    const bool includesNexus = selection == QStringLiteral("fireworks_nexus") ||
+        selection == QStringLiteral("all") ||
+        (selection == QStringLiteral("enabled") && nexusEnabled);
+    return includesNexus ? 145000 : 60000;
+}
+
 bool DesktopController::validate(QVariantMap &values) {
     if (!isAcceptedProviderID(values.value("provider").toString())) {
         m_configError = "Enter a provider ID such as codex, claude, both, or enabled."; return false;
@@ -325,9 +332,7 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
     });
     process.setChildProcessModifier([] { ::setsid(); });
     process.start(command.first(), command.mid(1));
-    const bool extendedUsageDeadline = !cost &&
-        QStringList{"fireworks_nexus", "enabled", "all", "both"}.contains(m_currentProvider);
-    deadline->start(extendedUsageDeadline ? 145000 : 60000);
+    deadline->start(cost ? 60000 : usageDeadlineMs(m_currentProvider, m_nexusEnabled));
     emit changed();
 }
 
@@ -510,8 +515,10 @@ void DesktopController::loadProviders() {
             const auto row = item.toObject();
             const auto id = row.value("provider").toString();
             const auto name = row.value("displayName").toString();
-            if (isAcceptedProviderID(id) && !name.isEmpty())
+            if (isAcceptedProviderID(id) && !name.isEmpty()) {
+                if (id == QStringLiteral("fireworks_nexus")) m_nexusEnabled = row.value("enabled").toBool();
                 providers.append(QVariantMap{{"provider", id}, {"displayName", name.left(100)}});
+            }
         }
         if (!providers.isEmpty()) { m_providers = providers; emit settingsChanged(); }
     });

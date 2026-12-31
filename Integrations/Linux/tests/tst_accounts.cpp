@@ -10,6 +10,14 @@
 class AccountActionsTest : public QObject {
     Q_OBJECT
 private slots:
+    void nexusMinimumDeadlineFollowsEffectiveSelection() {
+        QCOMPARE(DesktopController::usageDeadlineMs("fireworks_nexus", false), 145000);
+        QCOMPARE(DesktopController::usageDeadlineMs("all", false), 145000);
+        QCOMPARE(DesktopController::usageDeadlineMs("enabled", true), 145000);
+        QCOMPARE(DesktopController::usageDeadlineMs("enabled", false), 60000);
+        QCOMPARE(DesktopController::usageDeadlineMs("both", true), 60000);
+        QCOMPARE(DesktopController::usageDeadlineMs("codex", true), 60000);
+    }
     void onlySupportedActionsReachTheTerminal() {
         QTemporaryDir temporary;
         QVERIFY(temporary.isValid());

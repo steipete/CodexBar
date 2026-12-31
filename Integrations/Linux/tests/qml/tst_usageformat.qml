@@ -16,14 +16,6 @@ TestCase {
         compare(Usage.providerName("fireworks_nexus"), "Fireworks Nexus");
         compare(Usage.providerName("codex"), "Codex");
     }
-    function test_nexusCommandTimeout() {
-        var nexus = Usage.command({provider: "fireworks_nexus", executable: "codexbar"});
-        compare(nexus[0], "timeout");
-        compare(nexus[1], "--kill-after=5");
-        compare(nexus[2], "135");
-        compare(Usage.command({provider: "custom", executable: "codexbar"})[2], "60");
-        compare(Usage.command({provider: "codex", executable: "codexbar"})[2], "60");
-    }
     function test_nexusWindowTitlesKeepCadence() {
         var rows = Usage.rows(JSON.stringify([{
             provider: "fireworks_nexus",

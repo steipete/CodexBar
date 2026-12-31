@@ -131,8 +131,7 @@ function rows(text, showIdentity) {
 
 function command(settings) {
     var provider = String(settings.provider || "codex");
-    var timeoutSeconds = ["fireworks_nexus", "enabled", "all", "both"].indexOf(provider) !== -1 ? 135 : 60;
-    var args = ["timeout", "--kill-after=5", String(timeoutSeconds), String(settings.executable || "codexbar"),
+    var args = ["timeout", "--kill-after=5", "60", String(settings.executable || "codexbar"),
         "usage", "--format", "json", "--json-only"];
     if (provider !== "enabled") args.push("--provider", provider);
     var source = String(settings.source || "auto");
