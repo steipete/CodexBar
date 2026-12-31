@@ -141,41 +141,137 @@ struct MiniMaxProviderTests {
     func `cached session keeps accepted coding plan quota when cookie-only recovery hits outage`(
         useServerError: Bool) async throws
     {
-        CookieHeaderCache.store(
-            provider: .minimax,
-            cookieHeader: "HERTZ-SESSION=bearer-needed-for-quota",
-            sourceLabel: "Safari")
-        defer { CookieHeaderCache.clear(provider: .minimax) }
+        try await self.withIsolatedCookieCache {
+            CookieHeaderCache.store(
+                provider: .minimax,
+                cookieHeader: "HERTZ-SESSION=bearer-needed-for-quota",
+                sourceLabel: "Safari")
+            defer { CookieHeaderCache.clear(provider: .minimax) }
 
-        try await self.withStubProtocol {
-            MiniMaxStrategyStubURLProtocol.handler = { request in
-                let url = try #require(request.url)
-                if url.path.contains("coding-plan") || url.path.contains("coding_plan") {
-                    if request.value(forHTTPHeaderField: "Authorization") == "Bearer bearer-needed-for-quota" {
-                        return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+            try await self.withStubProtocol {
+                MiniMaxStrategyStubURLProtocol.handler = { request in
+                    let url = try #require(request.url)
+                    if url.path.contains("coding-plan") || url.path.contains("coding_plan") {
+                        if request.value(forHTTPHeaderField: "Authorization") == "Bearer bearer-needed-for-quota" {
+                            return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+                        }
+                        if useServerError {
+                            return Self.response(url: url, body: "{}", statusCode: 500)
+                        }
+                        throw URLError(.timedOut)
                     }
-                    if useServerError {
-                        return Self.response(url: url, body: "{}", statusCode: 500)
-                    }
-                    throw URLError(.timedOut)
+                    return Self.response(url: url, body: "{}", statusCode: 401)
                 }
-                return Self.response(url: url, body: "{}", statusCode: 401)
+
+                let settings = ProviderSettingsSnapshot.make(
+                    minimax: .init(cookieSource: .auto, manualCookieHeader: "", apiRegion: .global))
+                let context = ProviderFetchTestFixture.make(
+                    runtime: .cli,
+                    sourceMode: .web,
+                    env: [:],
+                    settings: settings,
+                    fetcher: UsageFetcher(environment: [:]))
+
+                let strategy = MiniMaxCodingPlanFetchStrategy()
+                let firstResult = try await strategy.fetch(context)
+                #expect(firstResult.usage.primary != nil)
+                #expect(firstResult.usage.providerCost == nil)
+                #expect(
+                    CookieHeaderCache.load(provider: .minimax)?.cookieHeader
+                        == "HERTZ-SESSION=bearer-needed-for-quota")
+
+                let secondResult = try await strategy.fetch(context)
+                #expect(secondResult.usage.primary != nil)
+                #expect(secondResult.usage.providerCost == nil)
             }
-
-            let settings = ProviderSettingsSnapshot.make(
-                minimax: .init(cookieSource: .auto, manualCookieHeader: "", apiRegion: .global))
-            let context = ProviderFetchTestFixture.make(
-                runtime: .cli,
-                sourceMode: .web,
-                env: [:],
-                settings: settings,
-                fetcher: UsageFetcher(environment: [:]))
-
-            let result = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
-            #expect(result.usage.primary != nil)
-            #expect(result.usage.providerCost == nil)
         }
     }
+
+    #if os(macOS)
+    @Test(arguments: [401, 403])
+    func `browser candidate billing rejection caches validated session and stops browser traversal`(
+        statusCode: Int) async throws
+    {
+        try await self.withIsolatedCookieCache {
+            CookieHeaderCache.clear(provider: .minimax)
+            defer { CookieHeaderCache.clear(provider: .minimax) }
+
+            let evaluatedLock = NSLock()
+            let evaluatedBrowsers = LockIsolated<[String]>([])
+            let chromeCookie = try #require(HTTPCookie(properties: [
+                .domain: "platform.minimax.io",
+                .path: "/",
+                .name: "HERTZ-SESSION",
+                .value: "chrome-bearer",
+            ]))
+            let braveCookie = try #require(HTTPCookie(properties: [
+                .domain: "platform.minimax.io",
+                .path: "/",
+                .name: "HERTZ-SESSION",
+                .value: "brave-bearer",
+            ]))
+            let chromeSession = MiniMaxCookieImporter.SessionInfo(cookies: [chromeCookie], sourceLabel: "Chrome")
+            let braveSession = MiniMaxCookieImporter.SessionInfo(cookies: [braveCookie], sourceLabel: "Brave")
+
+            try await self.withStubProtocol {
+                MiniMaxStrategyStubURLProtocol.handler = { request in
+                    let url = try #require(request.url)
+                    if url.path.contains("coding-plan") || url.path.contains("coding_plan") {
+                        if request.value(forHTTPHeaderField: "Authorization") == "Bearer chrome-bearer" {
+                            return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+                        }
+                        return Self.response(url: url, body: "{}", statusCode: 401)
+                    }
+                    return Self.response(url: url, body: "{}", statusCode: statusCode)
+                }
+
+                let strategy = MiniMaxCodingPlanFetchStrategy { _ in
+                    AnySequence {
+                        var index = 0
+                        return AnyIterator {
+                            defer { index += 1 }
+                            switch index {
+                            case 0:
+                                evaluatedLock.withLock {
+                                    var list = evaluatedBrowsers.value
+                                    list.append("Chrome")
+                                    evaluatedBrowsers.setValue(list)
+                                }
+                                return chromeSession
+                            case 1:
+                                evaluatedLock.withLock {
+                                    var list = evaluatedBrowsers.value
+                                    list.append("Brave")
+                                    evaluatedBrowsers.setValue(list)
+                                }
+                                return braveSession
+                            default:
+                                return nil
+                            }
+                        }
+                    }
+                }
+
+                let settings = ProviderSettingsSnapshot.make(
+                    minimax: .init(cookieSource: .auto, manualCookieHeader: "", apiRegion: .global))
+                let context = ProviderFetchTestFixture.make(
+                    runtime: .app,
+                    sourceMode: .web,
+                    env: [:],
+                    settings: settings,
+                    fetcher: UsageFetcher(environment: [:]))
+
+                let result = try await strategy.fetch(context)
+                #expect(result.usage.primary != nil)
+                #expect(result.usage.providerCost == nil)
+                let cached = try #require(CookieHeaderCache.load(provider: .minimax))
+                #expect(cached.sourceLabel == "Chrome")
+                #expect(cached.cookieHeader.contains("HERTZ-SESSION=chrome-bearer"))
+                #expect(evaluatedLock.withLock { evaluatedBrowsers.value } == ["Chrome"])
+            }
+        }
+    }
+    #endif
 
     @Test
     func `cached session still propagates cancellation during recovery after billing rejection`() async throws {
@@ -216,6 +312,65 @@ struct MiniMaxProviderTests {
             } catch {
                 Issue.record("Expected cancellation error, got \(error)")
             }
+        }
+    }
+
+    @Test
+    func `HTTP 200 permission message mentioning cookie with null data avoids credential alert and preserves fallback`()
+        async throws
+    {
+        let body = """
+        {"base_resp":{"status_code":403,\
+        "status_msg":"Cookie-authenticated accounts cannot access this Coding Plan"},"data":null}
+        """
+        #expect(
+            MiniMaxUsageParser.classifyBaseResponseError(data: Data(body.utf8))
+                == .apiError("Cookie-authenticated accounts cannot access this Coding Plan"))
+
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                return Self.response(url: url, body: body, statusCode: 200)
+            }
+
+            let webSettings = ProviderSettingsSnapshot.make(
+                minimax: .init(
+                    cookieSource: .manual,
+                    manualCookieHeader: "Cookie: HERTZ-SESSION=valid-no-plan",
+                    apiRegion: .global))
+            let webContext = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .web,
+                env: [:],
+                settings: webSettings,
+                fetcher: UsageFetcher(environment: [:]))
+
+            do {
+                _ = try await MiniMaxCodingPlanFetchStrategy().fetch(webContext)
+                Issue.record("Expected HTTP 200 permission message with null data to throw")
+            } catch {
+                #expect((error as? any ProviderAuthenticationFailure)?.isAuthenticationFailure != true)
+            }
+
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                if url.path.contains("token_plan") {
+                    return Self.response(url: url, body: body, statusCode: 200)
+                }
+                return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+            }
+
+            let apiSettings = ProviderSettingsSnapshot.make(
+                minimax: .init(cookieSource: .off, manualCookieHeader: "", apiRegion: .global))
+            let apiContext = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .api,
+                env: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"],
+                settings: apiSettings,
+                fetcher: UsageFetcher(environment: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"]))
+
+            let fallbackResult = try await MiniMaxAPIFetchStrategy().fetch(apiContext)
+            #expect(fallbackResult.usage.primary != nil)
         }
     }
 
@@ -419,6 +574,18 @@ struct MiniMaxProviderTests {
         }
     }
 
+    private func withIsolatedCookieCache<T>(_ operation: () async throws -> T) async rethrows -> T {
+        try await KeychainCacheStore.withServiceOverrideForTesting(
+            "minimax-auth-classification-tests-\(UUID().uuidString)",
+            operation: {
+                let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                defer { try? FileManager.default.removeItem(at: base) }
+                return try await CookieHeaderCache.withLegacyBaseURLOverrideForTesting(base) {
+                    try await KeychainCacheStore.withImplicitTestStoreForTesting(operation: operation)
+                }
+            })
+    }
+
     private func withStubProtocol(_ body: () async throws -> Void) async throws {
         let registered = URLProtocol.registerClass(MiniMaxStrategyStubURLProtocol.self)
         defer {
@@ -465,7 +632,15 @@ private final class MiniMaxStrategyStubURLProtocol: URLProtocol {
 
     override static func canInit(with request: URLRequest) -> Bool {
         guard let host = request.url?.host else { return false }
-        return ["platform.minimax.io", "api.minimax.io", "api.minimaxi.com"].contains(host)
+        return [
+            "platform.minimax.io",
+            "www.minimax.io",
+            "api.minimax.io",
+            "api.minimaxi.com",
+            "platform.minimaxi.com",
+            "www.minimax.cn",
+            "platform.minimax.cn",
+        ].contains(host)
     }
 
     override static func canonicalRequest(for request: URLRequest) -> URLRequest {

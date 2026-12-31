@@ -39,34 +39,10 @@ public struct MiniMaxUsageFetcher: Sendable {
     }
 
     private static func responseConfirmsInvalidCredentials(_ data: Data) -> Bool {
-        guard let baseResponse = MiniMaxUsageParser.decodeBaseResponse(data: data),
-              let status = baseResponse.statusCode,
-              status != 0
-        else {
+        guard let baseResponse = MiniMaxUsageParser.decodeBaseResponse(data: data) else {
             return false
         }
-        if status == 1004 || status == 401 {
-            return true
-        }
-        let lower = (baseResponse.statusMessage ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !lower.isEmpty else { return false }
-        let explicitCredentialRejectionPhrases = [
-            "invalid api key",
-            "invalid token",
-            "token expired",
-            "session expired",
-            "invalid cookie",
-            "cookie expired",
-            "missing cookie",
-            "cookie is missing",
-            "not logged in",
-            "please log in",
-            "please login",
-            "login expired",
-            "unauthorized",
-            "unauthenticated",
-        ]
-        return explicitCredentialRejectionPhrases.contains(where: lower.contains)
+        return MiniMaxUsageParser.isExplicitCredentialRejection(baseResponse)
     }
 
     public static func fetchUsage(
@@ -842,13 +818,39 @@ struct MiniMaxServiceItem: Decodable {
 }
 
 enum MiniMaxUsageParser {
+    static func isExplicitCredentialRejection(_ baseResponse: MiniMaxBaseResponse) -> Bool {
+        guard let status = baseResponse.statusCode, status != 0 else { return false }
+        if status == 1004 || status == 401 {
+            return true
+        }
+        let lower = (baseResponse.statusMessage ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lower.isEmpty else { return false }
+        let explicitCredentialRejectionPhrases = [
+            "invalid api key",
+            "invalid token",
+            "token expired",
+            "session expired",
+            "invalid cookie",
+            "cookie expired",
+            "missing cookie",
+            "cookie is missing",
+            "not logged in",
+            "please log in",
+            "please login",
+            "log in again",
+            "login again",
+            "login required",
+            "login expired",
+            "unauthorized",
+            "unauthenticated",
+        ]
+        return explicitCredentialRejectionPhrases.contains(where: lower.contains)
+    }
+
     static func classifyBaseResponseError(_ baseResponse: MiniMaxBaseResponse?) -> MiniMaxUsageError? {
-        guard let status = baseResponse?.statusCode, status != 0 else { return nil }
-        let message = baseResponse?.statusMessage ?? "status_code \(status)"
-        let lower = message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if status == 1004 || lower == "invalid api key" || lower.contains("cookie") ||
-            lower.contains("log in") || lower.contains("login")
-        {
+        guard let baseResponse, let status = baseResponse.statusCode, status != 0 else { return nil }
+        let message = baseResponse.statusMessage ?? "status_code \(status)"
+        if self.isExplicitCredentialRejection(baseResponse) {
             return .invalidCredentials
         }
         return .apiError(message)
