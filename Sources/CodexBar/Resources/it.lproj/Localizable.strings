@@ -353,6 +353,8 @@
 "cost_history_days_title" = "Finestra storica: %d giorni";
 "cost_comparison_periods_title" = "Mostra periodi di confronto più brevi";
 "cost_comparison_periods_subtitle" = "Aggiungi i totali di 7, 30 e 90 giorni quando rientrano nell'intervallo di cronologia selezionato. Questi totali riutilizzano la stessa scansione locale.";
+"cost_chart_spike_cap_title" = "Limita i picchi insoliti";
+"cost_chart_spike_cap_subtitle" = "Accorcia i rari giorni estremi nelle barre giornaliere e li segna con una punta gialla, così gli altri giorni restano leggibili. Gli importi non cambiano.";
 "cost_auto_refresh_info" = "Aggiornamento automatico: intervallo globale (minimo 5 min) · Timeout: 10 min";
 "claude_cli_refresh_caption" = "Gli aggiornamenti in background possono riutilizzare i dati della CLI per un massimo di 15 minuti, anche con un intervallo più breve. Fai clic su Aggiorna per controllare subito.";
 "refresh_interval_title" = "Intervallo di aggiornamento";

@@ -10,6 +10,12 @@ extension SettingsStore {
             self.costSummaryDisplayStyle.showsInlineSummary
     }
 
+    /// Whether any provider can show the inline daily chart that the spike cap changes.
+    var showsCostChartSpikeCapSetting: Bool {
+        // Provider-specific by design: Codex is eligible whenever any provider is, plus with only its local ledger on.
+        self.costSummaryShowsInline(for: .codex)
+    }
+
     func costSummaryShowsSubmenu(for provider: UsageProvider) -> Bool {
         self.isCostUsageEffectivelyEnabled(for: provider) &&
             self.costSummaryDisplayStyle.showsCostSubmenu

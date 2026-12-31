@@ -247,6 +247,7 @@ struct UsageStoreMenuCardModelTests {
         store.settings.costUsageEnabled = true
         store.settings.costSummaryDisplayStyle = .costSubmenu
         store.settings.costComparisonPeriodsEnabled = true
+        store.settings.costChartSpikeCapEnabled = true
         store.settings.preferredCurrencyCode = "EUR"
         store.tokenRefreshInFlight.insert(.claude)
         store.snapshots[.claude] = self.snapshot()
@@ -261,6 +262,7 @@ struct UsageStoreMenuCardModelTests {
         #expect(menu.tokenCostIsRefreshing)
         #expect(!settings.tokenCostIsRefreshing)
         #expect(menu.costComparisonPeriodsEnabled)
+        #expect(menu.costChartSpikeCapEnabled)
         #expect(!settings.costComparisonPeriodsEnabled)
         #expect(menu.preferredCurrencyCode == "EUR")
         #expect(settings.preferredCurrencyCode == "auto")

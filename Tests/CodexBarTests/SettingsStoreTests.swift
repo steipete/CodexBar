@@ -77,6 +77,7 @@ struct SettingsStoreTests {
         "menuBarHidesCritters",
         "menuBarHighContrastOnInactiveDisplays",
         "costComparisonPeriodsEnabled",
+        "costChartSpikeCapEnabled",
     ])
     func `boolean preferences default off and persist`(name: String) throws {
         let preferences: [String: ReferenceWritableKeyPath<SettingsStore, Bool>] = [
@@ -90,6 +91,7 @@ struct SettingsStoreTests {
             "menuBarHidesCritters": \.menuBarHidesCritters,
             "menuBarHighContrastOnInactiveDisplays": \.menuBarHighContrastOnInactiveDisplays,
             "costComparisonPeriodsEnabled": \.costComparisonPeriodsEnabled,
+            "costChartSpikeCapEnabled": \.costChartSpikeCapEnabled,
         ]
         let keyPath = try #require(preferences[name])
         let fixture = Fixture()

@@ -353,6 +353,8 @@
 "cost_history_days_title" = "Zakres historii: %d dni";
 "cost_comparison_periods_title" = "Pokaż krótsze okresy porównawcze";
 "cost_comparison_periods_subtitle" = "Dodaj sumy z 7, 30 i 90 dni, gdy mieszczą się w wybranym zakresie historii. Sumy te wykorzystują to samo skanowanie lokalne.";
+"cost_chart_spike_cap_title" = "Przycinaj nietypowe skoki";
+"cost_chart_spike_cap_subtitle" = "Skraca rzadkie, skrajne dni na słupkach dziennych i oznacza je żółtą końcówką, aby pozostałe dni były czytelne. Kwoty się nie zmieniają.";
 "cost_auto_refresh_info" = "Auto-odświeżanie: interwał globalny (minimum 5 min) · Limit czasu: 10 min";
 "claude_cli_refresh_caption" = "Odświeżanie w tle może korzystać z poprzednich odczytów CLI przez maksymalnie 15 minut, nawet przy krótszym interwale. Kliknij Odśwież, aby sprawdzić teraz.";
 "refresh_interval_title" = "Częstotliwość odświeżania";
