@@ -252,11 +252,15 @@ public enum KiroUsageLimitsAPI: Sendable {
 
         // Validate each component rather than the sum: a negative one would otherwise hide inside a
         // positive total and produce an authoritative wrong percentage.
-        let limit = credit.usageLimitWithPrecision ?? credit.usageLimit
-        let hasNoLimit = limit == self.noIndividualLimit
-            || (limit == nil && credit.dimensionType == self.poolMemberDimension)
-        let planLimit = try hasNoLimit ? 0 : self.usableCredits(limit, field: "plan limit")
-        let totalUsed = try self.usableCredits(credit.currentUsageWithPrecision, field: "usage")
+        let limits = [credit.usageLimitWithPrecision, credit.usageLimit].compactMap(\.self)
+        // Neither 0 nor the stand-in hides a real limit in the other field.
+        let ownLimit = limits.first { $0 != 0 && $0 != self.noIndividualLimit }
+        let hasNoLimit = ownLimit == nil
+            && (limits.contains(self.noIndividualLimit) || credit.dimensionType == self.poolMemberDimension)
+        let planLimit = try hasNoLimit ? 0 : self.usableCredits(ownLimit ?? limits.first, field: "plan limit")
+        let totalUsed = try self.usableCredits(
+            credit.currentUsageWithPrecision ?? credit.currentUsage,
+            field: "usage")
         let overageUsed = try self.usableCredits(
             credit.currentOveragesWithPrecision ?? 0,
             field: "overage usage")
@@ -347,10 +351,12 @@ public enum KiroUsageLimitsAPI: Sendable {
         let nextDateReset: Double?
     }
 
+    /// Every field is optional, so an entry that is not the user's cannot fail the whole answer.
     private struct UsageBreakdown: Decodable {
-        let resourceType: String
+        let resourceType: String?
         let dimensionType: String?
-        let currentUsageWithPrecision: Double
+        let currentUsage: Double?
+        let currentUsageWithPrecision: Double?
         let usageLimit: Double?
         let usageLimitWithPrecision: Double?
         let currentOveragesWithPrecision: Double?

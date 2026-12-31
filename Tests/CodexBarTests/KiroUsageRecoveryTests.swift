@@ -91,20 +91,22 @@ struct KiroUsageRecoveryTests {
         #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("context.pipe").path))
     }
 
-    @Test(arguments: [
-        "",
-        "\"usageLimit\":null,\"usageLimitWithPrecision\":null,",
-        "\"usageLimit\":999999,\"usageLimitWithPrecision\":999999.0,",
-    ], [false, true])
+    @Test(arguments: zip(
+        [
+            #""currentUsageWithPrecision":0.15"#,
+            #""currentUsageWithPrecision":0.15,"usageLimitWithPrecision":null"#,
+            #""currentUsageWithPrecision":0.15,"usageLimit":999999,"usageLimitWithPrecision":999999"#,
+        ],
+        [#""currentUsageWithPrecision":119.43,"usageLimitWithPrecision":84717"#, #""currentUsage":119"#, nil]))
     func `credit pool without a limit shows the plan and credits used without chats`(
-        memberLimit: String,
-        listsPool: Bool) async throws
+        member: String,
+        pool: String?) async throws
     {
         let database = try KiroRegionalEnrichmentTests().makeDatabase(profileARN: nil)
         defer { try? FileManager.default.removeItem(at: database.deletingLastPathComponent()) }
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let json = KiroUsageLimitsAPITests.creditPoolResponse(memberLimit: memberLimit, listsPool: listsPool)
+        let json = KiroUsageLimitsAPITests.creditPoolResponse(member: member, pool: pool)
         let transport = ProviderHTTPTransportStub { request in
             let requestURL = try #require(request.url)
             let response = try #require(HTTPURLResponse(
