@@ -32,8 +32,9 @@ The bundled plugin sends read-only bearer requests to `https://api.fireworks.ai`
    resource for that key.
 3. `GET https://api.fireworks.ai/v1/accounts/{account}/users/{user}/nexusPlanUsage` returns the plan usage:
    - `monthly` is the monthly Pass window (**Monthly**), with `usedPercent`, `startTime`, and `endTime`.
-   - `rollingWindow` is the 5-hour session window (**Session**). It is `null` until a session is live, and is omitted
-     rather than shown as a measured 0%.
+   - `rollingWindow` is the 5-hour session window (**Session**). It is explicitly `null` until a session is live and is
+     omitted from the snapshot rather than shown as a measured 0%; an omitted `rollingWindow` field is treated as a
+     partial malformed response.
    - `overageStatus` supplies the optional **Extra usage** section when it is active or disabled.
 4. `GET https://api.fireworks.ai/v1/accounts/{account}/nexusPlans?pageSize=10` is an optional request that supplies the
    in-force plan tier and level (**Plan**). Only an `ACTIVE` or `CANCELING` plan is shown; ended or unrecognized plans

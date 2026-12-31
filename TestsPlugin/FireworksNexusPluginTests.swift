@@ -169,6 +169,7 @@ struct FireworksNexusPluginTests {
             #"{"monthly":{"usedPercent":5,"endTime":"2027-01-01T00:00:00Z"}}"#,
             #"{"monthly":{"usedPercent":5,"startTime":"2026-12-24T00:00:00Z","endTime":"2027-01-01T00:00:00Z"},"rollingWindow":{"usedPercent":5}}"#,
             #"{"monthly":{"usedPercent":5,"startTime":"2026-12-24T00:00:00Z","endTime":"2027-01-01T00:00:00Z"},"overageStatus":1}"#,
+            #"{"monthly":{"usedPercent":5,"startTime":"2026-12-24T00:00:00Z","endTime":"2027-01-01T00:00:00Z"}}"#,
         ] {
             await #expect {
                 try await Self.fetch(engine, usageBody: body)

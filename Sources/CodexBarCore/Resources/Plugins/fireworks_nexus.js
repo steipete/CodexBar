@@ -137,6 +137,7 @@ defineProvider({
     if (!isRecord(body) || !isRecord(body.monthly)) return failParse();
     const monthly = parseWindow(body.monthly);
     let session;
+    if (!Object.prototype.hasOwnProperty.call(body, "rollingWindow")) return failParse();
     if (body.rollingWindow != null) {
       if (!isRecord(body.rollingWindow)) return failParse();
       session = parseWindow(body.rollingWindow);

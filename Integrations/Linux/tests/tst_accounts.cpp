@@ -18,6 +18,73 @@ private slots:
         QCOMPARE(DesktopController::usageDeadlineMs("both", true), 60000);
         QCOMPARE(DesktopController::usageDeadlineMs("codex", true), 60000);
     }
+    void enabledRefreshWaitsForFreshCatalogAndScopesDeadline() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const auto restore = [](const char *name) {
+            const bool wasSet = qEnvironmentVariableIsSet(name);
+            const auto value = qgetenv(name);
+            return qScopeGuard([=] { wasSet ? qputenv(name, value) : qunsetenv(name); });
+        };
+        const auto home = restore("HOME");
+        const auto config = restore("XDG_CONFIG_HOME");
+        const auto catalog = restore("CATALOG_PATH");
+        const auto calls = restore("CALLS_PATH");
+        qputenv("HOME", temporary.path().toUtf8());
+        qputenv("XDG_CONFIG_HOME", (temporary.path() + "/config").toUtf8());
+        const auto catalogPath = temporary.filePath("catalog.json");
+        const auto callsPath = temporary.filePath("calls.log");
+        qputenv("CATALOG_PATH", catalogPath.toUtf8());
+        qputenv("CALLS_PATH", callsPath.toUtf8());
+        const auto write = [](const QString &path, const QByteArray &content) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+        };
+        QVERIFY(write(catalogPath,
+            R"([{"provider":"fireworks_nexus","displayName":"Fireworks Nexus","enabled":true},)"
+            R"({"provider":"codex","displayName":"Codex","enabled":false}])"));
+        const auto fakePath = temporary.filePath("fake-cli");
+        const QByteArray script = R"(#!/usr/bin/env python3
+import json, os, sys, time
+if len(sys.argv) > 1 and sys.argv[1] == "config":
+    time.sleep(0.4)
+    sys.stdout.write(open(os.environ["CATALOG_PATH"]).read())
+    sys.exit(0)
+args = sys.argv[1:]
+provider = args[args.index("--provider") + 1] if "--provider" in args else "codex"
+with open(os.environ["CALLS_PATH"], "a") as log:
+    log.write(" ".join(args) + chr(10))
+print(json.dumps([{"provider": provider, "usage": {"primary": {"usedPercent": 12, "windowMinutes": 300,
+    "resetsAt": "2030-01-01T00:00:00Z"}, "updatedAt": "2026-01-01T00:00:00Z"}}]))
+)";
+        QVERIFY(write(fakePath, script));
+        QVERIFY(QFile::setPermissions(fakePath,
+            QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        DesktopController controller(fakePath);
+        QVERIFY(controller.saveSettings(QVariantMap{{"provider", "enabled"}}));
+        const auto entryProviders = [&] {
+            QStringList out;
+            for (const auto &entry : controller.entries()) out.append(entry.toMap().value("provider").toString());
+            return out;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(entryProviders().contains("fireworks_nexus"), 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 8000);
+        QCOMPARE(controller.currentUsageDeadlineMs(), 145000);
+        const auto readCalls = [&] {
+            QFile file(callsPath);
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        QVERIFY(readCalls().contains("--provider fireworks_nexus"));
+        QVERIFY(!readCalls().contains("--provider enabled"));
+        QVERIFY(write(catalogPath,
+            R"([{"provider":"fireworks_nexus","displayName":"Fireworks Nexus","enabled":false},)"
+            R"({"provider":"codex","displayName":"Codex","enabled":true}])"));
+        controller.refresh();
+        QTRY_VERIFY_WITH_TIMEOUT(entryProviders().contains("codex"), 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 8000);
+        QCOMPARE(controller.currentUsageDeadlineMs(), 60000);
+        QVERIFY(readCalls().contains("--provider codex"));
+    }
     void onlySupportedActionsReachTheTerminal() {
         QTemporaryDir temporary;
         QVERIFY(temporary.isValid());

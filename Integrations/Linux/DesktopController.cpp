@@ -217,9 +217,24 @@ QString DesktopController::updated() const {
 
 void DesktopController::refresh() {
     if (busy()) return;
+    const auto selected = m_settings.value("provider").toString();
+    if (selected == QStringLiteral("enabled")) {
+        if (m_catalog.state() != QProcess::NotRunning) {
+            m_refreshPendingAfterCatalog = true;
+            return;
+        }
+        if (!m_catalogFreshForRefresh) {
+            m_refreshPendingAfterCatalog = true;
+            loadProviders();
+            return;
+        }
+        m_catalogFreshForRefresh = false;
+    }
     m_usageBatch = true; m_batchFailed = false; m_batchEntries.clear();
-    m_pendingProviders = m_settings.value("provider") == "custom" ? m_settings.value("providerOrder").toStringList() :
-        QStringList{m_settings.value("provider").toString()};
+    if (selected == QStringLiteral("custom")) m_pendingProviders = m_settings.value("providerOrder").toStringList();
+    else if (selected == QStringLiteral("enabled") && !m_enabledProviders.isEmpty())
+        m_pendingProviders = m_enabledProviders;
+    else m_pendingProviders = QStringList{selected};
     nextProvider();
 }
 
@@ -494,33 +509,58 @@ bool DesktopController::listen(const QString &socketPath) {
 }
 
 void DesktopController::loadProviders() {
-    for (const auto &id : {"codex", "claude", "cursor", "gemini", "copilot", "antigravity"})
-        m_providers.append(QVariantMap{{"provider", id}, {"displayName", QString(id)}});
+    if (m_catalog.state() != QProcess::NotRunning) return;
+    m_catalog.disconnect(this);
+    if (m_providers.isEmpty()) {
+        for (const auto &id : {"codex", "claude", "cursor", "gemini", "copilot", "antigravity"})
+            m_providers.append(QVariantMap{{"provider", id}, {"displayName", QString(id)}});
+    }
     auto output = std::make_shared<QByteArray>();
+    auto complete = std::make_shared<bool>(false);
     auto *deadline = new QTimer(&m_catalog);
     deadline->setSingleShot(true);
-    connect(deadline, &QTimer::timeout, &m_catalog, [this] { stop(m_catalog); });
+    auto finish = [this, output, deadline, complete](bool ok) {
+        if (*complete) return;
+        *complete = true;
+        deadline->stop(); deadline->deleteLater();
+        if (ok) {
+            const auto document = QJsonDocument::fromJson(*output);
+            if (document.isArray()) {
+                QVariantList providers;
+                QStringList enabled;
+                bool nexusEnabled = false;
+                for (const auto &item : document.array()) {
+                    const auto row = item.toObject();
+                    const auto id = row.value("provider").toString();
+                    const auto name = row.value("displayName").toString();
+                    if (!isAcceptedProviderID(id) || name.isEmpty()) continue;
+                    providers.append(QVariantMap{{"provider", id}, {"displayName", name.left(100)}});
+                    if (row.value("enabled").toBool()) enabled.append(id);
+                    if (id == QStringLiteral("fireworks_nexus")) nexusEnabled = row.value("enabled").toBool();
+                }
+                if (!providers.isEmpty()) {
+                    m_providers = providers;
+                    m_enabledProviders = enabled;
+                    m_nexusEnabled = nexusEnabled;
+                    emit settingsChanged();
+                }
+            }
+        }
+        const bool forRefresh = m_refreshPendingAfterCatalog;
+        m_catalogFreshForRefresh = forRefresh;
+        if (forRefresh) {
+            m_refreshPendingAfterCatalog = false;
+            QTimer::singleShot(0, this, &DesktopController::refresh);
+        }
+    };
+    connect(deadline, &QTimer::timeout, &m_catalog, [this, finish] { stop(m_catalog); finish(false); });
     connect(&m_catalog, &QProcess::readyReadStandardOutput, this, [this, output] {
         output->append(m_catalog.readAllStandardOutput());
         if (output->size() > 1024 * 1024) stop(m_catalog);
     });
     connect(&m_catalog, &QProcess::readyReadStandardError, this, [this] { m_catalog.readAllStandardError(); });
-    connect(&m_catalog, &QProcess::finished, this, [this, output, deadline](int code, QProcess::ExitStatus status) {
-        deadline->stop();
-        if (code || status != QProcess::NormalExit || output->size() > 1024 * 1024) return;
-        const auto document = QJsonDocument::fromJson(*output);
-        if (!document.isArray()) return;
-        QVariantList providers;
-        for (const auto &item : document.array()) {
-            const auto row = item.toObject();
-            const auto id = row.value("provider").toString();
-            const auto name = row.value("displayName").toString();
-            if (isAcceptedProviderID(id) && !name.isEmpty()) {
-                if (id == QStringLiteral("fireworks_nexus")) m_nexusEnabled = row.value("enabled").toBool();
-                providers.append(QVariantMap{{"provider", id}, {"displayName", name.left(100)}});
-            }
-        }
-        if (!providers.isEmpty()) { m_providers = providers; emit settingsChanged(); }
+    connect(&m_catalog, &QProcess::finished, this, [output, finish](int code, QProcess::ExitStatus status) {
+        finish(code == 0 && status == QProcess::NormalExit && output->size() <= 1024 * 1024);
     });
     m_catalog.setChildProcessModifier([] { ::setsid(); });
     m_catalog.start(m_settings.value("executable").toString(), {"config", "providers", "--format", "json"});
