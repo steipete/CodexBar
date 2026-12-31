@@ -24,6 +24,14 @@ struct FireworksNexusProviderTests {
         #expect(!descriptor.tokenCost.supportsTokenCost)
         #expect(descriptor.history == .unavailable)
         #expect(FireworksNexusProviderDescriptor.spec.timeout == 45)
+        let missingKeyMessage = "Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY."
+        #expect(descriptor.fetchPlan.unavailableMessage == missingKeyMessage)
+        #expect(FireworksNexusProviderDescriptor.spec.missingCredentialMessage?([:])
+            == UsageFormatter.localized(missingKeyMessage))
+        #expect(ProviderFetchError.noAvailableStrategy(.fireworks_nexus).localizedDescription
+            == UsageFormatter.localized(missingKeyMessage))
+        #expect(L(missingKeyMessage, language: "it") != missingKeyMessage)
+        #expect(L("Trial", language: "it") != "Trial")
         #expect(ProviderSelection(argument: "fireworks_nexus")?.asList == [.fireworks_nexus])
         #expect(ProviderSelection(argument: "nexus") == nil)
         #expect(ProviderSelection(argument: "fireworksnexus") == nil)

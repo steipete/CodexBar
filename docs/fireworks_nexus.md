@@ -39,10 +39,16 @@ The bundled plugin sends read-only bearer requests to `https://api.fireworks.ai`
    in-force plan tier and level (**Plan**). Only an `ACTIVE` or `CANCELING` plan is shown; ended or unrecognized plans
    are omitted. Its failure leaves the usage windows visible without a plan row.
 
-Window lengths come from each window's `startTime` and `endTime`, so a trial's shorter monthly period is reported
-truthfully. The API reports percentages only; the snapshot declares `percentOnly` confidence and does not invent
-dollar allowances. The account ID, user ID, and email stay in memory for URL construction and are never displayed,
-logged, or included in errors. Server response bodies are not echoed in error messages.
+Window lengths come from each window's `startTime` and `endTime`. When the in-force plan reports a future
+`passEndTime`, the longer allowance is labeled **Trial** and its `passEndTime` is reported as the subscription expiry
+instead of a monthly renewal; a paid `currentPeriodEndTime` reports renewal (or expiry for a `CANCELING` plan). If the
+optional plan metadata is unavailable or malformed, the measured usage windows still render with the default
+**Monthly** label. The API reports percentages only; the snapshot declares `percentOnly` confidence and does not
+invent dollar allowances. The account ID, user ID, and email stay in memory for URL construction and are never
+displayed, logged, or included in errors. Server response bodies are not echoed in error messages.
+
+Without a saved or environment key, the CLI reports `Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY.`
+instead of a generic unavailable-source message.
 
 HTTP 401 is an expired or rejected key, 403/404 on plan usage explains that the key has no active Nexus plan and links
 to the plan page, 429 is a rate limit, and 5xx responses are provider failures. Malformed, partial, negative, or non-finite percentages and invalid window

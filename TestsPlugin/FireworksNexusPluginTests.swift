@@ -34,6 +34,9 @@ struct FireworksNexusPluginTests {
         #expect(abs(secondary.usedPercent - 48.87) < 0.000_001)
         #expect(secondary.windowMinutes == 11520)
         #expect(secondary.resetsAt == Date(timeIntervalSince1970: 1_798_761_600))
+        #expect(primary.title == "Session")
+        #expect(secondary.title == "Monthly")
+        #expect(snapshot.subscriptionExpiresAt == nil && snapshot.subscriptionRenewsAt == nil)
         #expect(snapshot.details.map(\.title) == ["Nexus plan", "Extra usage"])
         let planRows = try #require(snapshot.details.first).rows
         #expect(planRows.map(\.label) == ["Plan"])
@@ -103,6 +106,37 @@ struct FireworksNexusPluginTests {
             #expect(snapshot.primary?.usedPercent == 12)
             #expect(snapshot.secondary?.usedPercent == 48.87)
         }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a future pass end labels the allowance Trial and reports its expiry`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let now = Date(timeIntervalSince1970: 1_798_671_600)
+        let trialBody = #"{"nexusPlans":[{"tier":"PRO","level":"STANDARD","state":"CANCELING","passEndTime":"2027-01-07T00:00:00Z","currentPeriodEndTime":"2027-01-07T00:00:00Z"}]}"#
+        let trial = try await Self.fetch(engine, plansBody: trialBody, wallClock: now)
+        #expect(trial.secondary?.title == "Trial")
+        #expect(trial.secondary?.usedPercent == 48.87)
+        #expect(trial.secondary?.resetsAt == Date(timeIntervalSince1970: 1_798_761_600))
+        #expect(trial.subscriptionExpiresAt == Date(timeIntervalSince1970: 1_799_280_000))
+        #expect(trial.subscriptionRenewsAt == nil)
+        #expect(trial.primary?.usedPercent == 12)
+        #expect(trial.detailRow(label: "Plan")?.value == "Pro")
+
+        let paidBody = #"{"nexusPlans":[{"tier":"PRO","state":"ACTIVE","passEndTime":"2026-12-01T00:00:00Z","currentPeriodEndTime":"2027-02-01T02:00:00Z"}]}"#
+        let paid = try await Self.fetch(engine, plansBody: paidBody, wallClock: now)
+        #expect(paid.secondary?.title == "Monthly")
+        #expect(paid.subscriptionExpiresAt == nil)
+        #expect(paid.subscriptionRenewsAt == Date(timeIntervalSince1970: 1_801_447_200))
+
+        let invalid = try await Self.fetch(
+            engine,
+            plansBody: #"{"nexusPlans":[{"tier":"PRO","state":"ACTIVE","passEndTime":"not-a-date"}]}"#,
+            wallClock: now)
+        #expect(invalid.secondary?.title == "Monthly")
+        #expect(invalid.primary?.usedPercent == 12)
+        #expect(invalid.secondary?.usedPercent == 48.87)
+        #expect(invalid.subscriptionExpiresAt == nil && invalid.subscriptionRenewsAt == nil)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -271,10 +305,14 @@ struct FireworksNexusPluginTests {
         plansStatus: Int = 200,
         failureStage: String? = nil,
         failureStatus: Int = 200,
-        messages: [String: String] = [:]) async throws -> UsageSnapshot
+        messages: [String: String] = [:],
+        wallClock: Date? = nil) async throws -> UsageSnapshot
     {
         let runtime = try BundledPluginTestSupport.runtime(
-            "fireworks_nexus", engine: engine, transport: ProviderHTTPTransportHandler { request in
+            "fireworks_nexus",
+            engine: engine,
+            wallClock: wallClock,
+            transport: ProviderHTTPTransportHandler { request in
                 #expect(request.url?.host == "api.fireworks.ai")
                 #expect(request.httpMethod == "GET")
                 #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fw_nexus_fixture")

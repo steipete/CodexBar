@@ -2635,6 +2635,8 @@
 "Show Fireworks Nexus usage" = "Fireworks Nexus 사용량 표시";
 "Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys." = "Fireworks Nexus에서 이 API 키를 거부했습니다. nexus.fireworks.ai/settings/api-keys에서 Nexus API 키를 사용하세요.";
 "Fireworks Nexus rejected this API key. Replace it in Settings or the environment variable you used." = "Fireworks Nexus에서 이 API 키를 거부했습니다. 설정 또는 키를 입력한 환경 변수에서 교체하세요.";
+"Trial" = "체험 기간";
+"Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY." = "설정 또는 FIREWORKS_NEXUS_API_KEY에서 Nexus API 키를 설정하세요.";
 "Fireworks Nexus could not process this request. Check your Nexus API key and plan, then try again." = "Fireworks Nexus가 이 요청을 처리할 수 없습니다. Nexus API 키와 플랜을 확인한 후 다시 시도하세요.";
 "Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus가 요청 빈도를 제한하고 있습니다. 나중에 다시 시도하세요.";
 "Fireworks Nexus request failed. Try refreshing later." = "Fireworks Nexus 요청에 실패했습니다. 나중에 다시 새로 고침하세요.";

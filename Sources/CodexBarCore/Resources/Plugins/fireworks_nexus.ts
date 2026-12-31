@@ -141,6 +141,9 @@ defineProvider({
     else if (body.overageStatus != null && typeof body.overageStatus !== "string") return failParse();
 
     let plan: string | undefined;
+    let trialEnd: Date | undefined;
+    let periodEnd: Date | undefined;
+    let canceling = false;
     const optional = response.optional;
     if (optional && optional.status === 200) {
       try {
@@ -148,37 +151,53 @@ defineProvider({
         if (isRecord(plansBody) && Array.isArray(plansBody.nexusPlans)) {
           const plans = plansBody.nexusPlans.filter(isRecord);
           const inForce = plans.find((entry) => entry.state === "ACTIVE" || entry.state === "CANCELING");
-          if (inForce && typeof inForce.tier === "string") {
-            const tierLabel = (tier: string): string | undefined => {
-              switch (tier) {
-                case "PRO":
-                  return "Pro";
-                case "MAX":
-                  return "Max";
-                case "ULTRA":
-                  return "Ultra";
-                case "TEAMS":
-                case "TEAM":
-                  return "Team";
-                case "ENTERPRISE":
-                  return "Enterprise";
-                default:
-                  return undefined;
+          if (inForce) {
+            canceling = inForce.state === "CANCELING";
+            const optionalDate = (value: unknown): Date | undefined => {
+              if (typeof value !== "string") return undefined;
+              try {
+                const date = ctx.date.iso(value);
+                return Number.isFinite(date.getTime()) ? date : undefined;
+              } catch (error) {
+                void error;
+                return undefined;
               }
             };
-            const levelLabel = (level: string): string | undefined => {
-              switch (level) {
-                case "MAX":
-                  return "Max";
-                case "ULTRA":
-                  return "Ultra";
-                default:
-                  return undefined;
-              }
-            };
-            const tier = inForce.tier.trim();
-            const level = typeof inForce.level === "string" ? inForce.level.trim() : "";
-            plan = tier === "PRO" ? (levelLabel(level) ?? "Pro") : tierLabel(tier);
+            const passEnd = optionalDate(inForce.passEndTime);
+            if (passEnd && passEnd.getTime() > ctx.date.now().getTime()) trialEnd = passEnd;
+            periodEnd = optionalDate(inForce.currentPeriodEndTime);
+            if (typeof inForce.tier === "string") {
+              const tierLabel = (tier: string): string | undefined => {
+                switch (tier) {
+                  case "PRO":
+                    return "Pro";
+                  case "MAX":
+                    return "Max";
+                  case "ULTRA":
+                    return "Ultra";
+                  case "TEAMS":
+                  case "TEAM":
+                    return "Team";
+                  case "ENTERPRISE":
+                    return "Enterprise";
+                  default:
+                    return undefined;
+                }
+              };
+              const levelLabel = (level: string): string | undefined => {
+                switch (level) {
+                  case "MAX":
+                    return "Max";
+                  case "ULTRA":
+                    return "Ultra";
+                  default:
+                    return undefined;
+                }
+              };
+              const tier = inForce.tier.trim();
+              const level = typeof inForce.level === "string" ? inForce.level.trim() : "";
+              plan = tier === "PRO" ? (levelLabel(level) ?? "Pro") : tierLabel(tier);
+            }
           }
         }
       } catch (error) {
@@ -189,11 +208,17 @@ defineProvider({
     const details: CodexBarDetailSection[] = [];
     if (plan) details.push({ title: "Nexus plan", rows: [{ label: "Plan", value: plan }] });
     if (overage) details.push({ title: "Extra usage", rows: [{ label: "Status", value: overage }] });
-    return {
+    const snapshot: CodexBarUsageSnapshot = {
       primary: session ? { title: "Session", ...session } : null,
-      secondary: { title: "Monthly", ...monthly },
+      secondary: { title: trialEnd ? "Trial" : "Monthly", ...monthly },
       details: details.length ? details : undefined,
       dataConfidence: "percentOnly",
     };
+    if (trialEnd) snapshot.subscriptionExpiresAt = trialEnd;
+    else if (periodEnd) {
+      if (canceling) snapshot.subscriptionExpiresAt = periodEnd;
+      else snapshot.subscriptionRenewsAt = periodEnd;
+    }
+    return snapshot;
   },
 });

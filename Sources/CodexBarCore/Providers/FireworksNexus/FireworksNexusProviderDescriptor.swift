@@ -28,7 +28,10 @@ public enum FireworksNexusProviderDescriptor {
         burnDownWidgetSelectable: false,
         environmentKey: "FIREWORKS_NEXUS_API_KEY",
         environmentAliases: ["NEXUS_API_KEY"],
-        missingCredentialMessage: { _ in UsageFormatter.localized("Check your API key in Settings.") },
+        missingCredentialMessage: { _ in
+            UsageFormatter.localized("Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY.")
+        },
+        fetchPlanUnavailableMessage: "Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY.",
         presentation: ProviderUsagePresentation(
             rateWindowLabeler: { metadata, snapshot, _ in
                 ProviderRateWindowLabels(

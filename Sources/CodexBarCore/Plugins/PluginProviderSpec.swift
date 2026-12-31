@@ -65,6 +65,8 @@ public struct PluginProviderSpec: Sendable {
     public var environmentAliases: [String] = []
     public var apiKeyDebugLabel: String?
     public var missingCredentialMessage: ProviderCredentialAdapter.MissingCredentialMessage?
+    /// Localized key or literal shown when no fetch strategy is available without a credential.
+    public var fetchPlanUnavailableMessage: String?
     public var additionalProjections: [ProviderCredentialEnvironmentProjection] = []
     public var tokenAccountSupport: TokenAccountSupport?
     public var configValidator: ProviderCredentialAdapter.ConfigValidator = { _ in [] }
@@ -135,6 +137,7 @@ public struct PluginProviderSpec: Sendable {
             let strategies = Dictionary(uniqueKeysWithValues: timeouts.map { ($0, self.makeStrategy(timeout: $0)) })
             return ProviderFetchPlan(
                 sourceModes: self.webSource?.sourceModes ?? [.auto, .api],
+                unavailableMessage: self.fetchPlanUnavailableMessage,
                 pipeline: ProviderFetchPipeline(resolveStrategies: { context in
                     if let web = self.webSource { return [self.webStrategy(web, context: context)] }
                     let timeout = self.fetchTimeout(environment: context.env)

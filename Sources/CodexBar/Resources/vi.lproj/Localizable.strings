@@ -2668,6 +2668,8 @@
 "Show Fireworks Nexus usage" = "Hiển thị mức sử dụng Fireworks Nexus";
 "Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys." = "Fireworks Nexus đã từ chối khóa API này. Hãy dùng khóa API Nexus từ nexus.fireworks.ai/settings/api-keys.";
 "Fireworks Nexus rejected this API key. Replace it in Settings or the environment variable you used." = "Fireworks Nexus đã từ chối khóa API này. Hãy thay thế trong Cài đặt hoặc trong biến môi trường nơi bạn đã cung cấp nó.";
+"Trial" = "Dùng thử";
+"Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY." = "Đặt khóa API Nexus trong Cài đặt hoặc qua FIREWORKS_NEXUS_API_KEY.";
 "Fireworks Nexus could not process this request. Check your Nexus API key and plan, then try again." = "Fireworks Nexus không thể xử lý yêu cầu này. Hãy kiểm tra khóa API Nexus và gói của bạn, rồi thử lại.";
 "Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "Fireworks Nexus request failed. Try refreshing later." = "Yêu cầu Fireworks Nexus không thành công. Hãy thử làm mới sau.";

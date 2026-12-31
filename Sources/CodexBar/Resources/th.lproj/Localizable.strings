@@ -2669,6 +2669,8 @@
 "Show Fireworks Nexus usage" = "แสดงการใช้งาน Fireworks Nexus";
 "Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys." = "Fireworks Nexus ปฏิเสธคีย์ API นี้ โปรดใช้คีย์ API ของ Nexus จาก nexus.fireworks.ai/settings/api-keys";
 "Fireworks Nexus rejected this API key. Replace it in Settings or the environment variable you used." = "Fireworks Nexus ปฏิเสธคีย์ API นี้ โปรดแทนที่ในการตั้งค่าหรือตัวแปรสภาพแวดล้อมที่คุณระบุคีย์";
+"Trial" = "ช่วงทดลองใช้";
+"Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY." = "ตั้งค่าคีย์ API ของ Nexus ในการตั้งค่าหรือผ่าน FIREWORKS_NEXUS_API_KEY";
 "Fireworks Nexus could not process this request. Check your Nexus API key and plan, then try again." = "Fireworks Nexus ไม่สามารถประมวลผลคำขอนี้ได้ โปรดตรวจสอบคีย์ API ของ Nexus และแพ็กเกจ แล้วลองอีกครั้ง";
 "Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "Fireworks Nexus request failed. Try refreshing later." = "คำขอ Fireworks Nexus ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";

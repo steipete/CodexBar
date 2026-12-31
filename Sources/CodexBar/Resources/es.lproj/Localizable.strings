@@ -2665,6 +2665,8 @@
 "Show Fireworks Nexus usage" = "Mostrar el uso de Fireworks Nexus";
 "Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys." = "Fireworks Nexus rechazó esta clave de API. Usa una clave de API de Nexus de nexus.fireworks.ai/settings/api-keys.";
 "Fireworks Nexus rejected this API key. Replace it in Settings or the environment variable you used." = "Fireworks Nexus rechazó esta clave de API. Sustitúyela en Ajustes o en la variable de entorno donde la proporcionaste.";
+"Trial" = "Prueba";
+"Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY." = "Configura una clave de API de Nexus en Ajustes o mediante FIREWORKS_NEXUS_API_KEY.";
 "Fireworks Nexus could not process this request. Check your Nexus API key and plan, then try again." = "Fireworks Nexus no pudo procesar esta solicitud. Comprueba tu clave de API de Nexus y tu plan e inténtalo de nuevo.";
 "Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus está limitando las solicitudes. Inténtalo más tarde.";
 "Fireworks Nexus request failed. Try refreshing later." = "La solicitud a Fireworks Nexus ha fallado. Intenta actualizar más tarde.";
