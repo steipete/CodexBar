@@ -168,7 +168,9 @@ struct CostSummarySettingsSection: View {
                     L("cost_comparison_periods_title"),
                     subtitle: L("cost_comparison_periods_subtitle"),
                     isOn: self.$settings.costComparisonPeriodsEnabled)
+            }
 
+            if self.settings.showsCostChartSpikeCapSetting {
                 Toggle(
                     L("cost_chart_spike_cap_title"),
                     subtitle: L("cost_chart_spike_cap_subtitle"),

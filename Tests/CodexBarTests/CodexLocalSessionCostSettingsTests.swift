@@ -33,6 +33,25 @@ struct CodexLocalSessionCostSettingsTests {
     }
 
     @Test
+    func `spike cap setting shows whenever an inline cost chart can appear`() throws {
+        let settings = try self.makeSettingsFixture(suite: "CodexLocalSessionCostSettingsTests-spike-cap").settings
+        settings.costUsageEnabled = false
+        settings.costSummaryDisplayStyle = .both
+        #expect(!settings.showsCostChartSpikeCapSetting)
+
+        settings.codexLocalSessionCostLedgerEnabled = true
+        #expect(settings.showsCostChartSpikeCapSetting)
+        settings.costSummaryDisplayStyle = .costSubmenu
+        #expect(!settings.showsCostChartSpikeCapSetting)
+
+        settings.codexLocalSessionCostLedgerEnabled = false
+        settings.costSummaryOption = .inlineSummary
+        #expect(settings.showsCostChartSpikeCapSetting)
+        settings.costSummaryOption = .costSubmenu
+        #expect(!settings.showsCostChartSpikeCapSetting)
+    }
+
+    @Test
     func `codex local session cost setting is localized in Korean`() throws {
         let fixture = try self.makeSettingsFixture(suite: "CodexLocalSessionCostSettingsTests-korean-copy")
         let context = fixture.settingsContext(provider: .codex)

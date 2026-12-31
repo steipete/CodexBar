@@ -11,7 +11,11 @@ public struct UsageChartScale: Equatable, Sendable {
     /// The tallest ordinary value while spikes are capped. Nil keeps the plain linear scale.
     public let ordinaryMaximum: Double?
 
-    public init(values: [Double], capsSpikes: Bool = false) {
+    public init(values: [Double]) {
+        self.init(values: values, capsSpikes: false)
+    }
+
+    public init(values: [Double], capsSpikes: Bool) {
         let positive = values.filter { $0.isFinite && $0 > 0 }
         self.maximum = positive.max() ?? 0
         self.ordinaryMaximum = capsSpikes ? Self.ordinaryMaximum(sorted: positive.sorted()) : nil

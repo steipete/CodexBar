@@ -79,6 +79,13 @@ struct UsageChartScaleTests {
     }
 
     @Test
+    func `values only initializer stays usable as a function`() {
+        let makeScale: ([Double]) -> UsageChartScale = UsageChartScale.init(values:)
+
+        #expect(makeScale(Self.spikyMonth) == UsageChartScale(values: Self.spikyMonth, capsSpikes: false))
+    }
+
+    @Test
     func `spikes stay linear unless capping is requested`() {
         let scale = UsageChartScale(values: Self.spikyMonth)
 
