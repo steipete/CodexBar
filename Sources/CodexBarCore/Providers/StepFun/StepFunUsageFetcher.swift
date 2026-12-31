@@ -241,9 +241,10 @@ public struct StepFunUsageSnapshot: Sendable {
 
 // MARK: - Errors
 
-public enum StepFunUsageError: LocalizedError, Sendable {
+public enum StepFunUsageError: LocalizedError, Sendable, Equatable, ProviderAuthenticationFailure {
     case missingCredentials
     case missingToken
+    case invalidCredentials(String)
     case networkError(String)
     case apiError(String)
     case parseFailed(String)
@@ -257,6 +258,8 @@ public enum StepFunUsageError: LocalizedError, Sendable {
             "Missing StepFun username or password. Set STEPFUN_USERNAME and STEPFUN_PASSWORD environment variables."
         case .missingToken:
             "Missing StepFun authentication token."
+        case let .invalidCredentials(message):
+            "StepFun authentication failed: \(message)"
         case let .networkError(message):
             "StepFun network error: \(message)"
         case let .apiError(message):
@@ -269,6 +272,15 @@ public enum StepFunUsageError: LocalizedError, Sendable {
             "StepFun token refresh failed: \(message)"
         case let .deviceRegistrationFailed(message):
             "StepFun device registration failed: \(message)"
+        }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        switch self {
+        case .invalidCredentials: true
+        case .missingCredentials, .missingToken, .networkError, .apiError, .parseFailed,
+             .loginFailed, .tokenRefreshFailed, .deviceRegistrationFailed:
+            false
         }
     }
 }
@@ -342,7 +354,14 @@ public struct StepFunUsageFetcher: Sendable {
             region, path: "\(self.passport)/SignInByPassword", token: anonymous, ingress: ingress)
         login.httpBody = try JSONSerialization.data(withJSONObject: ["username": username, "password": password])
         return try await self.token(
-            for: login, region: region, responseName: "login", failure: StepFunUsageError.loginFailed)
+            for: login,
+            region: region,
+            responseName: "login",
+            failure: { message in
+                message == "HTTP 401"
+                    ? StepFunUsageError.invalidCredentials(message)
+                    : StepFunUsageError.loginFailed(message)
+            })
     }
 
     public static func refreshToken(token: String, region: StepFunRegion = .chinaMainland) async throws -> String {

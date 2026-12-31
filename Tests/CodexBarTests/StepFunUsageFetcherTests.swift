@@ -1164,14 +1164,134 @@ struct StepFunTokenRefreshTests {
             do {
                 _ = try await StepFunWebFetchStrategy().fetch(context)
                 Issue.record("Expected manual token auth failure")
-            } catch let StepFunUsageError.apiError(message) {
+            } catch let error as StepFunUsageError {
+                guard case let .invalidCredentials(message) = error else {
+                    Issue.record("Expected StepFunUsageError.invalidCredentials, got \(error)")
+                    return
+                }
                 #expect(message.contains("Refresh the Oasis-Token"))
+                #expect(ProviderCredentialFailure.isAuthenticationFailure(error))
             } catch {
-                Issue.record("Expected StepFunUsageError.apiError, got \(error)")
+                Issue.record("Expected StepFunUsageError.invalidCredentials, got \(error)")
             }
 
             #expect(recorder.usageCallCount == 1)
             #expect(recorder.refreshCallCount == 1)
+        }
+    }
+
+    @Test
+    func `post fresh login auth rejection reports invalid credentials`() async throws {
+        defer { CookieHeaderCache.clear(provider: .stepfun) }
+
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.isEmpty || path == "/" {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: "{}",
+                        headers: ["Set-Cookie": "INGRESSCOOKIE=ingress-cookie; Path=/"])
+                }
+                if path.contains("RegisterDevice") {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"accessToken":{"raw":"anon-access"},"refreshToken":{"raw":"anon-refresh"}}"#)
+                }
+                if path.contains("SignInByPassword") {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"accessToken":{"raw":"login-access"},"refreshToken":{"raw":"login-refresh"}}"#)
+                }
+                if path.contains("RefreshToken") {
+                    recorder.recordRefreshCall()
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"expired"}"#)
+                }
+                if path.contains("QueryStepPlanRateLimit") {
+                    _ = recorder.recordUsageCall()
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"unauthorized"}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let context = self.makeContext(
+                settings: .make(stepfun: .init(cookieSource: .auto)),
+                env: [
+                    "STEPFUN_TOKEN": "env-access...env-refresh",
+                    "STEPFUN_USERNAME": "user@example.invalid",
+                    "STEPFUN_PASSWORD": "fixture-password",
+                ])
+
+            do {
+                _ = try await StepFunWebFetchStrategy().fetch(context)
+                Issue.record("Expected terminal StepFun auth failure")
+            } catch let error as StepFunUsageError {
+                guard case let .invalidCredentials(message) = error else {
+                    Issue.record("Expected StepFunUsageError.invalidCredentials, got \(error)")
+                    return
+                }
+                #expect(message.contains("HTTP 401"))
+                #expect(ProviderCredentialFailure.isAuthenticationFailure(error))
+            } catch {
+                Issue.record("Expected StepFunUsageError.invalidCredentials, got \(error)")
+            }
+
+            #expect(recorder.usageCallCount == 2)
+            #expect(recorder.refreshCallCount == 1)
+        }
+    }
+
+    @Test
+    func `password sign in classifies HTTP 401 as auth failure while server and ingress errors stay non auth`()
+        async throws
+    {
+        let cases = [
+            (statusCode: 401, includeIngress: true, expectAuthFailure: true),
+            (statusCode: 500, includeIngress: true, expectAuthFailure: false),
+            (statusCode: 200, includeIngress: false, expectAuthFailure: false),
+        ]
+        for (statusCode, includeIngress, expectAuthFailure) in cases {
+            try await self.withStubProtocol { _ in
+                StepFunStubURLProtocol.handler = { request in
+                    let path = request.url?.path ?? ""
+                    if path.isEmpty || path == "/" {
+                        let headers = includeIngress ? ["Set-Cookie": "INGRESSCOOKIE=ingress-cookie; Path=/"] : [:]
+                        return Self.jsonResponse(for: request, body: "{}", headers: headers)
+                    }
+                    if path.contains("RegisterDevice") {
+                        return Self.jsonResponse(
+                            for: request,
+                            body: #"{"accessToken":{"raw":"anon-access"},"refreshToken":{"raw":"anon-refresh"}}"#)
+                    }
+                    if path.contains("SignInByPassword") {
+                        return Self.jsonResponse(for: request, statusCode: statusCode, body: #"{"error":"failed"}"#)
+                    }
+                    return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+                }
+
+                do {
+                    _ = try await StepFunUsageFetcher.login(
+                        username: "user@example.invalid",
+                        password: "fixture-password",
+                        region: .chinaMainland)
+                    Issue.record("Expected StepFun login failure")
+                } catch let error as StepFunUsageError {
+                    #expect(ProviderCredentialFailure.isAuthenticationFailure(error) == expectAuthFailure)
+                    if expectAuthFailure {
+                        guard case .invalidCredentials = error else {
+                            Issue.record("Expected StepFunUsageError.invalidCredentials, got \(error)")
+                            return
+                        }
+                    } else {
+                        guard case .loginFailed = error else {
+                            Issue.record("Expected StepFunUsageError.loginFailed, got \(error)")
+                            return
+                        }
+                    }
+                } catch {
+                    Issue.record("Expected StepFunUsageError, got \(error)")
+                }
+            }
         }
     }
 

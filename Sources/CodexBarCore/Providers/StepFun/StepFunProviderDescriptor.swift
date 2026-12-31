@@ -240,6 +240,7 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
             retry = nil
         }
 
+        var lastAuthMessage = message
         if let retry {
             do {
                 let usage = try await StepFunUsageFetcher.fetchUsage(token: retry.token, region: context.stepfunRegion)
@@ -249,11 +250,16 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
                 return usage
             } catch let StepFunUsageError.apiError(reason) where self.isAuthenticationFailure(reason) {
                 // Only a rejected credential can fall through to a fresh login.
+                lastAuthMessage = reason
             }
         }
 
         if resolved.source != .manual, let login = try await self.configuredToken(context, loginOnly: true) {
-            return try await StepFunUsageFetcher.fetchUsage(token: login.token, region: context.stepfunRegion)
+            do {
+                return try await StepFunUsageFetcher.fetchUsage(token: login.token, region: context.stepfunRegion)
+            } catch let StepFunUsageError.apiError(reason) where self.isAuthenticationFailure(reason) {
+                throw StepFunUsageError.invalidCredentials("\(reason). Refresh the StepFun credentials and try again.")
+            }
         }
         let suffix = switch resolved.source {
         case .manual:
@@ -263,7 +269,7 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
         case .cached, .login:
             "Refresh the StepFun credentials and try again."
         }
-        throw StepFunUsageError.apiError("\(message). \(suffix)")
+        throw StepFunUsageError.invalidCredentials("\(lastAuthMessage). \(suffix)")
     }
 
     private static func persistRecoveredToken(

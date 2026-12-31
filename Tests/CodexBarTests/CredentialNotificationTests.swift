@@ -80,6 +80,10 @@ struct CredentialNotificationTests {
             (.alibabatokenplan, AlibabaTokenPlanCLIUsageError.authenticationRequired(
                 .internationalPersonal, oauth: true)),
             (.qwencloud, QwenCloudUsageError.loginRequired), (.qwencloud, QwenCloudUsageError.invalidCredentials),
+            (.minimax, MiniMaxUsageError.invalidCredentials),
+            (.stepfun, StepFunUsageError.invalidCredentials("HTTP 401")),
+            (.zai, ProviderFetchClassifiedError(
+                kind: .authenticationExpired, message: "z.ai quota API error: HTTP 401")),
         ]
         for (index, item) in failures.enumerated() {
             let (provider, error) = item
@@ -104,6 +108,8 @@ struct CredentialNotificationTests {
                 .oauthFailed(ClaudeOAuthCredentialsError.refreshFailed("invalid_grant").localizedDescription),
             ClaudeUsageError.oauthFailed("Claude OAuth token expired and delegated refresh is cooling down."),
             AugmentStatusProbeError.sessionExpired,
+            MiniMaxUsageError.invalidCredentials,
+            StepFunUsageError.invalidCredentials("HTTP 401"),
         ]
         #expect(auth.allSatisfy(ProviderCredentialFailure.isAuthenticationFailure))
         let other: [Error] = [
@@ -121,6 +127,19 @@ struct CredentialNotificationTests {
             DoubaoUsageError.arkcliTimedOut, DoubaoUsageError.arkcliNotFound,
             AlibabaTokenPlanUsageError.apiError("insufficient balance"),
             AugmentStatusProbeError.networkError("login required"),
+            MiniMaxUsageError.apiError("HTTP 500"),
+            MiniMaxUsageError.networkError("token expired"),
+            MiniMaxUsageError.parseFailed("invalid credentials"),
+            MiniMaxAPISettingsError.missingToken,
+            StepFunUsageError.apiError("HTTP 500"),
+            StepFunUsageError.networkError("token expired"),
+            StepFunUsageError.parseFailed("invalid"),
+            StepFunUsageError.missingCredentials,
+            StepFunUsageError.missingToken,
+            StepFunUsageError.loginFailed("Could not obtain INGRESSCOOKIE"),
+            StepFunUsageError.loginFailed("HTTP 500"),
+            StepFunUsageError.tokenRefreshFailed("HTTP 500"),
+            StepFunUsageError.deviceRegistrationFailed("HTTP 500"),
         ]
         #expect(other.allSatisfy { !ProviderCredentialFailure.isAuthenticationFailure($0) })
     }

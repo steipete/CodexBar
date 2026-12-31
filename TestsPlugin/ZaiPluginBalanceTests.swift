@@ -130,6 +130,47 @@ struct ZaiPluginBalanceTests {
         #expect(overridden?.absoluteString == "https://balance-proxy.test/report")
     }
 
+    @Test(arguments: ["", "Unauthorized", #"{"code":401,"msg":"expired"}"#], ProviderPluginTransportTests.engines)
+    func `quota HTTP 401 classifies as authentication expired regardless of body`(
+        body: String,
+        engine: ProviderPluginEngineKind) async throws
+    {
+        do {
+            _ = try await Self.fetch(
+                region: "global",
+                balanceBody: "{}",
+                quotaBody: body,
+                quotaStatus: 401,
+                engine: engine)
+            Issue.record("Expected z.ai quota HTTP 401 to throw")
+        } catch let error as ProviderFetchClassifiedError {
+            #expect(error.kind == .authenticationExpired)
+            #expect(error.isAuthenticationFailure)
+            #expect(error.message == "z.ai quota API error: HTTP 401")
+        } catch {
+            Issue.record("Expected ProviderFetchClassifiedError, got \(error)")
+        }
+    }
+
+    @Test(arguments: [403, 500], ProviderPluginTransportTests.engines)
+    func `quota HTTP 403 and 500 remain non authentication failures`(
+        status: Int,
+        engine: ProviderPluginEngineKind) async throws
+    {
+        do {
+            _ = try await Self.fetch(
+                region: "global",
+                balanceBody: "{}",
+                quotaBody: "",
+                quotaStatus: status,
+                engine: engine)
+            Issue.record("Expected z.ai quota HTTP \(status) to throw")
+        } catch {
+            #expect((error as? any ProviderAuthenticationFailure)?.isAuthenticationFailure != true)
+            #expect(error.localizedDescription.contains("z.ai quota API error: HTTP \(status)"))
+        }
+    }
+
     // MARK: - Fixtures
 
     private static func fetch(
@@ -137,16 +178,19 @@ struct ZaiPluginBalanceTests {
         balanceBody: String,
         balanceStatus: Int = 200,
         quotaBody: String = Self.quotaFixture,
+        quotaStatus: Int = 200,
+        engine: ProviderPluginEngineKind = .automatic,
         recorder: BalanceRequestRecorder? = nil) async throws -> UsageSnapshot
     {
-        let runtime = try ProviderPluginRuntime(
-            bundledPlugin: "zai",
+        let runtime = try BundledPluginTestSupport.runtime(
+            "zai",
+            engine: engine,
             transport: ProviderHTTPTransportHandler { request in
                 if let recorder {
                     await recorder.append(request)
                 }
                 let body = request.url?.host == "www.bigmodel.cn" ? balanceBody : quotaBody
-                let status = request.url?.host == "www.bigmodel.cn" ? balanceStatus : 200
+                let status = request.url?.host == "www.bigmodel.cn" ? balanceStatus : quotaStatus
                 return try Self.response(request: request, body: body, status: status)
             })
         return try await runtime.fetchUsage(
