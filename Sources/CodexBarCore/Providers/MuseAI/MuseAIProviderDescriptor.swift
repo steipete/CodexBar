@@ -18,6 +18,10 @@ public enum MuseAIProviderDescriptor {
         webSource: .init(
             settingsSection: .init(MuseAIProviderSettingsKey.self, cookieSettings: CookieProviderSettings.self),
             browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
+            // A cold discovery walks up to 224 chunk requests; the measured slow run spent 60.5s on the network
+            // and the 20s plugin default cut it off. Follow the fetch context's web timeout with a bounded margin:
+            // the app hands in 60s (→70s), `--web-timeout 90` (→100s), and a tight budget keeps a 30s floor.
+            timeout: .web(minimum: 30, maximum: 90, padding: 10, nonFinite: nil),
             browserSupportExemption: { _, _, settings in settings?.museai?.cookieSource == .manual },
             resolveValues: { $0.settings?.museai?.cookieSource == .off ? nil : .init() },
             field: .init(
