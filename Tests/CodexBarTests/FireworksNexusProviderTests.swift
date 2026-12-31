@@ -23,7 +23,7 @@ struct FireworksNexusProviderTests {
         #expect(!ProviderUsageItemID.detailSection("Nexus plan").requiresOptionalUsage(for: .fireworks_nexus))
         #expect(!descriptor.tokenCost.supportsTokenCost)
         #expect(descriptor.history == .unavailable)
-        #expect(FireworksNexusProviderDescriptor.spec.timeout == 45)
+        #expect(FireworksNexusProviderDescriptor.spec.timeout == 130)
         let missingKeyMessage = "Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY."
         #expect(descriptor.fetchPlan.unavailableMessage == missingKeyMessage)
         #expect(FireworksNexusProviderDescriptor.spec.missingCredentialMessage?([:])

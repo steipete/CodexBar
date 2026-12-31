@@ -49,7 +49,9 @@ public enum FireworksNexusProviderDescriptor {
             menuBarLayoutPrimaryLabel: "Session",
             menuBarLayoutSecondaryLabel: "Plan",
             optionalDetails: ProviderOptionalDetailsPresentation(hiddenTitlesWithoutOptionalUsage: ["Extra usage"])),
-        timeout: 45,
+        // Three required reads (verify, users, usage) each allow a 15s attempt, one retry, and
+        // up to a 10s Retry-After delay: 3 × (15 + 10 + 15) = 120s, plus scheduling margin.
+        timeout: 130,
         scriptSettings: { _ in
             let messages = Dictionary(uniqueKeysWithValues: Self.diagnosticMessages.map {
                 ($0, UsageFormatter.localized($0))

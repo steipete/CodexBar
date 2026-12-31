@@ -16,6 +16,27 @@ TestCase {
         compare(Usage.providerName("fireworks_nexus"), "Fireworks Nexus");
         compare(Usage.providerName("codex"), "Codex");
     }
+    function test_nexusWindowTitlesKeepCadence() {
+        var rows = Usage.rows(JSON.stringify([{
+            provider: "fireworks_nexus",
+            rateWindowLabels: {primary: "Session", secondary: "Trial"},
+            usage: {
+                primary: {usedPercent: 52, windowMinutes: 300, resetsAt: "2030-01-01T00:00:00Z"},
+                secondary: {usedPercent: 30, windowMinutes: 11520, resetsAt: "2030-01-08T00:00:00Z"}
+            }
+        }]), false);
+        compare(rows[0].windows[0].label, "Session");
+        compare(rows[0].windows[0].minutes, 300);
+        compare(rows[0].windows[1].label, "Trial");
+        compare(rows[0].windows[1].minutes, 11520);
+        rows = Usage.rows(JSON.stringify([{
+            provider: "fireworks_nexus",
+            rateWindowLabels: {primary: "Session", secondary: "Monthly"},
+            usage: {secondary: {usedPercent: 30, windowMinutes: 11520, resetsAt: "2030-01-31T00:00:00Z"}}
+        }]), false);
+        compare(rows[0].windows[0].label, "Monthly");
+        compare(rows[0].windows[0].minutes, 11520);
+    }
     function test_tokenGrouping_data() {
         return [
             {tag: "billions", value: 2992687053, expected: "2,992,687,053"},
