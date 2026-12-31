@@ -745,6 +745,7 @@ struct LocalizationLanguageCatalogTests {
         "Cursor",
         "Enterprise",
         "Flash",
+        "Fireworks Nexus",
         "Flash Lite",
         "G 5h",
         "Gateway URL",

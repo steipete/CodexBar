@@ -30,7 +30,7 @@ state=json.loads((root/'state.json').read_text()) if (root/'state.json').exists(
 args=sys.argv[1:]
 provider=args[args.index('--provider')+1] if '--provider' in args else 'codex'
 if args[0]=='config':
- print(json.dumps([{'provider':'codex','displayName':'Codex'},{'provider':'claude','displayName':'Claude'}])); sys.exit(0)
+ print(json.dumps([{'provider':'codex','displayName':'Codex'},{'provider':'claude','displayName':'Claude'},{'provider':'fireworks_nexus','displayName':'Fireworks Nexus'}])); sys.exit(0)
 with (root/'calls.jsonl').open('a') as log: log.write(json.dumps({'pid':os.getpid(),'args':args})+'\\n')
 time.sleep(state.get('delay',0))
 if state.get('invalid') or state.get('failProvider')==provider: print('broken'); sys.exit(1)
@@ -101,12 +101,16 @@ else:
 
     def test_preferences_validation_and_atomic_save(self):
         self.assertFalse(self.client('--configure', '{"provider":"bad;command"}', check=False)['ok'])
+        self.assertFalse(self.client('--configure', '{"provider":"other_provider"}', check=False)['ok'])
         self.assertTrue(self.client('--configure', '{"provider":"claude","refreshSeconds":900,"showIdentity":true}')['ok'])
         value = self.wait_for(lambda value: value.get('entries') and value['entries'][0]['provider'] == 'claude')
         self.assertNotIn('private@example.com', json.dumps(value))
         settings = self.root / 'config/codexbar/linux.json'
         self.assertEqual(json.loads(settings.read_text())['refreshSeconds'], 900)
         self.assertEqual(settings.stat().st_mode & 0o077, 0)
+        self.assertTrue(self.client('--configure', '{"provider":"fireworks_nexus"}')['ok'])
+        value = self.wait_for(lambda value: value.get('entries') and value['entries'][0]['provider'] == 'fireworks_nexus')
+        self.assertNotIn('private@example.com', json.dumps(value))
 
     def test_tmp_runtime_fallback_requires_a_private_directory(self):
         # Without XDG_RUNTIME_DIR, Qt rejects a non-directory runtime-<user> and the client falls back to TMPDIR.
@@ -486,6 +490,9 @@ else:
         self.assertEqual([call['args'][call['args'].index('--provider') + 1] for call in calls[-2:]], ['claude', 'codex'])
         self.assertFalse(self.client('--configure', '{"providerOrder":["codex","codex"]}', check=False)['ok'])
         self.assertFalse(self.client('--configure', '{"providerOrder":[]}', check=False)['ok'])
+        self.assertTrue(self.client('--configure', '{"provider":"custom","providerOrder":["fireworks_nexus","codex"]}')['ok'])
+        value = self.wait_for(lambda value: len(value.get('entries', [])) == 2 and not value['busy'])
+        self.assertEqual([row['provider'] for row in value['entries']], ['fireworks_nexus', 'codex'])
 
     def test_custom_provider_partial_failure_keeps_other_results(self):
         self.client('--configure', '{"provider":"custom","providerOrder":["claude","codex"]}')

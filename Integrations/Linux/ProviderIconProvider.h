@@ -4,8 +4,9 @@
 #include <QFont>
 #include <QPainter>
 #include <QQuickImageProvider>
-#include <QRegularExpression>
 #include <QSvgRenderer>
+
+#include "ProviderID.h"
 
 // The shared provider SVGs are white template assets on macOS. Tint them using the
 // active Qt palette so they stay legible in both light and dark Linux appearances.
@@ -15,7 +16,7 @@ public:
 
     QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override {
         const auto provider = id.section('?', 0, 0);
-        if (!QRegularExpression("^[a-z0-9-]{1,80}$").match(provider).hasMatch()) return {};
+        if (!isAcceptedProviderID(provider)) return {};
         const auto color = QColor("#" + id.section("color=", 1, 1).section('&', 0, 0));
         const auto dimensions = requestedSize.isValid() ? requestedSize : QSize(36, 36);
         QImage image(dimensions, QImage::Format_ARGB32_Premultiplied);

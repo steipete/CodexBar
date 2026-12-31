@@ -39,6 +39,7 @@
 
 ### Added
 
+- Fireworks Nexus: show the current 5-hour session and monthly Pass usage from a Nexus API key.
 - Czech in the app, widgets and website (#5801). Thanks @karelmatusiak!
 - Google AI Ultra: show the shared monthly allowance and reset through the signed-in OMP CLI as an alternative to Hermes Agent (#5834). Thanks @nud3l!
 - Vercel AI Gateway: show how much of the monthly Token Pass credit is used (#5835). Thanks @karimqpn!

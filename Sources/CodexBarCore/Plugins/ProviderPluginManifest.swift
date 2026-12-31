@@ -136,7 +136,9 @@ public struct ProviderPluginManifest: Equatable, Sendable {
         }
 
         let rawID = try Self.requiredString(definition, property: "id")
-        guard let id = ProviderInstanceID(rawValue: rawID) else {
+        guard !allowsDynamicID || ProviderInstanceID.isValidLocalID(rawID),
+              let id = ProviderInstanceID(rawValue: rawID)
+        else {
             throw ProviderPluginError.invalidManifest(
                 "provider id must contain 1-64 lowercase ASCII letters, digits, or hyphens")
         }

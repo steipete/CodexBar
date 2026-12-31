@@ -2667,3 +2667,14 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ cobrats · %2$d sol·licitud (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ cobrats · %2$d sol·licituds (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "La sessió de Claude Code està tancada. Executa `claude auth login`.";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Mostra l’ús de Fireworks Nexus";
+"Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys." = "Fireworks Nexus ha rebutjat aquesta clau d'API. Fes servir una clau d'API de Nexus des de nexus.fireworks.ai/settings/api-keys.";
+"Fireworks Nexus rejected this API key. Replace it in Settings or the environment variable you used." = "Fireworks Nexus ha rebutjat aquesta clau d'API. Substituïu-la a Configuració o a la variable d'entorn on l'heu proporcionat.";
+"Trial" = "Prova";
+"Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY." = "Defineix una clau API de Nexus a Configuració o mitjançant FIREWORKS_NEXUS_API_KEY.";
+"Fireworks Nexus could not process this request. Check your Nexus API key and plan, then try again." = "Fireworks Nexus no ha pogut processar aquesta sol·licitud. Comprova la clau API de Nexus i el pla i torna-ho a provar.";
+"Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus limita la freqüència de les sol·licituds. Torna-ho a provar més tard.";
+"Fireworks Nexus request failed. Try refreshing later." = "La sol·licitud a Fireworks Nexus ha fallat. Torna a actualitzar més tard.";
+"Fireworks Nexus returned an unrecognized response. Update CodexBar and try again." = "Fireworks Nexus ha retornat una resposta desconeguda. Actualitza CodexBar i torna-ho a provar.";
+"Fireworks found no active Nexus plan for this key. Check your plan at nexus.fireworks.ai/plans." = "Fireworks no ha trobat cap pla de Nexus actiu per a aquesta clau. Comprova el teu pla a nexus.fireworks.ai/plans.";

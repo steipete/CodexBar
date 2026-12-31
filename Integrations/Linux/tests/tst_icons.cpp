@@ -50,7 +50,16 @@ private slots:
             for (int x = 0; x < image.width(); ++x)
                 tinted |= image.pixelColor(x, y) == QColor("#123456");
         QVERIFY(tinted);
+        const auto nexus = provider.requestImage("fireworks_nexus?color=123456", nullptr, QSize(48, 48));
+        QVERIFY(!nexus.isNull());
+        QCOMPARE(nexus.size(), QSize(48, 48));
+        bool nexusTinted = false;
+        for (int y = 0; y < nexus.height(); ++y)
+            for (int x = 0; x < nexus.width(); ++x)
+                nexusTinted |= nexus.pixelColor(x, y) == QColor("#123456");
+        QVERIFY(nexusTinted);
         QVERIFY(provider.requestImage("../outside", nullptr, QSize(36, 36)).isNull());
+        QVERIFY(provider.requestImage("other_provider", nullptr, QSize(36, 36)).isNull());
     }
 };
 

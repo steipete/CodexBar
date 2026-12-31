@@ -32,6 +32,8 @@ public:
     ~DesktopController() override;
     bool listen(const QString &socket);
     QVariantList providers() const { return m_providers; }
+    static int usageDeadlineMs(const QString &selection, bool nexusEnabled, bool selectionKnown = true);
+    int currentUsageDeadlineMs() const { return usageDeadlineMs(m_currentProvider, m_nexusEnabled, m_catalogKnown); }
     bool launchAtLogin() const;
     Q_INVOKABLE bool setLaunchAtLogin(bool enabled);
     Q_INVOKABLE bool accountAction(const QString &provider, const QString &action);
@@ -70,7 +72,8 @@ private:
     QVariantList m_providers, m_batchEntries;
     QStringList m_pendingProviders;
     QString m_currentProvider;
-    bool m_usageBatch = false, m_batchFailed = false;
+    bool m_usageBatch = false, m_batchFailed = false, m_nexusEnabled = false, m_catalogKnown = false;
+    bool m_catalogFreshForRefresh = false, m_refreshPendingAfterCatalog = false;
     void nextProvider();
     void loadProviders();
     void updateLabels();

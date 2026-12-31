@@ -2665,3 +2665,14 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ 課金 · %2$d リクエスト (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ 課金 · %2$d リクエスト (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code からサインアウトしています。`claude auth login` を実行してください。";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Fireworks Nexus の使用状況を表示";
+"Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys." = "Fireworks Nexus はこの API キーを拒否しました。nexus.fireworks.ai/settings/api-keys から Nexus API キーを使用してください。";
+"Fireworks Nexus rejected this API key. Replace it in Settings or the environment variable you used." = "Fireworks Nexus はこの API キーを拒否しました。設定またはキーを入力した環境変数で置き換えてください。";
+"Trial" = "試用期間";
+"Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY." = "設定または FIREWORKS_NEXUS_API_KEY で Nexus API キーを設定してください。";
+"Fireworks Nexus could not process this request. Check your Nexus API key and plan, then try again." = "Fireworks Nexus はこのリクエストを処理できませんでした。Nexus API キーとプランを確認して、もう一度お試しください。";
+"Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus がリクエストの頻度を制限しています。後でもう一度お試しください。";
+"Fireworks Nexus request failed. Try refreshing later." = "Fireworks Nexus へのリクエストに失敗しました。後でもう一度更新してください。";
+"Fireworks Nexus returned an unrecognized response. Update CodexBar and try again." = "Fireworks Nexus から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
+"Fireworks found no active Nexus plan for this key. Check your plan at nexus.fireworks.ai/plans." = "Fireworks はこのキーに有効な Nexus プランを見つけられませんでした。nexus.fireworks.ai/plans でプランを確認してください。";

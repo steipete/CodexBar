@@ -2655,3 +2655,14 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot：%1$@ 已计费 · %2$d 次请求（%3$@）";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot：%1$@ 已计费 · %2$d 次请求（%3$@）";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code 已退出登录。请运行 `claude auth login`。";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "显示 Fireworks Nexus 用量";
+"Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys." = "Fireworks Nexus 拒绝了这个 API 密钥。请使用来自 nexus.fireworks.ai/settings/api-keys 的 Nexus API 密钥。";
+"Fireworks Nexus rejected this API key. Replace it in Settings or the environment variable you used." = "Fireworks Nexus 拒绝了这个 API 密钥。请在设置中或提供该密钥的环境变量中替换它。";
+"Trial" = "试用期";
+"Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY." = "请在设置中或通过 FIREWORKS_NEXUS_API_KEY 设置 Nexus API 密钥。";
+"Fireworks Nexus could not process this request. Check your Nexus API key and plan, then try again." = "Fireworks Nexus 无法处理此请求。请检查你的 Nexus API 密钥和套餐，然后重试。";
+"Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus 正在限制请求频率。请稍后重试。";
+"Fireworks Nexus request failed. Try refreshing later." = "Fireworks Nexus 请求失败。请稍后尝试刷新。";
+"Fireworks Nexus returned an unrecognized response. Update CodexBar and try again." = "Fireworks Nexus 返回了无法识别的响应。请更新 CodexBar 后重试。";
+"Fireworks found no active Nexus plan for this key. Check your plan at nexus.fireworks.ai/plans." = "Fireworks 未找到此密钥对应的有效 Nexus 套餐。请在 nexus.fireworks.ai/plans 查看你的套餐。";

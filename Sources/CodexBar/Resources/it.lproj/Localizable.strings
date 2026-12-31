@@ -2669,3 +2669,14 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ addebitati · %2$d richiesta (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ addebitati · %2$d richieste (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "La sessione di Claude Code è chiusa. Esegui `claude auth login`.";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Mostra l’utilizzo di Fireworks Nexus";
+"Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys." = "Fireworks Nexus ha rifiutato questa chiave API. Usa una chiave API di Nexus da nexus.fireworks.ai/settings/api-keys.";
+"Fireworks Nexus rejected this API key. Replace it in Settings or the environment variable you used." = "Fireworks Nexus ha rifiutato questa chiave API. Sostituiscila nelle Impostazioni o nella variabile d'ambiente in cui l'hai fornita.";
+"Trial" = "Prova";
+"Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY." = "Imposta una chiave API Nexus nelle Impostazioni o tramite FIREWORKS_NEXUS_API_KEY.";
+"Fireworks Nexus could not process this request. Check your Nexus API key and plan, then try again." = "Fireworks Nexus non ha potuto elaborare questa richiesta. Controlla la chiave API Nexus e il piano, quindi riprova.";
+"Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus sta limitando la frequenza delle richieste. Riprova più tardi.";
+"Fireworks Nexus request failed. Try refreshing later." = "La richiesta a Fireworks Nexus non è riuscita. Riprova ad aggiornare più tardi.";
+"Fireworks Nexus returned an unrecognized response. Update CodexBar and try again." = "Fireworks Nexus ha restituito una risposta sconosciuta. Aggiorna CodexBar e riprova.";
+"Fireworks found no active Nexus plan for this key. Check your plan at nexus.fireworks.ai/plans." = "Fireworks non ha trovato alcun piano Nexus attivo per questa chiave. Controlla il tuo piano su nexus.fireworks.ai/plans.";

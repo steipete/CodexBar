@@ -2671,3 +2671,14 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: účtováno %@ · %d požadavek (%@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: účtováno %@ · požadavků: %d (%@)";
 "Claude Code is signed out. Run `claude auth login`." = "V Claude Code nejste přihlášeni. Spusťte `claude auth login`.";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Zobrazit využití Fireworks Nexus";
+"Fireworks Nexus rejected this API key. Use a Nexus API key from nexus.fireworks.ai/settings/api-keys." = "Fireworks Nexus odmítl tento klíč API. Použijte klíč API pro Nexus z nexus.fireworks.ai/settings/api-keys.";
+"Fireworks Nexus rejected this API key. Replace it in Settings or the environment variable you used." = "Fireworks Nexus odmítl tento klíč API. Nahraďte ho v Nastavení nebo v proměnné prostředí, kam jste ho zadali.";
+"Trial" = "Zkušební období";
+"Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY." = "Nastavte klíč API Nexus v Nastavení nebo v proměnné FIREWORKS_NEXUS_API_KEY.";
+"Fireworks Nexus could not process this request. Check your Nexus API key and plan, then try again." = "Fireworks Nexus nemohl tento požadavek zpracovat. Zkontrolujte klíč API Nexus a plán a zkuste to znovu.";
+"Fireworks Nexus is rate limiting requests. Try again later." = "Fireworks Nexus omezuje počet požadavků. Zkuste to znovu později.";
+"Fireworks Nexus request failed. Try refreshing later." = "Požadavek na Fireworks Nexus selhal. Zkuste obnovit později.";
+"Fireworks Nexus returned an unrecognized response. Update CodexBar and try again." = "Fireworks Nexus vrátil nerozpoznanou odpověď. Aktualizujte CodexBar a zkuste to znovu.";
+"Fireworks found no active Nexus plan for this key. Check your plan at nexus.fireworks.ai/plans." = "Fireworks pro tento klíč nenašel žádný aktivní plán Nexus. Zkontrolujte svůj plán na nexus.fireworks.ai/plans.";
