@@ -93,10 +93,10 @@ QJSValue DesktopController::call(const QJSValue &model, const QString &function,
     return model.property(function).call(args);
 }
 
-int DesktopController::usageDeadlineMs(const QString &selection, bool nexusEnabled) {
+int DesktopController::usageDeadlineMs(const QString &selection, bool nexusEnabled, bool selectionKnown) {
     const bool includesNexus = selection == QStringLiteral("fireworks_nexus") ||
         selection == QStringLiteral("all") ||
-        (selection == QStringLiteral("enabled") && nexusEnabled);
+        (selection == QStringLiteral("enabled") && (!selectionKnown || nexusEnabled));
     return includesNexus ? 145000 : 60000;
 }
 
@@ -231,10 +231,8 @@ void DesktopController::refresh() {
         m_catalogFreshForRefresh = false;
     }
     m_usageBatch = true; m_batchFailed = false; m_batchEntries.clear();
-    if (selected == QStringLiteral("custom")) m_pendingProviders = m_settings.value("providerOrder").toStringList();
-    else if (selected == QStringLiteral("enabled") && !m_enabledProviders.isEmpty())
-        m_pendingProviders = m_enabledProviders;
-    else m_pendingProviders = QStringList{selected};
+    m_pendingProviders = selected == QStringLiteral("custom") ? m_settings.value("providerOrder").toStringList() :
+        QStringList{selected};
     nextProvider();
 }
 
@@ -347,7 +345,7 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
     });
     process.setChildProcessModifier([] { ::setsid(); });
     process.start(command.first(), command.mid(1));
-    deadline->start(cost ? 60000 : usageDeadlineMs(m_currentProvider, m_nexusEnabled));
+    deadline->start(cost ? 60000 : currentUsageDeadlineMs());
     emit changed();
 }
 
@@ -527,7 +525,6 @@ void DesktopController::loadProviders() {
             const auto document = QJsonDocument::fromJson(*output);
             if (document.isArray()) {
                 QVariantList providers;
-                QStringList enabled;
                 bool nexusEnabled = false;
                 for (const auto &item : document.array()) {
                     const auto row = item.toObject();
@@ -535,17 +532,21 @@ void DesktopController::loadProviders() {
                     const auto name = row.value("displayName").toString();
                     if (!isAcceptedProviderID(id) || name.isEmpty()) continue;
                     providers.append(QVariantMap{{"provider", id}, {"displayName", name.left(100)}});
-                    if (row.value("enabled").toBool()) enabled.append(id);
                     if (id == QStringLiteral("fireworks_nexus")) nexusEnabled = row.value("enabled").toBool();
                 }
                 if (!providers.isEmpty()) {
                     m_providers = providers;
-                    m_enabledProviders = enabled;
                     m_nexusEnabled = nexusEnabled;
+                    m_catalogKnown = true;
                     emit settingsChanged();
+                } else {
+                    m_catalogKnown = false;
                 }
+            } else {
+                m_catalogKnown = false;
             }
         }
+        if (!ok) m_catalogKnown = false;
         const bool forRefresh = m_refreshPendingAfterCatalog;
         m_catalogFreshForRefresh = forRefresh;
         if (forRefresh) {
