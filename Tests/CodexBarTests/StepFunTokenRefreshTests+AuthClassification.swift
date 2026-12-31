@@ -301,6 +301,57 @@ extension StepFunTokenRefreshTests {
         }
     }
 
+    @Test(arguments: [true, false])
+    func `manual token quota 401 surfaces refresh outage instead of auth expiration`(
+        useServerError: Bool) async throws
+    {
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.contains("QueryStepPlanRateLimit") {
+                    _ = recorder.recordUsageCall()
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"unauthorized"}"#)
+                }
+                if path.contains("RefreshToken") {
+                    recorder.recordRefreshCall()
+                    if useServerError {
+                        return Self.jsonResponse(for: request, statusCode: 500, body: #"{"error":"upstream"}"#)
+                    }
+                    throw URLError(.timedOut)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(
+                    cookieSource: .manual,
+                    manualToken: "old-access...old-refresh"))
+            let context = self.makeContext(settings: settings)
+
+            do {
+                _ = try await StepFunWebFetchStrategy().fetch(context)
+                Issue.record("Expected refresh outage error to throw")
+            } catch {
+                #expect(!ProviderCredentialFailure.isAuthenticationFailure(error))
+                if useServerError {
+                    guard case let StepFunUsageError.tokenRefreshFailed(message) = error else {
+                        Issue.record("Expected StepFunUsageError.tokenRefreshFailed, got \(error)")
+                        return
+                    }
+                    #expect(message.contains("HTTP 500"))
+                } else {
+                    guard let urlError = error as? URLError, urlError.code == .timedOut else {
+                        Issue.record("Expected URLError(.timedOut), got \(error)")
+                        return
+                    }
+                }
+            }
+
+            #expect(recorder.usageCallCount == 1)
+            #expect(recorder.refreshCallCount == 1)
+        }
+    }
+
     nonisolated static func passwordFlowHandler(
         includeIngress: Bool = true,
         signIn: (@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))? = nil,

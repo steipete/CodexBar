@@ -235,12 +235,20 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
         failure: StepFunStructuredUsageError) async throws -> StepFunUsageSnapshot
     {
         let refreshed: String?
+        var refreshTransientError: Error?
         do {
-            refreshed = try await StepFunUsageFetcher.refreshToken(token: resolved.token, region: context.stepfunRegion)
+            refreshed = try await StepFunUsageFetcher.refreshTokenStructured(
+                token: resolved.token, region: context.stepfunRegion)
+        } catch let refreshFailure as StepFunStructuredUsageError {
+            if !self.isExplicitCredentialRejection(refreshFailure) {
+                refreshTransientError = refreshFailure.underlying
+            }
+            refreshed = nil
         } catch {
             if (error as? URLError)?.code == .cancelled { throw error }
             // URLSession can bridge a Swift cancellation into an NSError.
             if (error as NSError).domain == (CancellationError() as NSError).domain { throw CancellationError() }
+            refreshTransientError = error
             refreshed = nil
         }
         try Task.checkCancellation()
@@ -296,6 +304,9 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
             "Refresh the StepFun credentials and try again."
         }
         if self.isExplicitCredentialRejection(lastFailure) {
+            if let refreshTransientError, retry == nil {
+                throw refreshTransientError
+            }
             throw ProviderFetchClassifiedError(
                 kind: .authenticationExpired,
                 message: "StepFun authentication failed: \(lastFailure.detailMessage). \(suffix)")

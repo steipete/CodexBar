@@ -381,11 +381,22 @@ public struct StepFunUsageFetcher: Sendable {
     }
 
     public static func refreshToken(token: String, region: StepFunRegion = .chinaMainland) async throws -> String {
+        do {
+            return try await self.refreshTokenStructured(token: token, region: region)
+        } catch let structured as StepFunStructuredUsageError {
+            throw structured.underlying
+        }
+    }
+
+    package static func refreshTokenStructured(
+        token: String,
+        region: StepFunRegion = .chinaMainland) async throws -> String
+    {
         let normalized = StepFunTokenNormalizer.normalize(token)
         guard !normalized.isEmpty else { throw StepFunUsageError.missingToken }
         var request = try self.request(region, path: "\(self.passport)/RefreshToken", token: normalized)
         request.setValue(normalized, forHTTPHeaderField: "Oasis-Token")
-        return try await self.token(
+        return try await self.tokenStructured(
             for: request,
             region: region,
             responseName: "refresh",

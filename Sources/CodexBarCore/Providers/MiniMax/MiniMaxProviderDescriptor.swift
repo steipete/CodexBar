@@ -321,7 +321,13 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
                     "MiniMax billing rejected bearer from \(session.sourceLabel) " +
                         "(HTTP \(billingRejected.statusCode)), trying next browser")
             } catch {
-                guard Self.shouldTryNextBrowser(for: error) else { throw error }
+                if Self.isCancellationError(error) { throw error }
+                guard Self.shouldTryNextBrowser(for: error) else {
+                    if fallbackSnapshot != nil {
+                        break
+                    }
+                    throw error
+                }
                 lastError = error
                 Self.log.debug("MiniMax cookies invalid from \(session.sourceLabel), trying next browser")
             }
@@ -436,7 +442,13 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
                 }
                 lastError = billingRejected
             } catch {
-                guard Self.shouldTryNextBrowser(for: error) else { throw error }
+                if Self.isCancellationError(error) { throw error }
+                guard Self.shouldTryNextBrowser(for: error) else {
+                    if billingFallback != nil {
+                        break
+                    }
+                    throw error
+                }
                 lastError = error
             }
         }
@@ -454,6 +466,13 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
             return String(trimmed.dropFirst(name.count + 1))
         }
         return nil
+    }
+
+    private static func isCancellationError(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if (error as? URLError)?.code == .cancelled { return true }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
     }
 
     private static func shouldTryNextBrowser(for error: Error) -> Bool {

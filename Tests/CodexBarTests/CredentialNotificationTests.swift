@@ -697,10 +697,31 @@ extension CredentialNotificationTests {
                 "GetStepPlanStatus",
             ])
             let quotaRetryRequests = recovery.requests.filter { $0.url?.lastPathComponent == "QueryStepPlanRateLimit" }
-            #expect(quotaRetryRequests.count == 2)
+            try #require(quotaRetryRequests.count == 2)
+            let retryRequest = try #require(quotaRetryRequests.dropFirst().first)
             #expect(
-                quotaRetryRequests[1].value(forHTTPHeaderField: "Cookie") ==
+                retryRequest.value(forHTTPHeaderField: "Cookie") ==
                     "Oasis-Token=new...new-r; Oasis-Webid=c8a1002d2c457e758785a9979832217c7c0b884c")
+        }
+
+        @Test
+        func `StepFun refresh excludes refresh outage after quota 401`() async throws {
+            let refreshOutage = try await self.runRefresh(
+                provider: .stepfun,
+                configureSettings: {
+                    $0.stepfunCookieSource = .manual
+                    $0.stepfunToken = "old-access...old-refresh"
+                },
+                handler: { request in
+                    let path = request.url?.path ?? ""
+                    if path.contains("RefreshToken") {
+                        return Self.httpResponse(for: request, statusCode: 500, body: Data("{}".utf8))
+                    }
+                    return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                })
+            #expect(refreshOutage.alerts == 0)
+            #expect(refreshOutage.usage == nil)
+            #expect(refreshOutage.error?.contains("HTTP 500") == true)
         }
 
         @Test

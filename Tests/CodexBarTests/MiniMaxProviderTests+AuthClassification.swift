@@ -137,6 +137,129 @@ struct MiniMaxProviderTests {
         }
     }
 
+    @Test(arguments: [true, false])
+    func `cached session keeps accepted coding plan quota when cookie-only recovery hits outage`(
+        useServerError: Bool) async throws
+    {
+        CookieHeaderCache.store(
+            provider: .minimax,
+            cookieHeader: "HERTZ-SESSION=bearer-needed-for-quota",
+            sourceLabel: "Safari")
+        defer { CookieHeaderCache.clear(provider: .minimax) }
+
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                if url.path.contains("coding-plan") || url.path.contains("coding_plan") {
+                    if request.value(forHTTPHeaderField: "Authorization") == "Bearer bearer-needed-for-quota" {
+                        return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+                    }
+                    if useServerError {
+                        return Self.response(url: url, body: "{}", statusCode: 500)
+                    }
+                    throw URLError(.timedOut)
+                }
+                return Self.response(url: url, body: "{}", statusCode: 401)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                minimax: .init(cookieSource: .auto, manualCookieHeader: "", apiRegion: .global))
+            let context = ProviderFetchTestFixture.make(
+                runtime: .cli,
+                sourceMode: .web,
+                env: [:],
+                settings: settings,
+                fetcher: UsageFetcher(environment: [:]))
+
+            let result = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
+            #expect(result.usage.primary != nil)
+            #expect(result.usage.providerCost == nil)
+        }
+    }
+
+    @Test
+    func `cached session still propagates cancellation during recovery after billing rejection`() async throws {
+        CookieHeaderCache.store(
+            provider: .minimax,
+            cookieHeader: "HERTZ-SESSION=bearer-needed-for-quota",
+            sourceLabel: "Safari")
+        defer { CookieHeaderCache.clear(provider: .minimax) }
+
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                if url.path.contains("coding-plan") || url.path.contains("coding_plan") {
+                    if request.value(forHTTPHeaderField: "Authorization") == "Bearer bearer-needed-for-quota" {
+                        return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+                    }
+                    throw URLError(.cancelled)
+                }
+                return Self.response(url: url, body: "{}", statusCode: 401)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                minimax: .init(cookieSource: .auto, manualCookieHeader: "", apiRegion: .global))
+            let context = ProviderFetchTestFixture.make(
+                runtime: .cli,
+                sourceMode: .web,
+                env: [:],
+                settings: settings,
+                fetcher: UsageFetcher(environment: [:]))
+
+            do {
+                _ = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
+                Issue.record("Expected cancellation to propagate")
+            } catch let error as URLError where error.code == .cancelled {
+                // Expected cancellation propagation.
+            } catch is CancellationError {
+                // Expected cancellation propagation.
+            } catch {
+                Issue.record("Expected cancellation error, got \(error)")
+            }
+        }
+    }
+
+    @Test
+    func `HTTP 403 permission message mentioning cookie stays permission denied outside credential alerts`()
+        async throws
+    {
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                return Self.response(
+                    url: url,
+                    body: """
+                    {"base_resp":{"status_code":403,\
+                    "status_msg":"Cookie-authenticated accounts cannot access this Coding Plan"}}
+                    """,
+                    statusCode: 403)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                minimax: .init(
+                    cookieSource: .manual,
+                    manualCookieHeader: "Cookie: HERTZ-SESSION=valid-no-plan",
+                    apiRegion: .global))
+            let context = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .web,
+                env: [:],
+                settings: settings,
+                fetcher: UsageFetcher(environment: [:]))
+
+            do {
+                _ = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
+                Issue.record("Expected HTTP 403 permission message mentioning cookie to throw")
+            } catch let error as ProviderFetchClassifiedError {
+                #expect(error.kind == .permissionDenied)
+                #expect(!error.isAuthenticationFailure)
+                #expect(error.message.contains("Coding Plan"))
+            } catch {
+                Issue.record("Expected ProviderFetchClassifiedError.permissionDenied, got \(error)")
+            }
+        }
+    }
+
     @Test
     func `global bare HTTP 403 keeps confirmed China HTTP 401 credential rejection`() async throws {
         try await self.withStubProtocol {

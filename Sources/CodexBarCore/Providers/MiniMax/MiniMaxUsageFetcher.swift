@@ -39,7 +39,34 @@ public struct MiniMaxUsageFetcher: Sendable {
     }
 
     private static func responseConfirmsInvalidCredentials(_ data: Data) -> Bool {
-        MiniMaxUsageParser.classifyBaseResponseError(data: data) == .invalidCredentials
+        guard let baseResponse = MiniMaxUsageParser.decodeBaseResponse(data: data),
+              let status = baseResponse.statusCode,
+              status != 0
+        else {
+            return false
+        }
+        if status == 1004 || status == 401 {
+            return true
+        }
+        let lower = (baseResponse.statusMessage ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lower.isEmpty else { return false }
+        let explicitCredentialRejectionPhrases = [
+            "invalid api key",
+            "invalid token",
+            "token expired",
+            "session expired",
+            "invalid cookie",
+            "cookie expired",
+            "missing cookie",
+            "cookie is missing",
+            "not logged in",
+            "please log in",
+            "please login",
+            "login expired",
+            "unauthorized",
+            "unauthenticated",
+        ]
+        return explicitCredentialRejectionPhrases.contains(where: lower.contains)
     }
 
     public static func fetchUsage(
@@ -827,11 +854,15 @@ enum MiniMaxUsageParser {
         return .apiError(message)
     }
 
-    static func classifyBaseResponseError(data: Data) -> MiniMaxUsageError? {
+    static func decodeBaseResponse(data: Data) -> MiniMaxBaseResponse? {
         guard !data.isEmpty,
               let envelope = try? JSONDecoder().decode(MiniMaxBaseRespEnvelope.self, from: data)
         else { return nil }
-        return self.classifyBaseResponseError(envelope.effectiveBaseResp)
+        return envelope.effectiveBaseResp
+    }
+
+    static func classifyBaseResponseError(data: Data) -> MiniMaxUsageError? {
+        self.classifyBaseResponseError(self.decodeBaseResponse(data: data))
     }
 
     static func decodePayload(data: Data) throws -> MiniMaxCodingPlanPayload {
@@ -854,8 +885,8 @@ enum MiniMaxUsageParser {
             MiniMaxUsageFetcher.log.debug("MiniMax multi-service parsing failed: \(error.localizedDescription)")
         }
 
-        if let error = self.classifyBaseResponseError(data: data) {
-            throw error
+        if self.classifyBaseResponseError(data: data) == .invalidCredentials {
+            throw MiniMaxUsageError.invalidCredentials
         }
 
         let payload = try self.decodePayload(data: data)
