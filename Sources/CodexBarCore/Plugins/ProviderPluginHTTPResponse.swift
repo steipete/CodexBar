@@ -19,6 +19,7 @@ enum ProviderPluginHTTPResponse {
         let primarySession: String?
         let optionalSession: String?
         let hidesResponseCookies: Bool
+        let rejectsNonSuccessResponses: Bool
 
         init(
             rawURL: String,
@@ -33,6 +34,17 @@ enum ProviderPluginHTTPResponse {
         {
             self.cookieJar = cookieJar
             self.hidesResponseCookies = manifest.cookiePolicy?.selectedProfile == true
+            if let rejectNonSuccess = options["rejectNonSuccess"] {
+                guard !enforcesUserResponsePolicy else {
+                    throw ProviderPluginError.http("rejectNonSuccess is unavailable for this plugin")
+                }
+                guard let number = rejectNonSuccess as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
+                    throw ProviderPluginError.http("rejectNonSuccess must be a boolean")
+                }
+                self.rejectsNonSuccessResponses = number.boolValue
+            } else {
+                self.rejectsNonSuccessResponses = false
+            }
             self.primarySession = options["cookieSession"] as? String
             Self.redactForm(options, into: redactionValues)
             if let budget = options["optionalBudgetSeconds"] {
@@ -124,7 +136,9 @@ enum ProviderPluginHTTPResponse {
             guard response.data.count <= responseSizeLimit else {
                 throw ProviderPluginError.http("response exceeded the \(responseSizeLimit)-byte limit")
             }
-            if optional || rejectsNonSuccessResponses, !(200..<300).contains(response.statusCode) {
+            if optional || rejectsNonSuccessResponses || request.rejectsNonSuccessResponses,
+               !(200..<300).contains(response.statusCode)
+            {
                 throw StatusFailure(
                     response: response.response,
                     allowsRetry: !optional && request.retryPolicy.maxRetries == 0)
@@ -465,14 +479,10 @@ enum ProviderPluginHTTPResponse {
                 throw ProviderPluginError.http("response was not valid JSON")
             }
         } else {
-            if let text = String(data: response.data, encoding: .utf8) {
-                payload["bodyText"] = text
-            } else if !(200..<300).contains(response.statusCode) {
-                // swiftlint:disable:next optional_data_string_conversion
-                payload["bodyText"] = String(decoding: response.data, as: UTF8.self)
-            } else {
+            guard let text = String(data: response.data, encoding: .utf8) else {
                 throw ProviderPluginError.http("response body was not valid UTF-8")
             }
+            payload["bodyText"] = text
         }
         return payload
     }

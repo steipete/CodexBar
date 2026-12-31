@@ -273,6 +273,26 @@ public enum StepFunUsageError: LocalizedError, Sendable {
     }
 }
 
+package struct StepFunStructuredUsageError: Error, Sendable {
+    package let underlying: StepFunUsageError
+    package let httpStatusCode: Int?
+    package let providerCode: Int?
+
+    package var detailMessage: String {
+        switch self.underlying {
+        case let .apiError(message), let .loginFailed(message), let .tokenRefreshFailed(message),
+             let .deviceRegistrationFailed(message), let .networkError(message), let .parseFailed(message):
+            message
+        case .missingCredentials, .missingToken:
+            self.underlying.localizedDescription
+        }
+    }
+}
+
+private struct StepFunErrorCodeEnvelope: Decodable {
+    let code: Int?
+}
+
 // MARK: - Fetcher
 
 public struct StepFunUsageFetcher: Sendable {
@@ -330,6 +350,18 @@ public struct StepFunUsageFetcher: Sendable {
         password: String,
         region: StepFunRegion = .chinaMainland) async throws -> String
     {
+        do {
+            return try await self.loginStructured(username: username, password: password, region: region)
+        } catch let structured as StepFunStructuredUsageError {
+            throw structured.underlying
+        }
+    }
+
+    package static func loginStructured(
+        username: String,
+        password: String,
+        region: StepFunRegion = .chinaMainland) async throws -> String
+    {
         let ingress = try await self.getIngressCookie(region: region)
         let registration = try self.request(region, path: "\(self.passport)/RegisterDevice", ingress: ingress)
         let anonymous = try await self.token(
@@ -341,7 +373,7 @@ public struct StepFunUsageFetcher: Sendable {
         var login = try self.request(
             region, path: "\(self.passport)/SignInByPassword", token: anonymous, ingress: ingress)
         login.httpBody = try JSONSerialization.data(withJSONObject: ["username": username, "password": password])
-        return try await self.token(
+        return try await self.tokenStructured(
             for: login,
             region: region,
             responseName: "login",
@@ -364,9 +396,20 @@ public struct StepFunUsageFetcher: Sendable {
         token: String,
         region: StepFunRegion = .chinaMainland) async throws -> StepFunUsageSnapshot
     {
+        do {
+            return try await self.fetchUsageStructured(token: token, region: region)
+        } catch let structured as StepFunStructuredUsageError {
+            throw structured.underlying
+        }
+    }
+
+    package static func fetchUsageStructured(
+        token: String,
+        region: StepFunRegion = .chinaMainland) async throws -> StepFunUsageSnapshot
+    {
         let normalized = StepFunTokenNormalizer.normalize(token)
         guard !normalized.isEmpty else { throw StepFunUsageError.missingToken }
-        return try await self.queryUsage(token: normalized, region: region)
+        return try await self.queryUsageStructured(token: normalized, region: region)
     }
 
     public static func fetchUsage(
@@ -422,10 +465,31 @@ public struct StepFunUsageFetcher: Sendable {
         responseName: String,
         failure: (String) -> StepFunUsageError) async throws -> String
     {
+        do {
+            return try await self.tokenStructured(
+                for: request,
+                region: region,
+                responseName: responseName,
+                failure: failure)
+        } catch let structured as StepFunStructuredUsageError {
+            throw structured.underlying
+        }
+    }
+
+    private static func tokenStructured(
+        for request: URLRequest,
+        region: StepFunRegion,
+        responseName: String,
+        failure: (String) -> StepFunUsageError) async throws -> String
+    {
         let operation = request.url?.lastPathComponent ?? responseName
         let response = try await ProviderHTTPClient.shared.response(for: request)
         guard response.statusCode == 200 else {
-            throw failure("HTTP \(response.statusCode)")
+            let code = (try? JSONDecoder().decode(StepFunErrorCodeEnvelope.self, from: response.data))?.code
+            throw StepFunStructuredUsageError(
+                underlying: failure("HTTP \(response.statusCode)"),
+                httpStatusCode: response.statusCode,
+                providerCode: code)
         }
 
         let decoded: StepFunTokenResponse
@@ -435,7 +499,11 @@ public struct StepFunUsageFetcher: Sendable {
             throw StepFunUsageError.parseFailed("\(operation) response: \(error.localizedDescription)")
         }
         guard let access = decoded.accessToken?.raw, !access.isEmpty else {
-            throw failure("No access token in \(responseName) response")
+            let code = (try? JSONDecoder().decode(StepFunErrorCodeEnvelope.self, from: response.data))?.code
+            throw StepFunStructuredUsageError(
+                underlying: failure("No access token in \(responseName) response"),
+                httpStatusCode: response.statusCode,
+                providerCode: code)
         }
         let refresh = decoded.refreshToken?.raw ?? ""
         let token = refresh.isEmpty ? access : "\(access)...\(refresh)"
@@ -446,14 +514,29 @@ public struct StepFunUsageFetcher: Sendable {
     // MARK: - Query usage
 
     private static func queryUsage(token: String, region: StepFunRegion) async throws -> StepFunUsageSnapshot {
+        do {
+            return try await self.queryUsageStructured(token: token, region: region)
+        } catch let structured as StepFunStructuredUsageError {
+            throw structured.underlying
+        }
+    }
+
+    private static func queryUsageStructured(
+        token: String,
+        region: StepFunRegion) async throws -> StepFunUsageSnapshot
+    {
         let request = try self.request(region, path: "\(self.dashboard)/QueryStepPlanRateLimit", token: token)
         let response = try await ProviderHTTPClient.shared.response(for: request)
         let data = response.data
         guard response.statusCode == 200 else {
-            throw StepFunUsageError.apiError("HTTP \(response.statusCode)")
+            let code = (try? JSONDecoder().decode(StepFunErrorCodeEnvelope.self, from: data))?.code
+            throw StepFunStructuredUsageError(
+                underlying: .apiError("HTTP \(response.statusCode)"),
+                httpStatusCode: response.statusCode,
+                providerCode: code)
         }
 
-        var snapshot = try self.parseSnapshot(data)
+        var snapshot = try self.parseSnapshotStructured(data)
         snapshot.planName = try? await self.queryPlanStatus(token: token, region: region)
         return snapshot
     }
@@ -478,6 +561,14 @@ public struct StepFunUsageFetcher: Sendable {
     }
 
     static func parseSnapshot(_ data: Data) throws -> StepFunUsageSnapshot {
+        do {
+            return try self.parseSnapshotStructured(data)
+        } catch let structured as StepFunStructuredUsageError {
+            throw structured.underlying
+        }
+    }
+
+    private static func parseSnapshotStructured(_ data: Data) throws -> StepFunUsageSnapshot {
         let decoded: StepFunRateLimitResponse
         do {
             decoded = try JSONDecoder().decode(StepFunRateLimitResponse.self, from: data)
@@ -489,7 +580,10 @@ public struct StepFunUsageFetcher: Sendable {
             let msg = [decoded.message, decoded.desc]
                 .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .first { !$0.isEmpty } ?? decoded.code.map(String.init) ?? "unknown"
-            throw StepFunUsageError.apiError(msg)
+            throw StepFunStructuredUsageError(
+                underlying: .apiError(msg),
+                httpStatusCode: 200,
+                providerCode: decoded.code)
         }
 
         let isCreditPlan = decoded.isCreditPlan

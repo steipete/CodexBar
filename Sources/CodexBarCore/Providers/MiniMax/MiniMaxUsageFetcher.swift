@@ -15,8 +15,29 @@ public struct MiniMaxUsageFetcher: Sendable {
         let transport: any ProviderHTTPTransport
     }
 
-    private enum BillingPermissionDeniedError: Error {
+    private enum PermissionDeniedError: Error {
         case forbidden
+    }
+
+    private static func terminalPermissionDenial(classify: Bool) -> Error {
+        if classify {
+            return ProviderFetchClassifiedError(
+                kind: .permissionDenied,
+                message: MiniMaxUsageError.invalidCredentials.localizedDescription)
+        }
+        return MiniMaxUsageError.invalidCredentials
+    }
+
+    private static func responseConfirmsInvalidCredentials(_ data: Data) -> Bool {
+        guard !data.isEmpty,
+              let payload = try? MiniMaxUsageParser.decodePayload(data: data)
+        else { return false }
+        let baseResponse = payload.data.baseResp ?? payload.baseResp
+        guard let status = baseResponse?.statusCode, status != 0 else { return false }
+        let message = baseResponse?.statusMessage ?? ""
+        let lower = message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return status == 1004 || lower == "invalid api key" || lower.contains("cookie") ||
+            lower.contains("log in") || lower.contains("login")
     }
 
     public static func fetchUsage(
@@ -36,7 +57,7 @@ public struct MiniMaxUsageFetcher: Sendable {
             region: region,
             environment: environment,
             includeBillingHistory: includeBillingHistory,
-            classifyBillingPermissionDenial: false,
+            classifyPermissionDenial: false,
             session: transport,
             now: now)
     }
@@ -48,7 +69,7 @@ public struct MiniMaxUsageFetcher: Sendable {
         region: MiniMaxAPIRegion = .global,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         includeBillingHistory: Bool = true,
-        classifyBillingPermissionDenial: Bool,
+        classifyPermissionDenial: Bool,
         session transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
         now: Date = Date()) async throws -> MiniMaxUsageSnapshot
     {
@@ -65,15 +86,18 @@ public struct MiniMaxUsageFetcher: Sendable {
             region: region,
             environment: environment,
             transport: transport)
-        let quota = try await self.fetchWebQuota(context: context, groupID: groupID, now: now)
-        let snapshot = try await self.attachingSubscriptionMetadataIfAvailable(
-            to: quota, context: context, groupID: groupID)
-        guard includeBillingHistory else { return snapshot }
-        return try await self.attachingBillingIfAvailable(
-            to: snapshot,
-            context: context,
-            classifyBillingPermissionDenial: classifyBillingPermissionDenial,
-            now: now)
+        do {
+            let quota = try await self.fetchWebQuota(context: context, groupID: groupID, now: now)
+            let snapshot = try await self.attachingSubscriptionMetadataIfAvailable(
+                to: quota, context: context, groupID: groupID)
+            guard includeBillingHistory else { return snapshot }
+            return try await self.attachingBillingIfAvailable(
+                to: snapshot,
+                context: context,
+                now: now)
+        } catch is PermissionDeniedError {
+            throw self.terminalPermissionDenial(classify: classifyPermissionDenial)
+        }
     }
 
     private static func fetchWebQuota(
@@ -100,7 +124,9 @@ public struct MiniMaxUsageFetcher: Sendable {
                 .withPlanNameIfMissing(page.planName)
         } catch {
             if self.isCancellationError(error) ||
-                error as? MiniMaxUsageError == .invalidCredentials || error is ProviderEndpointOverrideError
+                error as? MiniMaxUsageError == .invalidCredentials ||
+                error is PermissionDeniedError ||
+                error is ProviderEndpointOverrideError
             {
                 throw error
             }
@@ -115,6 +141,21 @@ public struct MiniMaxUsageFetcher: Sendable {
         now: Date = Date(),
         session transport: any ProviderHTTPTransport = ProviderHTTPClient.shared) async throws -> MiniMaxUsageSnapshot
     {
+        try await self.fetchUsage(
+            apiToken: apiToken,
+            region: region,
+            classifyPermissionDenial: false,
+            now: now,
+            session: transport)
+    }
+
+    package static func fetchUsage(
+        apiToken: String,
+        region: MiniMaxAPIRegion = .global,
+        classifyPermissionDenial: Bool,
+        now: Date = Date(),
+        session transport: any ProviderHTTPTransport = ProviderHTTPClient.shared) async throws -> MiniMaxUsageSnapshot
+    {
         let cleaned = apiToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else {
             throw MiniMaxUsageError.invalidCredentials
@@ -125,7 +166,9 @@ public struct MiniMaxUsageFetcher: Sendable {
         // rejects the token so upgrades don't regress existing setups.
         do {
             return try await self.fetchUsageOnce(apiToken: cleaned, region: region, now: now, transport: transport)
-        } catch MiniMaxUsageError.invalidCredentials where region == .global {
+        } catch let firstError where region == .global &&
+            (firstError as? MiniMaxUsageError == .invalidCredentials || firstError is PermissionDeniedError)
+        {
             Self.log.debug("MiniMax API token rejected for global host, retrying China mainland host")
             do {
                 return try await self.fetchUsageOnce(
@@ -136,10 +179,15 @@ public struct MiniMaxUsageFetcher: Sendable {
             } catch {
                 if self.isCancellationError(error) { throw error }
                 try Task.checkCancellation()
-                // Preserve the original invalid-credentials error so the fetch pipeline can fall back to web.
-                Self.log.debug("MiniMax China mainland retry failed, preserving global invalidCredentials")
+                // Preserve the original global rejection so the fetch pipeline can fall back to web.
+                Self.log.debug("MiniMax China mainland retry failed, preserving global rejection")
+                if firstError is PermissionDeniedError {
+                    throw self.terminalPermissionDenial(classify: classifyPermissionDenial)
+                }
                 throw MiniMaxUsageError.invalidCredentials
             }
+        } catch is PermissionDeniedError {
+            throw self.terminalPermissionDenial(classify: classifyPermissionDenial)
         }
     }
 
@@ -162,9 +210,13 @@ public struct MiniMaxUsageFetcher: Sendable {
                     apiToken: apiToken, remainsURL: region.apiRemainsURL, now: now, transport: transport)
             } catch {
                 // Keep the official rejection for web fallback, but never mask cancellation or unknown errors.
-                if firstError as? MiniMaxUsageError == .invalidCredentials,
-                   error is MiniMaxUsageError || self.shouldTryNextEndpoint(after: error)
+                if firstError as? MiniMaxUsageError == .invalidCredentials || firstError is PermissionDeniedError,
+                   error is MiniMaxUsageError || error is PermissionDeniedError || self
+                       .shouldTryNextEndpoint(after: error)
                 {
+                    if error as? MiniMaxUsageError == .invalidCredentials {
+                        throw error
+                    }
                     throw firstError
                 }
                 throw error
@@ -202,8 +254,14 @@ public struct MiniMaxUsageFetcher: Sendable {
         }
 
         guard response.statusCode == 200 else {
-            if response.statusCode == 401 || response.statusCode == 403 {
+            if response.statusCode == 401 {
                 throw MiniMaxUsageError.invalidCredentials
+            }
+            if response.statusCode == 403 {
+                if self.responseConfirmsInvalidCredentials(response.data) {
+                    throw MiniMaxUsageError.invalidCredentials
+                }
+                throw PermissionDeniedError.forbidden
             }
             if request.value(forHTTPHeaderField: "Cookie") != nil,
                response.response.isLoginRedirect(to: [
@@ -247,6 +305,9 @@ public struct MiniMaxUsageFetcher: Sendable {
     }
 
     private static func shouldTryNextEndpoint(after error: Error, retryRejectedCredentials: Bool = false) -> Bool {
+        if error is PermissionDeniedError {
+            return retryRejectedCredentials
+        }
         guard let error = error as? MiniMaxUsageError else {
             let error = error as NSError
             return error.domain == NSURLErrorDomain && error.code != NSURLErrorCancelled
@@ -380,7 +441,6 @@ public struct MiniMaxUsageFetcher: Sendable {
     private static func attachingBillingIfAvailable(
         to snapshot: MiniMaxUsageSnapshot,
         context: WebFetchContext,
-        classifyBillingPermissionDenial: Bool,
         now: Date) async throws -> MiniMaxUsageSnapshot
     {
         do {
@@ -390,13 +450,8 @@ public struct MiniMaxUsageFetcher: Sendable {
             throw CancellationError()
         } catch let error as URLError where error.code == .cancelled {
             throw error
-        } catch BillingPermissionDeniedError.forbidden where context.authorizationToken != nil {
-            if classifyBillingPermissionDenial {
-                throw ProviderFetchClassifiedError(
-                    kind: .permissionDenied,
-                    message: MiniMaxUsageError.invalidCredentials.localizedDescription)
-            }
-            throw MiniMaxUsageError.invalidCredentials
+        } catch PermissionDeniedError.forbidden where context.authorizationToken != nil {
+            throw PermissionDeniedError.forbidden
         } catch MiniMaxUsageError.invalidCredentials where context.authorizationToken != nil {
             throw MiniMaxUsageError.invalidCredentials
         } catch {
@@ -423,7 +478,10 @@ public struct MiniMaxUsageFetcher: Sendable {
                     throw MiniMaxUsageError.invalidCredentials
                 }
                 if response.statusCode == 403 {
-                    throw BillingPermissionDeniedError.forbidden
+                    if self.responseConfirmsInvalidCredentials(response.data) {
+                        throw MiniMaxUsageError.invalidCredentials
+                    }
+                    throw PermissionDeniedError.forbidden
                 }
                 throw MiniMaxUsageError.apiError("HTTP \(response.statusCode)")
             }

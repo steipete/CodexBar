@@ -159,6 +159,18 @@ struct ZaiPluginBalanceTests {
         }
     }
 
+    @Test(arguments: ProviderPluginTransportTests.engines)
+    func `quota HTTP 200 with UTF-16 JSON decodes cleanly`(engine: ProviderPluginEngineKind) async throws {
+        let utf16Data = try #require(Self.quotaFixture.data(using: .utf16))
+        let snapshot = try await Self.fetch(
+            region: "global",
+            balanceBody: "{}",
+            quotaBodyData: utf16Data,
+            quotaStatus: 200,
+            engine: engine)
+        #expect(snapshot.primary?.usedPercent == 42)
+    }
+
     @Test(arguments: [403, 500], ProviderPluginTransportTests.engines)
     func `quota HTTP 403 and 500 remain non authentication failures`(
         status: Int,

@@ -42,22 +42,11 @@ extension StepFunTokenRefreshTests {
         ]
         for (statusCode, includeIngress, expectAuthFailure) in cases {
             try await self.withStubProtocol { _ in
-                StepFunStubURLProtocol.handler = { request in
-                    let path = request.url?.path ?? ""
-                    if path.isEmpty || path == "/" {
-                        let headers = includeIngress ? ["Set-Cookie": "INGRESSCOOKIE=ingress-cookie; Path=/"] : [:]
-                        return Self.jsonResponse(for: request, body: "{}", headers: headers)
-                    }
-                    if path.contains("RegisterDevice") {
-                        return Self.jsonResponse(
-                            for: request,
-                            body: #"{"accessToken":{"raw":"anon-access"},"refreshToken":{"raw":"anon-refresh"}}"#)
-                    }
-                    if path.contains("SignInByPassword") {
-                        return Self.jsonResponse(for: request, statusCode: statusCode, body: #"{"error":"failed"}"#)
-                    }
-                    return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
-                }
+                StepFunStubURLProtocol.handler = Self.passwordFlowHandler(
+                    includeIngress: includeIngress,
+                    signIn: { request in
+                        Self.jsonResponse(for: request, statusCode: statusCode, body: #"{"error":"failed"}"#)
+                    })
 
                 // Direct StepFunUsageFetcher.login preserves its public loginFailed error.
                 do {
@@ -95,6 +84,46 @@ extension StepFunTokenRefreshTests {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    func `quota HTTP 200 envelope with code 403 and 4012 in free text stays non auth`() async throws {
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.contains("QueryStepPlanRateLimit") {
+                    _ = recorder.recordUsageCall()
+                    return Self.jsonResponse(
+                        for: request,
+                        statusCode: 200,
+                        body: #"{"status":0,"code":403,"message":"Plan access denied for project 4012"}"#)
+                }
+                if path.contains("RefreshToken") {
+                    recorder.recordRefreshCall()
+                    return Self.jsonResponse(for: request, statusCode: 403, body: #"{"error":"forbidden"}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(
+                    cookieSource: .manual,
+                    manualToken: "old-access...old-refresh"))
+            let context = self.makeContext(settings: settings)
+
+            do {
+                _ = try await StepFunWebFetchStrategy().fetch(context)
+                Issue.record("Expected StepFun HTTP 200 code 403 envelope to throw")
+            } catch let StepFunUsageError.apiError(message) {
+                #expect(message.contains("Plan access denied for project 4012"))
+                #expect(!ProviderCredentialFailure.isAuthenticationFailure(StepFunUsageError.apiError(message)))
+            } catch {
+                Issue.record("Expected non-auth StepFunUsageError.apiError, got \(error)")
+            }
+
+            #expect(recorder.usageCallCount == 1)
+            #expect(recorder.refreshCallCount == 1)
         }
     }
 
@@ -140,34 +169,15 @@ extension StepFunTokenRefreshTests {
         defer { CookieHeaderCache.clear(provider: .stepfun) }
 
         try await self.withStubProtocol { recorder in
-            StepFunStubURLProtocol.handler = { request in
-                let path = request.url?.path ?? ""
-                if path.isEmpty || path == "/" {
-                    return Self.jsonResponse(
-                        for: request,
-                        body: "{}",
-                        headers: ["Set-Cookie": "INGRESSCOOKIE=ingress-cookie; Path=/"])
-                }
-                if path.contains("RegisterDevice") {
-                    return Self.jsonResponse(
-                        for: request,
-                        body: #"{"accessToken":{"raw":"anon-access"},"refreshToken":{"raw":"anon-refresh"}}"#)
-                }
-                if path.contains("SignInByPassword") {
-                    return Self.jsonResponse(
-                        for: request,
-                        body: #"{"accessToken":{"raw":"login-access"},"refreshToken":{"raw":"login-refresh"}}"#)
-                }
-                if path.contains("RefreshToken") {
+            StepFunStubURLProtocol.handler = Self.passwordFlowHandler(
+                refresh: { request in
                     recorder.recordRefreshCall()
                     return Self.jsonResponse(for: request, statusCode: 403, body: #"{"error":"forbidden"}"#)
-                }
-                if path.contains("QueryStepPlanRateLimit") {
+                },
+                quota: { request in
                     _ = recorder.recordUsageCall()
                     return Self.jsonResponse(for: request, statusCode: 403, body: #"{"error":"forbidden"}"#)
-                }
-                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
-            }
+                })
 
             let context = self.makeContext(
                 settings: .make(stepfun: .init(
@@ -196,24 +206,10 @@ extension StepFunTokenRefreshTests {
         defer { CookieHeaderCache.clear(provider: .stepfun) }
 
         try await self.withStubProtocol { _ in
-            StepFunStubURLProtocol.handler = { request in
-                let path = request.url?.path ?? ""
-                if path.isEmpty || path == "/" {
-                    return Self.jsonResponse(
-                        for: request,
-                        body: "{}",
-                        headers: ["Set-Cookie": "INGRESSCOOKIE=ingress-cookie; Path=/"])
-                }
-                if path.contains("RegisterDevice") {
-                    return Self.jsonResponse(
-                        for: request,
-                        body: #"{"accessToken":{"raw":"anon-access"},"refreshToken":{"raw":"anon-refresh"}}"#)
-                }
-                if path.contains("SignInByPassword") {
-                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"invalid"}"#)
-                }
-                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
-            }
+            StepFunStubURLProtocol.handler = Self.passwordFlowHandler(
+                signIn: { request in
+                    Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"invalid"}"#)
+                })
 
             let context = self.makeContext(
                 settings: .make(stepfun: .init(
@@ -232,6 +228,42 @@ extension StepFunTokenRefreshTests {
             } catch {
                 Issue.record("Expected ProviderFetchClassifiedError, got \(error)")
             }
+        }
+    }
+
+    nonisolated static func passwordFlowHandler(
+        includeIngress: Bool = true,
+        signIn: (@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))? = nil,
+        refresh: (@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))? = nil,
+        quota: (@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))? = nil)
+        -> @Sendable (URLRequest) throws -> (HTTPURLResponse, Data)
+    {
+        { request in
+            let path = request.url?.path ?? ""
+            if path.isEmpty || path == "/" {
+                let headers = includeIngress ? ["Set-Cookie": "INGRESSCOOKIE=ingress-cookie; Path=/"] : [:]
+                return Self.jsonResponse(for: request, body: "{}", headers: headers)
+            }
+            if path.contains("RegisterDevice") {
+                return Self.jsonResponse(
+                    for: request,
+                    body: #"{"accessToken":{"raw":"anon-access"},"refreshToken":{"raw":"anon-refresh"}}"#)
+            }
+            if path.contains("SignInByPassword") {
+                if let signIn {
+                    return try signIn(request)
+                }
+                return Self.jsonResponse(
+                    for: request,
+                    body: #"{"accessToken":{"raw":"login-access"},"refreshToken":{"raw":"login-refresh"}}"#)
+            }
+            if path.contains("RefreshToken"), let refresh {
+                return try refresh(request)
+            }
+            if path.contains("QueryStepPlanRateLimit"), let quota {
+                return try quota(request)
+            }
+            return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
         }
     }
 }

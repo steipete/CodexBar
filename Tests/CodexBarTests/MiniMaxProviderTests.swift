@@ -1343,8 +1343,15 @@ struct MiniMaxProviderTests {
             sourceLabel: "Safari")
         defer { CookieHeaderCache.clear(provider: .minimax) }
 
+        let requestsLock = NSLock()
+        let recordedRequests = LockIsolated<[URLRequest]>([])
         try await self.withStubProtocol {
             MiniMaxStrategyStubURLProtocol.handler = { request in
+                requestsLock.withLock {
+                    var current = recordedRequests.value
+                    current.append(request)
+                    recordedRequests.setValue(current)
+                }
                 let url = try #require(request.url)
                 if url.path.contains("coding-plan") || url.path.contains("coding_plan") {
                     return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
@@ -1352,7 +1359,11 @@ struct MiniMaxProviderTests {
                 if request.value(forHTTPHeaderField: "Authorization") == "Bearer stale-session-bearer" {
                     return Self.response(url: url, body: "{}", statusCode: 403)
                 }
-                return Self.response(url: url, body: "{}", statusCode: 403)
+                #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+                return Self.response(
+                    url: url,
+                    body: #"{"base_resp":{"status_code":0},"total_cnt":0,"charge_records":[]}"#,
+                    statusCode: 200)
             }
 
             let settings = ProviderSettingsSnapshot.make(
@@ -1366,6 +1377,74 @@ struct MiniMaxProviderTests {
 
             let result = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
             #expect(result.usage.primary != nil)
+            let recorded = requestsLock.withLock { recordedRequests.value }
+            let billingAuthHeaders = recorded
+                .filter { $0.url?.path.contains("amount") == true }
+                .map { $0.value(forHTTPHeaderField: "Authorization") }
+            #expect(billingAuthHeaders == ["Bearer stale-session-bearer", nil])
+        }
+    }
+
+    @Test
+    func `terminal web quota bare HTTP 403 classifies as permission denied outside credential alerts`() async throws {
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                return Self.response(url: url, body: "{}", statusCode: 403)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                minimax: .init(
+                    cookieSource: .manual,
+                    manualCookieHeader: "Cookie: HERTZ-SESSION=valid-no-plan",
+                    apiRegion: .global))
+            let context = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .web,
+                env: [:],
+                settings: settings,
+                fetcher: UsageFetcher(environment: [:]))
+
+            do {
+                _ = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
+                Issue.record("Expected terminal web quota bare 403 to throw")
+            } catch let error as ProviderFetchClassifiedError {
+                #expect(error.kind == .permissionDenied)
+                #expect(!error.isAuthenticationFailure)
+            } catch {
+                Issue.record("Expected ProviderFetchClassifiedError.permissionDenied, got \(error)")
+            }
+        }
+    }
+
+    @Test
+    func `terminal API quota bare HTTP 403 classifies as permission denied while preserving fallback`() async throws {
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                return Self.response(url: url, body: "{}", statusCode: 403)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                minimax: .init(cookieSource: .off, manualCookieHeader: "", apiRegion: .global))
+            let context = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .api,
+                env: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"],
+                settings: settings,
+                fetcher: UsageFetcher(environment: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"]))
+
+            let strategy = MiniMaxAPIFetchStrategy()
+            do {
+                _ = try await strategy.fetch(context)
+                Issue.record("Expected terminal API quota bare 403 to throw")
+            } catch let error as ProviderFetchClassifiedError {
+                #expect(error.kind == .permissionDenied)
+                #expect(!error.isAuthenticationFailure)
+                #expect(strategy.shouldFallback(on: error, context: context))
+            } catch {
+                Issue.record("Expected ProviderFetchClassifiedError.permissionDenied, got \(error)")
+            }
         }
     }
 
@@ -1443,7 +1522,8 @@ private final class MiniMaxStrategyStubURLProtocol: URLProtocol {
     }
 
     override static func canInit(with request: URLRequest) -> Bool {
-        request.url?.host == "platform.minimax.io"
+        guard let host = request.url?.host else { return false }
+        return ["platform.minimax.io", "api.minimax.io", "api.minimaxi.com"].contains(host)
     }
 
     override static func canonicalRequest(for request: URLRequest) -> URLRequest {

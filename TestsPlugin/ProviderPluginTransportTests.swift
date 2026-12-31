@@ -432,41 +432,58 @@ struct ProviderPluginTransportTests {
         }
     }
 
-    @Test(arguments: Self.engines)
-    func `non UTF-8 error response preserves HTTP status while 200 still rejects invalid UTF-8`(
+    @Test(arguments: [200, 401, 500], Self.engines)
+    func `text responses reject invalid UTF-8 strictly regardless of HTTP status`(
+        status: Int,
         engine: ProviderPluginEngineKind) async throws
     {
         let rawBytes = Data([0xFF, 0xFE, 0x80])
-        let errorRuntime = try Self.runtime(
-            engine,
-            body: """
-            const response = await ctx.http.get('https://example.com');
-            return { identity: { loginMethod: String(response.status) } };
-            """,
-            transport: ProviderHTTPTransportHandler { request in
-                (rawBytes, HTTPURLResponse(
-                    url: request.url!,
-                    statusCode: 401,
-                    httpVersion: nil,
-                    headerFields: nil)!)
-            })
-        let usage = try await errorRuntime.fetchUsage()
-        #expect(usage.identity?.loginMethod == "401")
-
-        let successRuntime = try Self.runtime(
+        let runtime = try Self.runtime(
             engine,
             body: "await ctx.http.get('https://example.com'); return { empty: true };",
             transport: ProviderHTTPTransportHandler { request in
                 (rawBytes, HTTPURLResponse(
                     url: request.url!,
-                    statusCode: 200,
+                    statusCode: status,
                     httpVersion: nil,
                     headerFields: nil)!)
             })
         await #expect(throws: ProviderPluginError.script(
             "Provider plugin HTTP error: response body was not valid UTF-8"))
         {
-            try await successRuntime.fetchUsage()
+            try await runtime.fetchUsage()
+        }
+    }
+
+    @Test(arguments: Self.engines)
+    func `default getJSON keeps strict non-2xx JSON decoding and blocks rejectNonSuccess for user plugins`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let defaultRuntime = try Self.runtime(
+            engine,
+            body: "await ctx.http.getJSON('https://example.com'); return { empty: true };",
+            transport: ProviderHTTPTransportHandler { request in
+                (Data("<html>error</html>".utf8), HTTPURLResponse(
+                    url: request.url!,
+                    statusCode: 500,
+                    httpVersion: nil,
+                    headerFields: nil)!)
+            })
+        await #expect(throws: ProviderPluginError.script(
+            "Provider plugin HTTP error: response was not valid JSON"))
+        {
+            try await defaultRuntime.fetchUsage()
+        }
+
+        let userPluginRuntime = try Self.runtime(
+            engine,
+            body: "await ctx.http.getJSON('https://example.com', { rejectNonSuccess: true }); return { empty: true };",
+            enforcesUserResponsePolicy: true,
+            transport: PluginStatusTransport(status: 200))
+        await #expect(throws: ProviderPluginError.script(
+            "Provider plugin HTTP error: rejectNonSuccess is unavailable for this plugin"))
+        {
+            try await userPluginRuntime.fetchUsage()
         }
     }
 }

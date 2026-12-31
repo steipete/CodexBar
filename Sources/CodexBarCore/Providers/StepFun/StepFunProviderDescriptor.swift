@@ -150,9 +150,13 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
         let resolved = try await Self.resolveToken(context)
         let usage: StepFunUsageSnapshot
         do {
-            usage = try await StepFunUsageFetcher.fetchUsage(token: resolved.token, region: context.stepfunRegion)
-        } catch let StepFunUsageError.apiError(message) where Self.shouldAttemptRecovery(message) {
-            usage = try await Self.recover(context, resolved: resolved, message: message)
+            usage = try await StepFunUsageFetcher.fetchUsageStructured(
+                token: resolved.token, region: context.stepfunRegion)
+        } catch let failure as StepFunStructuredUsageError {
+            guard Self.shouldAttemptRecovery(failure) else {
+                throw failure.underlying
+            }
+            usage = try await Self.recover(context, resolved: resolved, failure: failure)
         }
         return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
     }
@@ -206,13 +210,16 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
         if loginOnly { CookieHeaderCache.clear(provider: .stepfun, scope: context.settings?.stepfun?.cacheScope) }
         let token: String
         do {
-            token = try await StepFunUsageFetcher.login(
+            token = try await StepFunUsageFetcher.loginStructured(
                 username: username, password: password, region: context.stepfunRegion)
-        } catch let StepFunUsageError.loginFailed(message) where Self.isExplicitCredentialRejection(message) {
-            throw ProviderFetchClassifiedError(
-                kind: .authenticationExpired,
-                message: "StepFun rejected the sign-in (\(message)). " +
-                    "Update your credentials in Settings → Providers → StepFun.")
+        } catch let failure as StepFunStructuredUsageError {
+            if Self.isExplicitCredentialRejection(failure) {
+                throw ProviderFetchClassifiedError(
+                    kind: .authenticationExpired,
+                    message: "StepFun rejected the sign-in (\(failure.detailMessage)). " +
+                        "Update your credentials in Settings → Providers → StepFun.")
+            }
+            throw failure.underlying
         }
         CookieHeaderCache.store(
             provider: .stepfun,
@@ -225,7 +232,7 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
     private static func recover(
         _ context: ProviderFetchContext,
         resolved: ResolvedToken,
-        message: String) async throws -> StepFunUsageSnapshot
+        failure: StepFunStructuredUsageError) async throws -> StepFunUsageSnapshot
     {
         let refreshed: String?
         do {
@@ -248,27 +255,36 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
             retry = nil
         }
 
-        var lastAuthMessage = message
+        var lastFailure = failure
         if let retry {
             do {
-                let usage = try await StepFunUsageFetcher.fetchUsage(token: retry.token, region: context.stepfunRegion)
+                let usage = try await StepFunUsageFetcher.fetchUsageStructured(
+                    token: retry.token, region: context.stepfunRegion)
                 if refreshed == nil {
                     await self.persistRecoveredToken(retry.token, source: retry.source, context: context)
                 }
                 return usage
-            } catch let StepFunUsageError.apiError(reason) where self.shouldAttemptRecovery(reason) {
+            } catch let retryFailure as StepFunStructuredUsageError {
+                guard self.shouldAttemptRecovery(retryFailure) else {
+                    throw retryFailure.underlying
+                }
                 // Only a rejected credential can fall through to a fresh login.
-                lastAuthMessage = reason
+                lastFailure = retryFailure
             }
         }
 
         if resolved.source != .manual, let login = try await self.configuredToken(context, loginOnly: true) {
             do {
-                return try await StepFunUsageFetcher.fetchUsage(token: login.token, region: context.stepfunRegion)
-            } catch let StepFunUsageError.apiError(reason) where self.isExplicitCredentialRejection(reason) {
-                throw ProviderFetchClassifiedError(
-                    kind: .authenticationExpired,
-                    message: "StepFun authentication failed: \(reason). Refresh the StepFun credentials and try again.")
+                return try await StepFunUsageFetcher.fetchUsageStructured(
+                    token: login.token, region: context.stepfunRegion)
+            } catch let loginUsageFailure as StepFunStructuredUsageError {
+                if self.isExplicitCredentialRejection(loginUsageFailure) {
+                    throw ProviderFetchClassifiedError(
+                        kind: .authenticationExpired,
+                        message: "StepFun authentication failed: \(loginUsageFailure.detailMessage). " +
+                            "Refresh the StepFun credentials and try again.")
+                }
+                throw loginUsageFailure.underlying
             }
         }
         let suffix = switch resolved.source {
@@ -279,12 +295,12 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
         case .cached, .login:
             "Refresh the StepFun credentials and try again."
         }
-        if self.isExplicitCredentialRejection(lastAuthMessage) {
+        if self.isExplicitCredentialRejection(lastFailure) {
             throw ProviderFetchClassifiedError(
                 kind: .authenticationExpired,
-                message: "StepFun authentication failed: \(lastAuthMessage). \(suffix)")
+                message: "StepFun authentication failed: \(lastFailure.detailMessage). \(suffix)")
         }
-        throw StepFunUsageError.apiError("\(lastAuthMessage). \(suffix)")
+        throw StepFunUsageError.apiError("\(lastFailure.detailMessage). \(suffix)")
     }
 
     private static func persistRecoveredToken(
@@ -308,20 +324,25 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
         }
     }
 
-    private static func shouldAttemptRecovery(_ message: String) -> Bool {
+    private static func shouldAttemptRecovery(_ failure: StepFunStructuredUsageError) -> Bool {
+        if self.isExplicitCredentialRejection(failure)
+            || failure.httpStatusCode == 403
+            || failure.providerCode == 403
+        {
+            return true
+        }
+        guard case let .apiError(message) = failure.underlying else { return false }
         let lower = message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return self.isExplicitCredentialRejection(message) || lower.contains("403")
-    }
-
-    private static func isExplicitCredentialRejection(_ message: String) -> Bool {
-        let lower = message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return lower.contains("401") ||
-            lower.contains("unauthorized") ||
+        return lower.contains("unauthorized") ||
             lower.contains("unauthenticated") ||
             lower.contains("invalid credentials") ||
             lower.contains("invalid token") ||
             lower.contains("token expired") ||
             lower.contains("expired token")
+    }
+
+    private static func isExplicitCredentialRejection(_ failure: StepFunStructuredUsageError) -> Bool {
+        failure.httpStatusCode == 401 || failure.providerCode == 401
     }
 }
 

@@ -42,17 +42,20 @@ defineProvider({
       return `${parts[0]}?${filtered.join("&")}`;
     }
     const quotaURL = scope === "team" ? withType(quotaEndpoint, 2) : quotaEndpoint;
-    const quotaResponse = await ctx.http.get(quotaURL, { headers });
-    if (quotaResponse.status === 401) {
-      throw ctx.fail.authenticationExpired(`z.ai quota API error: HTTP ${quotaResponse.status}`);
+    let quotaResponse;
+    try {
+      quotaResponse = await ctx.http.getJSON(quotaURL, { headers, rejectNonSuccess: true });
+    } catch (error) {
+      if (error && error.status === 401) {
+        throw ctx.fail.authenticationExpired(`z.ai quota API error: HTTP ${error.status}`);
+      }
+      if (error && typeof error.status === "number") {
+        throw new Error(`z.ai quota API error: HTTP ${error.status}`);
+      }
+      throw error;
     }
     if (quotaResponse.status !== 200) throw new Error(`z.ai quota API error: HTTP ${quotaResponse.status}`);
-    let root;
-    try {
-      root = JSON.parse(quotaResponse.bodyText);
-    } catch {
-      throw new Error("z.ai quota API error: response was not valid JSON");
-    }
+    const root = quotaResponse.json;
     // A CN prepaid-only account has no Coding Plan but can still report its balance.
     const noCodingPlan =
       region === "bigmodel-cn" &&

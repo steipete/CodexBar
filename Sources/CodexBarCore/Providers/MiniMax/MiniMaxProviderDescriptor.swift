@@ -179,13 +179,19 @@ struct MiniMaxAPIFetchStrategy: ProviderFetchStrategy {
             throw MiniMaxAPISettingsError.missingToken
         }
         let region = context.settings?.minimax?.apiRegion ?? .global
-        let usage = try await MiniMaxUsageFetcher.fetchUsage(apiToken: apiToken, region: region)
+        let usage = try await MiniMaxUsageFetcher.fetchUsage(
+            apiToken: apiToken,
+            region: region,
+            classifyPermissionDenial: true)
         return self.makeResult(
             usage: usage.toUsageSnapshot(),
             sourceLabel: "api")
     }
 
     func shouldFallback(on error: Error, context _: ProviderFetchContext) -> Bool {
+        if let classified = error as? ProviderFetchClassifiedError, classified.kind == .permissionDenied {
+            return true
+        }
         guard let minimaxError = error as? MiniMaxUsageError else { return false }
         switch minimaxError {
         case .invalidCredentials:
@@ -242,7 +248,7 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
                 region: fetchContext.region,
                 environment: fetchContext.environment,
                 includeBillingHistory: context.includeOptionalUsage,
-                classifyBillingPermissionDenial: true)
+                classifyPermissionDenial: true)
             return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "web")
         }
 
@@ -391,7 +397,7 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
                     region: fetchContext.region,
                     environment: fetchContext.environment,
                     includeBillingHistory: fetchContext.includeBillingHistory,
-                    classifyBillingPermissionDenial: true)
+                    classifyPermissionDenial: true)
                 Self.log.debug("MiniMax \(prefix)cookies valid from \(sourceLabel)")
                 return snapshot
             } catch {
