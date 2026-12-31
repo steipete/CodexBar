@@ -1,0 +1,237 @@
+import Foundation
+import Testing
+@testable import CodexBar
+@testable import CodexBarCore
+
+extension StepFunTokenRefreshTests {
+    @Test
+    func `public StepFunUsageError preserves exhaustive 8-case switch`() {
+        let cases: [StepFunUsageError] = [
+            .missingCredentials,
+            .missingToken,
+            .networkError("offline"),
+            .apiError("HTTP 500"),
+            .parseFailed("bad json"),
+            .loginFailed("HTTP 401"),
+            .tokenRefreshFailed("HTTP 500"),
+            .deviceRegistrationFailed("HTTP 500"),
+        ]
+        let labels = cases.map { error -> String in
+            switch error {
+            case .missingCredentials: "missingCredentials"
+            case .missingToken: "missingToken"
+            case .networkError: "networkError"
+            case .apiError: "apiError"
+            case .parseFailed: "parseFailed"
+            case .loginFailed: "loginFailed"
+            case .tokenRefreshFailed: "tokenRefreshFailed"
+            case .deviceRegistrationFailed: "deviceRegistrationFailed"
+            }
+        }
+        #expect(labels.count == 8)
+    }
+
+    @Test
+    func `password sign in classifies HTTP 401 as auth failure while server and ingress errors stay non auth`()
+        async throws
+    {
+        let cases = [
+            (statusCode: 401, includeIngress: true, expectAuthFailure: true),
+            (statusCode: 500, includeIngress: true, expectAuthFailure: false),
+            (statusCode: 200, includeIngress: false, expectAuthFailure: false),
+        ]
+        for (statusCode, includeIngress, expectAuthFailure) in cases {
+            try await self.withStubProtocol { _ in
+                StepFunStubURLProtocol.handler = { request in
+                    let path = request.url?.path ?? ""
+                    if path.isEmpty || path == "/" {
+                        let headers = includeIngress ? ["Set-Cookie": "INGRESSCOOKIE=ingress-cookie; Path=/"] : [:]
+                        return Self.jsonResponse(for: request, body: "{}", headers: headers)
+                    }
+                    if path.contains("RegisterDevice") {
+                        return Self.jsonResponse(
+                            for: request,
+                            body: #"{"accessToken":{"raw":"anon-access"},"refreshToken":{"raw":"anon-refresh"}}"#)
+                    }
+                    if path.contains("SignInByPassword") {
+                        return Self.jsonResponse(for: request, statusCode: statusCode, body: #"{"error":"failed"}"#)
+                    }
+                    return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+                }
+
+                // Direct StepFunUsageFetcher.login preserves its public loginFailed error.
+                do {
+                    _ = try await StepFunUsageFetcher.login(
+                        username: "user@example.invalid",
+                        password: "fixture-password",
+                        region: .chinaMainland)
+                    Issue.record("Expected StepFun login failure")
+                } catch StepFunUsageError.loginFailed {} catch {
+                    Issue.record("Expected StepFunUsageError.loginFailed, got \(error)")
+                }
+
+                // Provider refresh path classifies confirmed password rejection as authenticationExpired.
+                let context = self.makeContext(
+                    settings: .make(stepfun: .init(
+                        cookieSource: .auto,
+                        username: "user@example.invalid",
+                        password: "fixture-password")))
+                do {
+                    _ = try await StepFunWebFetchStrategy().fetch(context)
+                    Issue.record("Expected StepFun strategy login failure")
+                } catch {
+                    #expect(ProviderCredentialFailure.isAuthenticationFailure(error) == expectAuthFailure)
+                    if expectAuthFailure {
+                        guard let classified = error as? ProviderFetchClassifiedError else {
+                            Issue.record("Expected ProviderFetchClassifiedError, got \(error)")
+                            return
+                        }
+                        #expect(classified.kind == .authenticationExpired)
+                    } else {
+                        guard case StepFunUsageError.loginFailed = error else {
+                            Issue.record("Expected StepFunUsageError.loginFailed, got \(error)")
+                            return
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    func `manual token quota HTTP 403 permission denial does not classify as auth failure`() async throws {
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.contains("QueryStepPlanRateLimit") {
+                    _ = recorder.recordUsageCall()
+                    return Self.jsonResponse(for: request, statusCode: 403, body: #"{"error":"forbidden"}"#)
+                }
+                if path.contains("RefreshToken") {
+                    recorder.recordRefreshCall()
+                    return Self.jsonResponse(for: request, statusCode: 403, body: #"{"error":"forbidden"}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(
+                    cookieSource: .manual,
+                    manualToken: "old-access...old-refresh"))
+            let context = self.makeContext(settings: settings)
+
+            do {
+                _ = try await StepFunWebFetchStrategy().fetch(context)
+                Issue.record("Expected StepFun quota 403 permission denial to throw")
+            } catch let StepFunUsageError.apiError(message) {
+                #expect(message.contains("HTTP 403"))
+                #expect(!ProviderCredentialFailure.isAuthenticationFailure(StepFunUsageError.apiError(message)))
+            } catch {
+                Issue.record("Expected non-auth StepFunUsageError.apiError, got \(error)")
+            }
+
+            #expect(recorder.usageCallCount == 1)
+            #expect(recorder.refreshCallCount == 1)
+        }
+    }
+
+    @Test
+    func `post fresh login quota HTTP 403 permission denial does not classify as auth failure`() async throws {
+        defer { CookieHeaderCache.clear(provider: .stepfun) }
+
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.isEmpty || path == "/" {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: "{}",
+                        headers: ["Set-Cookie": "INGRESSCOOKIE=ingress-cookie; Path=/"])
+                }
+                if path.contains("RegisterDevice") {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"accessToken":{"raw":"anon-access"},"refreshToken":{"raw":"anon-refresh"}}"#)
+                }
+                if path.contains("SignInByPassword") {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"accessToken":{"raw":"login-access"},"refreshToken":{"raw":"login-refresh"}}"#)
+                }
+                if path.contains("RefreshToken") {
+                    recorder.recordRefreshCall()
+                    return Self.jsonResponse(for: request, statusCode: 403, body: #"{"error":"forbidden"}"#)
+                }
+                if path.contains("QueryStepPlanRateLimit") {
+                    _ = recorder.recordUsageCall()
+                    return Self.jsonResponse(for: request, statusCode: 403, body: #"{"error":"forbidden"}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let context = self.makeContext(
+                settings: .make(stepfun: .init(
+                    cookieSource: .auto,
+                    username: "user@example.invalid",
+                    password: "fixture-password")),
+                env: ["STEPFUN_TOKEN": "env-access...env-refresh"])
+
+            do {
+                _ = try await StepFunWebFetchStrategy().fetch(context)
+                Issue.record("Expected post-login StepFun quota 403 to throw")
+            } catch let StepFunUsageError.apiError(message) {
+                #expect(message.contains("HTTP 403"))
+                #expect(!ProviderCredentialFailure.isAuthenticationFailure(StepFunUsageError.apiError(message)))
+            } catch {
+                Issue.record("Expected non-auth StepFunUsageError.apiError, got \(error)")
+            }
+
+            #expect(recorder.usageCallCount == 2)
+            #expect(recorder.refreshCallCount == 1)
+        }
+    }
+
+    @Test
+    func `saved password rejection directs user to StepFun settings`() async throws {
+        defer { CookieHeaderCache.clear(provider: .stepfun) }
+
+        try await self.withStubProtocol { _ in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.isEmpty || path == "/" {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: "{}",
+                        headers: ["Set-Cookie": "INGRESSCOOKIE=ingress-cookie; Path=/"])
+                }
+                if path.contains("RegisterDevice") {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"accessToken":{"raw":"anon-access"},"refreshToken":{"raw":"anon-refresh"}}"#)
+                }
+                if path.contains("SignInByPassword") {
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"invalid"}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let context = self.makeContext(
+                settings: .make(stepfun: .init(
+                    cookieSource: .auto,
+                    username: "user@example.invalid",
+                    password: "wrong-password")))
+
+            do {
+                _ = try await StepFunWebFetchStrategy().fetch(context)
+                Issue.record("Expected StepFun saved password rejection to throw")
+            } catch let error as ProviderFetchClassifiedError {
+                #expect(error.kind == .authenticationExpired)
+                #expect(ProviderCredentialFailure.isAuthenticationFailure(error))
+                #expect(error.message.contains("rejected"))
+                #expect(error.message.contains("Settings → Providers → StepFun"))
+            } catch {
+                Issue.record("Expected ProviderFetchClassifiedError, got \(error)")
+            }
+        }
+    }
+}

@@ -241,7 +241,8 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
                 groupID: override.groupID,
                 region: fetchContext.region,
                 environment: fetchContext.environment,
-                includeBillingHistory: context.includeOptionalUsage)
+                includeBillingHistory: context.includeOptionalUsage,
+                classifyBillingPermissionDenial: true)
             return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "web")
         }
 
@@ -389,7 +390,8 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
                     groupID: groupID,
                     region: fetchContext.region,
                     environment: fetchContext.environment,
-                    includeBillingHistory: fetchContext.includeBillingHistory)
+                    includeBillingHistory: fetchContext.includeBillingHistory,
+                    classifyBillingPermissionDenial: true)
                 Self.log.debug("MiniMax \(prefix)cookies valid from \(sourceLabel)")
                 return snapshot
             } catch {
@@ -412,8 +414,12 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
 
     private static func shouldTryNextBrowser(for error: Error) -> Bool {
         switch error {
-        case MiniMaxUsageError.invalidCredentials, MiniMaxUsageError.parseFailed: true
-        default: false
+        case MiniMaxUsageError.invalidCredentials, MiniMaxUsageError.parseFailed:
+            true
+        case let error as ProviderFetchClassifiedError where error.kind == .permissionDenied:
+            true
+        default:
+            false
         }
     }
 }

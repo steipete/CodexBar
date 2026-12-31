@@ -1164,15 +1164,12 @@ struct StepFunTokenRefreshTests {
             do {
                 _ = try await StepFunWebFetchStrategy().fetch(context)
                 Issue.record("Expected manual token auth failure")
-            } catch let error as StepFunUsageError {
-                guard case let .invalidCredentials(message) = error else {
-                    Issue.record("Expected StepFunUsageError.invalidCredentials, got \(error)")
-                    return
-                }
-                #expect(message.contains("Refresh the Oasis-Token"))
+            } catch let error as ProviderFetchClassifiedError {
+                #expect(error.kind == .authenticationExpired)
+                #expect(error.message.contains("Refresh the Oasis-Token"))
                 #expect(ProviderCredentialFailure.isAuthenticationFailure(error))
             } catch {
-                Issue.record("Expected StepFunUsageError.invalidCredentials, got \(error)")
+                Issue.record("Expected ProviderFetchClassifiedError, got \(error)")
             }
 
             #expect(recorder.usageCallCount == 1)
@@ -1225,73 +1222,16 @@ struct StepFunTokenRefreshTests {
             do {
                 _ = try await StepFunWebFetchStrategy().fetch(context)
                 Issue.record("Expected terminal StepFun auth failure")
-            } catch let error as StepFunUsageError {
-                guard case let .invalidCredentials(message) = error else {
-                    Issue.record("Expected StepFunUsageError.invalidCredentials, got \(error)")
-                    return
-                }
-                #expect(message.contains("HTTP 401"))
+            } catch let error as ProviderFetchClassifiedError {
+                #expect(error.kind == .authenticationExpired)
+                #expect(error.message.contains("HTTP 401"))
                 #expect(ProviderCredentialFailure.isAuthenticationFailure(error))
             } catch {
-                Issue.record("Expected StepFunUsageError.invalidCredentials, got \(error)")
+                Issue.record("Expected ProviderFetchClassifiedError, got \(error)")
             }
 
             #expect(recorder.usageCallCount == 2)
             #expect(recorder.refreshCallCount == 1)
-        }
-    }
-
-    @Test
-    func `password sign in classifies HTTP 401 as auth failure while server and ingress errors stay non auth`()
-        async throws
-    {
-        let cases = [
-            (statusCode: 401, includeIngress: true, expectAuthFailure: true),
-            (statusCode: 500, includeIngress: true, expectAuthFailure: false),
-            (statusCode: 200, includeIngress: false, expectAuthFailure: false),
-        ]
-        for (statusCode, includeIngress, expectAuthFailure) in cases {
-            try await self.withStubProtocol { _ in
-                StepFunStubURLProtocol.handler = { request in
-                    let path = request.url?.path ?? ""
-                    if path.isEmpty || path == "/" {
-                        let headers = includeIngress ? ["Set-Cookie": "INGRESSCOOKIE=ingress-cookie; Path=/"] : [:]
-                        return Self.jsonResponse(for: request, body: "{}", headers: headers)
-                    }
-                    if path.contains("RegisterDevice") {
-                        return Self.jsonResponse(
-                            for: request,
-                            body: #"{"accessToken":{"raw":"anon-access"},"refreshToken":{"raw":"anon-refresh"}}"#)
-                    }
-                    if path.contains("SignInByPassword") {
-                        return Self.jsonResponse(for: request, statusCode: statusCode, body: #"{"error":"failed"}"#)
-                    }
-                    return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
-                }
-
-                do {
-                    _ = try await StepFunUsageFetcher.login(
-                        username: "user@example.invalid",
-                        password: "fixture-password",
-                        region: .chinaMainland)
-                    Issue.record("Expected StepFun login failure")
-                } catch let error as StepFunUsageError {
-                    #expect(ProviderCredentialFailure.isAuthenticationFailure(error) == expectAuthFailure)
-                    if expectAuthFailure {
-                        guard case .invalidCredentials = error else {
-                            Issue.record("Expected StepFunUsageError.invalidCredentials, got \(error)")
-                            return
-                        }
-                    } else {
-                        guard case .loginFailed = error else {
-                            Issue.record("Expected StepFunUsageError.loginFailed, got \(error)")
-                            return
-                        }
-                    }
-                } catch {
-                    Issue.record("Expected StepFunUsageError, got \(error)")
-                }
-            }
         }
     }
 
@@ -1418,7 +1358,7 @@ struct StepFunTokenRefreshTests {
         }
     }
 
-    private func makeContext(
+    func makeContext(
         settings: ProviderSettingsSnapshot?,
         env: [String: String] = [:],
         selectedTokenAccountID: UUID? = nil,
@@ -1436,7 +1376,7 @@ struct StepFunTokenRefreshTests {
             providerManualTokenUpdater: manualTokenUpdater)
     }
 
-    private func withStubProtocol(
+    func withStubProtocol(
         _ body: (StepFunRequestRecorder) async throws -> Void) async throws
     {
         let recorder = StepFunRequestRecorder()
@@ -1475,7 +1415,7 @@ struct StepFunTokenRefreshTests {
         return "header.\(encodedPayload).signature"
     }
 
-    private static func jsonResponse(
+    static func jsonResponse(
         for request: URLRequest,
         statusCode: Int = 200,
         body: String,
@@ -1502,7 +1442,7 @@ private actor StepFunTokenUpdateRecorder {
     }
 }
 
-private final class StepFunRequestRecorder: @unchecked Sendable {
+final class StepFunRequestRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var usageCalls = 0
     private var refreshCalls = 0
@@ -1533,7 +1473,7 @@ private final class StepFunRequestRecorder: @unchecked Sendable {
     }
 }
 
-private final class StepFunStubURLProtocol: URLProtocol {
+final class StepFunStubURLProtocol: URLProtocol {
     private static let _handlerBox = LockIsolated<(@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))?>(nil)
     static var handler: (@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))? {
         get { Self._handlerBox.value }

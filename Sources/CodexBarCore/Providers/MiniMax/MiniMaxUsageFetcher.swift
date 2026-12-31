@@ -15,6 +15,10 @@ public struct MiniMaxUsageFetcher: Sendable {
         let transport: any ProviderHTTPTransport
     }
 
+    private enum BillingPermissionDeniedError: Error {
+        case forbidden
+    }
+
     public static func fetchUsage(
         cookieHeader: String,
         authorizationToken: String? = nil,
@@ -22,6 +26,29 @@ public struct MiniMaxUsageFetcher: Sendable {
         region: MiniMaxAPIRegion = .global,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         includeBillingHistory: Bool = true,
+        session transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
+        now: Date = Date()) async throws -> MiniMaxUsageSnapshot
+    {
+        try await self.fetchUsage(
+            cookieHeader: cookieHeader,
+            authorizationToken: authorizationToken,
+            groupID: groupID,
+            region: region,
+            environment: environment,
+            includeBillingHistory: includeBillingHistory,
+            classifyBillingPermissionDenial: false,
+            session: transport,
+            now: now)
+    }
+
+    package static func fetchUsage(
+        cookieHeader: String,
+        authorizationToken: String? = nil,
+        groupID: String? = nil,
+        region: MiniMaxAPIRegion = .global,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        includeBillingHistory: Bool = true,
+        classifyBillingPermissionDenial: Bool,
         session transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
         now: Date = Date()) async throws -> MiniMaxUsageSnapshot
     {
@@ -42,7 +69,11 @@ public struct MiniMaxUsageFetcher: Sendable {
         let snapshot = try await self.attachingSubscriptionMetadataIfAvailable(
             to: quota, context: context, groupID: groupID)
         guard includeBillingHistory else { return snapshot }
-        return try await self.attachingBillingIfAvailable(to: snapshot, context: context, now: now)
+        return try await self.attachingBillingIfAvailable(
+            to: snapshot,
+            context: context,
+            classifyBillingPermissionDenial: classifyBillingPermissionDenial,
+            now: now)
     }
 
     private static func fetchWebQuota(
@@ -349,6 +380,7 @@ public struct MiniMaxUsageFetcher: Sendable {
     private static func attachingBillingIfAvailable(
         to snapshot: MiniMaxUsageSnapshot,
         context: WebFetchContext,
+        classifyBillingPermissionDenial: Bool,
         now: Date) async throws -> MiniMaxUsageSnapshot
     {
         do {
@@ -358,6 +390,13 @@ public struct MiniMaxUsageFetcher: Sendable {
             throw CancellationError()
         } catch let error as URLError where error.code == .cancelled {
             throw error
+        } catch BillingPermissionDeniedError.forbidden where context.authorizationToken != nil {
+            if classifyBillingPermissionDenial {
+                throw ProviderFetchClassifiedError(
+                    kind: .permissionDenied,
+                    message: MiniMaxUsageError.invalidCredentials.localizedDescription)
+            }
+            throw MiniMaxUsageError.invalidCredentials
         } catch MiniMaxUsageError.invalidCredentials where context.authorizationToken != nil {
             throw MiniMaxUsageError.invalidCredentials
         } catch {
@@ -380,8 +419,11 @@ public struct MiniMaxUsageFetcher: Sendable {
             guard response.statusCode == 200 else {
                 let body = String(data: response.data, encoding: .utf8) ?? ""
                 Self.log.debug("MiniMax billing history returned \(response.statusCode): \(body)")
-                if response.statusCode == 401 || response.statusCode == 403 {
+                if response.statusCode == 401 {
                     throw MiniMaxUsageError.invalidCredentials
+                }
+                if response.statusCode == 403 {
+                    throw BillingPermissionDeniedError.forbidden
                 }
                 throw MiniMaxUsageError.apiError("HTTP \(response.statusCode)")
             }

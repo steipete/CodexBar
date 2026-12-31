@@ -130,16 +130,23 @@ struct ZaiPluginBalanceTests {
         #expect(overridden?.absoluteString == "https://balance-proxy.test/report")
     }
 
-    @Test(arguments: ["", "Unauthorized", #"{"code":401,"msg":"expired"}"#], ProviderPluginTransportTests.engines)
+    @Test(
+        arguments: [
+            Data(),
+            Data("Unauthorized".utf8),
+            Data(#"{"code":401,"msg":"expired"}"#.utf8),
+            Data([0xFF, 0xFE, 0x80]),
+        ],
+        ProviderPluginTransportTests.engines)
     func `quota HTTP 401 classifies as authentication expired regardless of body`(
-        body: String,
+        body: Data,
         engine: ProviderPluginEngineKind) async throws
     {
         do {
             _ = try await Self.fetch(
                 region: "global",
                 balanceBody: "{}",
-                quotaBody: body,
+                quotaBodyData: body,
                 quotaStatus: 401,
                 engine: engine)
             Issue.record("Expected z.ai quota HTTP 401 to throw")
@@ -178,6 +185,7 @@ struct ZaiPluginBalanceTests {
         balanceBody: String,
         balanceStatus: Int = 200,
         quotaBody: String = Self.quotaFixture,
+        quotaBodyData: Data? = nil,
         quotaStatus: Int = 200,
         engine: ProviderPluginEngineKind = .automatic,
         recorder: BalanceRequestRecorder? = nil) async throws -> UsageSnapshot
@@ -189,8 +197,9 @@ struct ZaiPluginBalanceTests {
                 if let recorder {
                     await recorder.append(request)
                 }
-                let body = request.url?.host == "www.bigmodel.cn" ? balanceBody : quotaBody
-                let status = request.url?.host == "www.bigmodel.cn" ? balanceStatus : quotaStatus
+                let isBalance = request.url?.host == "www.bigmodel.cn"
+                let body = isBalance ? Data(balanceBody.utf8) : (quotaBodyData ?? Data(quotaBody.utf8))
+                let status = isBalance ? balanceStatus : quotaStatus
                 return try Self.response(request: request, body: body, status: status)
             })
         return try await runtime.fetchUsage(
@@ -216,13 +225,13 @@ struct ZaiPluginBalanceTests {
     }
     """
 
-    private static func response(request: URLRequest, body: String, status: Int) throws -> (Data, HTTPURLResponse) {
+    private static func response(request: URLRequest, body: Data, status: Int) throws -> (Data, HTTPURLResponse) {
         let response = try #require(HTTPURLResponse(
             url: request.url!,
             statusCode: status,
             httpVersion: nil,
             headerFields: ["Content-Type": "application/json"]))
-        return (Data(body.utf8), response)
+        return (body, response)
     }
 }
 

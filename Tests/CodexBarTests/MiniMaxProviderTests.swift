@@ -1299,3 +1299,171 @@ struct MiniMaxAPIRegionTests {
         #expect(origin.absoluteString == "https://api.minimaxi.com")
     }
 }
+
+@Suite(.serialized)
+struct MiniMaxProviderTests {
+    @Test
+    func `terminal billing-only HTTP 403 with bearer stays outside credential alerts`() async throws {
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                if url.path.contains("coding-plan") || url.path.contains("coding_plan") {
+                    return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+                }
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer manual-bearer")
+                return Self.response(url: url, body: "{}", statusCode: 403)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                minimax: .init(
+                    cookieSource: .manual,
+                    manualCookieHeader: "Cookie: HERTZ-SESSION=abc\nAuthorization: Bearer manual-bearer",
+                    apiRegion: .global))
+            let context = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .web,
+                env: [:],
+                settings: settings,
+                fetcher: UsageFetcher(environment: [:]))
+
+            do {
+                _ = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
+                Issue.record("Expected terminal billing-only 403 to throw")
+            } catch {
+                #expect((error as? any ProviderAuthenticationFailure)?.isAuthenticationFailure != true)
+            }
+        }
+    }
+
+    @Test
+    func `cached session recovers from stale bearer on billing-only HTTP 403`() async throws {
+        CookieHeaderCache.store(
+            provider: .minimax,
+            cookieHeader: "HERTZ-SESSION=stale-session-bearer",
+            sourceLabel: "Safari")
+        defer { CookieHeaderCache.clear(provider: .minimax) }
+
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                if url.path.contains("coding-plan") || url.path.contains("coding_plan") {
+                    return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+                }
+                if request.value(forHTTPHeaderField: "Authorization") == "Bearer stale-session-bearer" {
+                    return Self.response(url: url, body: "{}", statusCode: 403)
+                }
+                return Self.response(url: url, body: "{}", statusCode: 403)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                minimax: .init(cookieSource: .auto, manualCookieHeader: "", apiRegion: .global))
+            let context = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .web,
+                env: [:],
+                settings: settings,
+                fetcher: UsageFetcher(environment: [:]))
+
+            let result = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
+            #expect(result.usage.primary != nil)
+        }
+    }
+
+    @Test
+    func `terminal web session rejection classifies as auth failure`() async throws {
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                return Self.response(url: url, body: "{}", statusCode: 401)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                minimax: .init(
+                    cookieSource: .manual,
+                    manualCookieHeader: "Cookie: HERTZ-SESSION=expired",
+                    apiRegion: .global))
+            let context = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .web,
+                env: [:],
+                settings: settings,
+                fetcher: UsageFetcher(environment: [:]))
+
+            do {
+                _ = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
+                Issue.record("Expected terminal web session 401 to throw")
+            } catch {
+                #expect((error as? any ProviderAuthenticationFailure)?.isAuthenticationFailure == true)
+            }
+        }
+    }
+
+    private func withStubProtocol(_ body: () async throws -> Void) async throws {
+        let registered = URLProtocol.registerClass(MiniMaxStrategyStubURLProtocol.self)
+        defer {
+            if registered {
+                URLProtocol.unregisterClass(MiniMaxStrategyStubURLProtocol.self)
+            }
+            MiniMaxStrategyStubURLProtocol.handler = nil
+        }
+        try await body()
+    }
+
+    private static func response(url: URL, body: String, statusCode: Int) -> (HTTPURLResponse, Data) {
+        let response = HTTPURLResponse(
+            url: url,
+            statusCode: statusCode,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"])!
+        return (response, Data(body.utf8))
+    }
+
+    private static let codingPlanJSON = """
+    {
+      "base_resp": { "status_code": 0 },
+      "current_subscribe_title": "Pro",
+      "model_remains": [
+        {
+          "current_interval_total_count": 100,
+          "current_interval_usage_count": 98,
+          "start_time": 1700000000000,
+          "end_time": 1700018000000,
+          "remains_time": 240000
+        }
+      ]
+    }
+    """
+}
+
+private final class MiniMaxStrategyStubURLProtocol: URLProtocol {
+    private static let _handlerBox = LockIsolated<(@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))?>(nil)
+    static var handler: (@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))? {
+        get { Self._handlerBox.value }
+        set { Self._handlerBox.setValue(newValue) }
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool {
+        request.url?.host == "platform.minimax.io"
+    }
+
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        guard let handler = Self.handler else {
+            self.client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        do {
+            let (response, data) = try handler(self.request)
+            self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            self.client?.urlProtocol(self, didLoad: data)
+            self.client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            self.client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
+}

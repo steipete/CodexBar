@@ -465,10 +465,14 @@ enum ProviderPluginHTTPResponse {
                 throw ProviderPluginError.http("response was not valid JSON")
             }
         } else {
-            guard let text = String(data: response.data, encoding: .utf8) else {
+            if let text = String(data: response.data, encoding: .utf8) {
+                payload["bodyText"] = text
+            } else if !(200..<300).contains(response.statusCode) {
+                // swiftlint:disable:next optional_data_string_conversion
+                payload["bodyText"] = String(decoding: response.data, as: UTF8.self)
+            } else {
                 throw ProviderPluginError.http("response body was not valid UTF-8")
             }
-            payload["bodyText"] = text
         }
         return payload
     }

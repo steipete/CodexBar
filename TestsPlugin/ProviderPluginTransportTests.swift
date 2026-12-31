@@ -431,6 +431,44 @@ struct ProviderPluginTransportTests {
             #expect(await transport.count == ([401, 501].contains(status) ? 1 : 2))
         }
     }
+
+    @Test(arguments: Self.engines)
+    func `non UTF-8 error response preserves HTTP status while 200 still rejects invalid UTF-8`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let rawBytes = Data([0xFF, 0xFE, 0x80])
+        let errorRuntime = try Self.runtime(
+            engine,
+            body: """
+            const response = await ctx.http.get('https://example.com');
+            return { identity: { loginMethod: String(response.status) } };
+            """,
+            transport: ProviderHTTPTransportHandler { request in
+                (rawBytes, HTTPURLResponse(
+                    url: request.url!,
+                    statusCode: 401,
+                    httpVersion: nil,
+                    headerFields: nil)!)
+            })
+        let usage = try await errorRuntime.fetchUsage()
+        #expect(usage.identity?.loginMethod == "401")
+
+        let successRuntime = try Self.runtime(
+            engine,
+            body: "await ctx.http.get('https://example.com'); return { empty: true };",
+            transport: ProviderHTTPTransportHandler { request in
+                (rawBytes, HTTPURLResponse(
+                    url: request.url!,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil)!)
+            })
+        await #expect(throws: ProviderPluginError.script(
+            "Provider plugin HTTP error: response body was not valid UTF-8"))
+        {
+            try await successRuntime.fetchUsage()
+        }
+    }
 }
 
 private actor PluginStatusTransport: ProviderHTTPTransport {
