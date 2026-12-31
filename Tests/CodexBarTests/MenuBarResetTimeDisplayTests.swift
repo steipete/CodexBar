@@ -25,6 +25,65 @@ struct MenuBarResetTimeDisplayTests {
     }
 
     @Test
+    func `estimated reset time mode carries the estimate marker`() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let resetsAt = now.addingTimeInterval(2 * 3600 + 15 * 60)
+        let window = RateWindow(
+            usedPercent: 42,
+            windowMinutes: 300,
+            resetsAt: resetsAt,
+            resetDescription: nil)
+
+        let countdown = MenuBarDisplayText.displayText(
+            mode: .resetTime,
+            percentWindow: window,
+            showUsed: true,
+            estimated: true,
+            estimatedReset: true,
+            resetTimeDisplayStyle: .countdown,
+            now: now)
+        #expect(countdown == "↻ in ~2h 15m")
+
+        let absolute = MenuBarDisplayText.displayText(
+            mode: .resetTime,
+            percentWindow: window,
+            showUsed: true,
+            estimated: true,
+            estimatedReset: true,
+            resetTimeDisplayStyle: .absolute,
+            now: now)
+        #expect(absolute == "↻ ~\(UsageFormatter.resetDescription(from: resetsAt, now: now))")
+
+        let percentOnly = MenuBarDisplayText.displayText(
+            mode: .resetTime,
+            percentWindow: window,
+            showUsed: true,
+            estimated: true,
+            resetTimeDisplayStyle: .countdown,
+            now: now)
+        #expect(percentOnly == "↻ in 2h 15m")
+
+        let exhausted = RateWindow(
+            usedPercent: 100,
+            windowMinutes: 300,
+            resetsAt: now.addingTimeInterval(3600),
+            resetDescription: nil)
+        let smart = MenuBarDisplayText.displayText(
+            mode: .percent,
+            percentWindow: exhausted,
+            showUsed: false,
+            estimated: true,
+            estimatedReset: true,
+            resetTimeDisplayStyle: .countdown,
+            showsResetTimeWhenExhausted: true,
+            now: now)
+        #expect(smart == "↻ in ~1h")
+
+        #expect(ProviderDescriptorRegistry.descriptor(for: .opencodego).presentation.estimatedResetsAreInferred)
+        #expect(!ProviderDescriptorRegistry.descriptor(for: .muse).presentation.estimatedResetsAreInferred)
+    }
+
+    @Test
     func `reset time mode uses countdown preference`() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let resetsAt = now.addingTimeInterval(2 * 3600 + 15 * 60)

@@ -292,11 +292,14 @@ final class MenuBarLayoutRenderer {
         let resetText = layout.flattenedTokens(byID: conditionals)
             .compactMap { token -> MenuBarLayoutResetText? in
                 guard let window = Self.resetWindow(for: token, data: data), resets[token] == nil else { return nil }
+                let estimatedReset = data.quotaIsEstimated
+                    && (data.descriptor?.presentation.estimatedResetsAreInferred ?? false)
                 let text = MenuBarLayoutResetText(
                     window: window,
                     provider: data.provider,
                     now: options.now,
-                    absolute: token.resetIsAbsolute)
+                    absolute: token.resetIsAbsolute,
+                    estimated: estimatedReset)
                 resets[token] = text
                 return text
             }

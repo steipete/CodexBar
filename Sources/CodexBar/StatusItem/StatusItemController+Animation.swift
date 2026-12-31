@@ -749,12 +749,15 @@ extension StatusItemController {
         }
 
         let percentWindow = self.menuBarMetricWindow(for: provider, snapshot: snapshot, now: now)
+        let estimatedReset = snapshot?.dataConfidence == .estimated
+            && ProviderDescriptorRegistry.descriptor(for: provider).presentation.estimatedResetsAreInferred
         if mode == .resetTime {
             return MenuBarDisplayText.displayText(
                 mode: mode,
                 percentWindow: percentWindow,
                 showUsed: self.settings.usageBarsShowUsed,
                 estimated: snapshot?.dataConfidence == .estimated,
+                estimatedReset: estimatedReset,
                 resetTimeDisplayStyle: self.settings.resetTimeDisplayStyle,
                 now: now)
         }
@@ -822,6 +825,7 @@ extension StatusItemController {
             paceReservePositive: self.settings.menuBarPaceReservePositive,
             showUsed: self.settings.usageBarsShowUsed,
             estimated: snapshot?.dataConfidence == .estimated,
+            estimatedReset: estimatedReset,
             resetTimeDisplayStyle: self.settings.resetTimeDisplayStyle,
             showsResetTimeWhenExhausted: self.settings.menuBarShowsResetTimeWhenExhausted,
             now: now)

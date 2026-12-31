@@ -264,6 +264,45 @@ struct OpenCodeGoWebOverlayTests {
         }
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func `Auto warns only for a rejected key and never switches to another CLI account`(
+        rejected: Bool, browserAvailable: Bool) async throws
+    {
+        try await self.withEmptyCookieCache {
+            let strategy = OpenCodeGoLocalUsageFetchStrategy(
+                cookieHeaderResolver: { _, _ in
+                    guard browserAvailable else { throw OpenCodeGoSettingsError.missingCookie }
+                    return "auth=fixture"
+                },
+                localSnapshotLoader: { _ in Self.localEstimate() },
+                webUsageOverlayFetcher: { _, _ in Self.webUsage() },
+                apiUsageOverlayFetcher: { _, _ in
+                    if rejected { throw OpenCodeGoUsageError.invalidCredentials }
+                    throw URLError(.timedOut)
+                },
+                cliCredentialLoader: { _ in
+                    Issue.record("A failed key must not switch accounts")
+                    return "other-account"
+                })
+
+            let result = try await strategy.fetch(self.makeContext(
+                includeOptionalUsage: false, env: ["OPENCODE_API_KEY": "synthetic-key"]))
+
+            #expect(result.sourceLabel == (browserAvailable ? "local+web" : "local"))
+            #expect((result.usage.dataConfidence == .estimated) == !browserAvailable)
+            #expect(result.usage.tertiary?.resetsAt != nil)
+            if rejected {
+                let warning = try #require(result.diagnostic)
+                #expect(warning.contains("API key"))
+                #expect(warning.contains("Settings"))
+                #expect(warning.contains("CLI login"))
+                #expect(!warning.contains("synthetic-key"))
+            } else {
+                #expect(result.diagnostic == nil)
+            }
+        }
+    }
+
     @Test
     func `authoritative API quota does not trigger fresh cookie discovery`() async throws {
         try await self.withEmptyCookieCache {
@@ -434,15 +473,20 @@ struct OpenCodeGoWebOverlayTests {
         #expect(result.usage.dataConfidence != .estimated)
     }
 
-    @Test
-    func `manual token authentication failure is surfaced instead of returning local estimate`() async {
+    @Test(arguments: [false, true])
+    func `manual token authentication failure is surfaced instead of returning local estimate`(
+        rejectedKey: Bool) async
+    {
         let strategy = OpenCodeGoLocalUsageFetchStrategy(
             localSnapshotLoader: { _ in Self.localEstimate() },
             webUsageOverlayFetcher: { _, _ in throw OpenCodeGoUsageError.invalidCredentials },
+            apiUsageOverlayFetcher: { _, _ in throw OpenCodeGoUsageError.invalidCredentials },
             cliCredentialLoader: { _ in nil })
 
         do {
-            _ = try await strategy.fetch(self.makeContext(settings: self.makeManualCookieSettings()))
+            _ = try await strategy.fetch(self.makeContext(
+                settings: self.makeManualCookieSettings(),
+                env: rejectedKey ? ["OPENCODE_API_KEY": "synthetic-key"] : [:]))
             Issue.record("Expected the invalid manual session to fail")
         } catch OpenCodeGoUsageError.invalidCredentials {
             // Expected: an explicit account credential must not degrade to account-agnostic local usage.
@@ -508,19 +552,24 @@ struct OpenCodeGoWebOverlayTests {
         #expect(result.usage.dataConfidence == .estimated)
     }
 
-    @Test
-    func `balance only web response keeps local quota marked estimated`() async throws {
+    @Test(arguments: [false, true])
+    func `balance only web response keeps local quota marked estimated`(rejectedKey: Bool) async throws {
         let strategy = OpenCodeGoLocalUsageFetchStrategy(
             localSnapshotLoader: { _ in Self.localEstimate() },
             webUsageOverlayFetcher: { _, _ in
                 OpenCodeGoUsageSnapshot.zenBalanceOnly(balanceUSD: 42.5, updatedAt: Self.updatedAt)
             },
+            apiUsageOverlayFetcher: { _, _ in throw OpenCodeGoUsageError.invalidCredentials },
             cliCredentialLoader: { _ in
                 Issue.record("An explicit key or usable browser session must precede the CLI account")
                 return "another-account"
             })
 
-        let result = try await strategy.fetch(self.makeContext(settings: self.makeManualCookieSettings()))
+        let result = try await strategy.fetch(self.makeContext(
+            settings: self.makeManualCookieSettings(),
+            env: rejectedKey ? ["OPENCODE_API_KEY": "synthetic-key"] : [:]))
+
+        #expect((result.diagnostic != nil) == rejectedKey)
 
         #expect(result.sourceLabel == "local+web")
         #expect(result.usage.tertiary?.usedPercent == 100)

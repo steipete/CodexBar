@@ -1002,6 +1002,14 @@ extension UsageMenuCardView.Model {
         return (L("Not fetched yet"), .info)
     }
 
+    private static func quotaResetText(for window: RateWindow, input: Input) -> String? {
+        let inferred = input.snapshot?.dataConfidence == .estimated
+            && ProviderDescriptorRegistry.descriptor(for: input.provider).presentation.estimatedResetsAreInferred
+        return inferred
+            ? UsageFormatter.estimatedResetLine(for: window, style: input.resetTimeDisplayStyle, now: input.now)
+            : UsageFormatter.resetLine(for: window, style: input.resetTimeDisplayStyle, now: input.now)
+    }
+
     private static func metrics(input: Input) -> [Metric] {
         var metrics: [Metric] = []
         let percentStyle: PercentStyle = input.usageBarsShowUsed ? .used : .left
@@ -1051,7 +1059,7 @@ extension UsageMenuCardView.Model {
             // Perplexity purchased credits don't reset; show balance without "Resets" prefix.
             let opusResetText: String? = input.provider == .perplexity || input.provider == .sub2api
                 ? opus.resetDescription?.trimmingCharacters(in: .whitespacesAndNewlines)
-                : Self.resetText(for: opus, style: input.resetTimeDisplayStyle, now: input.now)
+                : Self.quotaResetText(for: opus, input: input)
             var tertiary = Metric(
                 id: "tertiary",
                 title: labels.tertiary,
@@ -1112,7 +1120,7 @@ extension UsageMenuCardView.Model {
             title: title,
             percent: Self.clamped(input.usageBarsShowUsed ? displayedUsedPercent : 100 - displayedUsedPercent),
             percentStyle: percentStyle,
-            resetText: Self.resetText(for: primary, style: input.resetTimeDisplayStyle, now: input.now),
+            resetText: Self.quotaResetText(for: primary, input: input),
             warningMarkerPercents: Self.warningMarkerPercents(
                 thresholds: input.quotaWarningThresholds[
                     input.provider == .cursor && input.snapshot
@@ -1169,7 +1177,7 @@ extension UsageMenuCardView.Model {
                 showUsed: input.usageBarsShowUsed)
         }
         let menuCard = Self.menuCardPresentation(for: input.provider)
-        var weeklyResetText = Self.resetText(for: weekly, style: input.resetTimeDisplayStyle, now: input.now)
+        var weeklyResetText = Self.quotaResetText(for: weekly, input: input)
         var weeklyDetailText: String?
         if menuCard.showsSecondaryBalanceDescription, let detail = Self.nonEmptyResetDescription(weekly) {
             weeklyDetailText = detail

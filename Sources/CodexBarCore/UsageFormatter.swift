@@ -94,7 +94,14 @@ public enum UsageFormatter {
     }
 
     public static func resetCountdownDescription(from date: Date, now: Date = .init()) -> String {
-        self.countdownDescription(from: date, now: now, relative: true)
+        self.countdownDescription(from: date, now: now, relative: true, estimated: false)
+    }
+
+    package static func estimatedResetCountdownDescription(
+        from date: Date,
+        now: Date = .init()) -> String
+    {
+        self.countdownDescription(from: date, now: now, relative: true, estimated: true)
     }
 
     /// The countdown without a leading preposition, for sentences that supply their own ("Runs out in %@").
@@ -102,31 +109,38 @@ public enum UsageFormatter {
         self.countdownDescription(from: date, now: now, relative: false)
     }
 
-    private static func countdownDescription(from date: Date, now: Date, relative: Bool) -> String {
+    private static func countdownDescription(
+        from date: Date,
+        now: Date,
+        relative: Bool,
+        estimated: Bool = false) -> String
+    {
         guard let totalMinutes = self.resetCountdownMinutes(from: date, now: now) else {
             return self.localized("Unknown")
         }
-        if totalMinutes == 0 { return relative ? self.localized("now") : "now" }
+        // Inferred resets mark the duration, keeping the preposition ("in ~2h", "~now") readable.
+        let marker = relative && estimated ? "~" : ""
+        if totalMinutes == 0 { return relative ? marker + self.localized("now") : "now" }
         let days = totalMinutes / (24 * 60)
         let hours = (totalMinutes / 60) % 24
         let minutes = totalMinutes % 60
         let prefix = relative ? "in " : ""
 
         if days > 0 {
-            if hours > 0 { return self.localized("\(prefix)%@d %@h", "\(days)", "\(hours)") }
+            if hours > 0 { return self.localized("\(prefix)%@d %@h", "\(marker)\(days)", "\(hours)") }
             if minutes > 0 {
                 guard relative else {
                     return "\(self.localized("%@d", "\(days)")) \(self.localized("%@m", "\(minutes)"))"
                 }
-                return self.localized("in %@d %@m", "\(days)", "\(minutes)")
+                return self.localized("in %@d %@m", "\(marker)\(days)", "\(minutes)")
             }
-            return self.localized("\(prefix)%@d", "\(days)")
+            return self.localized("\(prefix)%@d", "\(marker)\(days)")
         }
         if hours > 0 {
-            if minutes > 0 { return self.localized("\(prefix)%@h %@m", "\(hours)", "\(minutes)") }
-            return self.localized("\(prefix)%@h", "\(hours)")
+            if minutes > 0 { return self.localized("\(prefix)%@h %@m", "\(marker)\(hours)", "\(minutes)") }
+            return self.localized("\(prefix)%@h", "\(marker)\(hours)")
         }
-        return self.localized("\(prefix)%@m", "\(totalMinutes)")
+        return self.localized("\(prefix)%@m", "\(marker)\(totalMinutes)")
     }
 
     private static func resetCountdownMinutes(from date: Date, now: Date) -> Int? {
@@ -160,18 +174,38 @@ public enum UsageFormatter {
         style: ResetTimeDisplayStyle,
         now: Date = .init()) -> String?
     {
+        self.formatResetLine(for: window, style: style, now: now, estimated: false)
+    }
+
+    package static func estimatedResetLine(
+        for window: RateWindow,
+        style: ResetTimeDisplayStyle,
+        now: Date = .init()) -> String?
+    {
+        self.formatResetLine(for: window, style: style, now: now, estimated: true)
+    }
+
+    private static func formatResetLine(
+        for window: RateWindow,
+        style: ResetTimeDisplayStyle,
+        now: Date,
+        estimated: Bool) -> String?
+    {
         if let date = window.resetsAt, self.resetCountdownMinutes(from: date, now: now) != nil {
+            let prefix = estimated ? "~" : ""
             if style != .absolute {
                 let duration = self.resetCountdownDuration(from: date, now: now)
                 if duration == "now" {
-                    return self.localized("Resets now")
+                    return estimated
+                        ? self.localized("Resets %@", prefix + self.localized("now"))
+                        : self.localized("Resets now")
                 }
-                let countdown = self.localized("Resets in %@", duration)
+                let countdown = self.localized("Resets in %@", prefix + duration)
                 guard style == .combined else { return countdown }
                 return "\(countdown) (\(self.resetDescription(from: date, now: now)))"
             }
             let text = self.resetDescription(from: date, now: now)
-            return self.localized("Resets %@", text)
+            return self.localized("Resets %@", prefix + text)
         }
 
         if let desc = window.resetDescription {

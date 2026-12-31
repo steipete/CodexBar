@@ -30,6 +30,7 @@ struct CLICardModel: Sendable, Equatable {
     var isActive = false
     var usesLastKnownUsage = false
     var accountProblem: String?
+    var warning: String?
     let infoLines: [String]
     let metrics: [CLICardMetric]
     let extraLines: [String]
@@ -55,6 +56,7 @@ struct CLICardBuildInput: Sendable {
     let source: String
     let status: ProviderStatusPayload?
     let notes: [String]
+    var diagnostic: String?
     let useColor: Bool
     let resetStyle: ResetTimeDisplayStyle
     let weeklyWorkDays: Int?
@@ -139,6 +141,9 @@ struct CLICardsRenderer {
             weeklyWorkDays: input.weeklyWorkDays,
             notes: input.notes)
         let brief = layout == .brief
+        // Provider-specific by design: OpenCode Go's rejected-key diagnostic includes recovery guidance.
+        // Keep key recovery instructions visible in brief cards and wrap them on narrow terminals.
+        let warning = provider == .opencodego ? input.diagnostic : nil
         let metrics = CLIRenderer.collectCardMetrics(
             provider: provider,
             snapshot: snapshot,
@@ -151,11 +156,12 @@ struct CLICardsRenderer {
             sourceLabel: Self.normalizedSourceLabel(input.source),
             planBadge: CLIRenderer.planBadgeText(provider: provider, snapshot: snapshot),
             accountLine: snapshot.accountEmail(for: provider),
+            warning: warning,
             infoLines: brief ? [] : CLIRenderer.collectCardInfoLines(
                 provider: provider,
                 snapshot: snapshot,
                 credits: input.credits,
-                notes: input.notes,
+                notes: input.notes.filter { $0 != warning },
                 useColor: input.useColor,
                 now: input.now),
             metrics: metrics,
@@ -292,6 +298,7 @@ struct CLICardsRenderer {
         }
 
         wrapped(card.accountProblem)
+        wrapped(card.warning)
         lines.append(contentsOf: card.infoLines.map(self.detailLine))
         for (index, metric) in card.metrics.enumerated() {
             if index > 0 || !card.infoLines.isEmpty {
