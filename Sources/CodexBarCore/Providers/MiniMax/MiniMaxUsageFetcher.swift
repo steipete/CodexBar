@@ -3,6 +3,11 @@ import Foundation
 import FoundationNetworking
 #endif
 
+package struct MiniMaxBillingRejectedError: Error, Sendable {
+    package let snapshot: MiniMaxUsageSnapshot
+    package let statusCode: Int
+}
+
 public struct MiniMaxUsageFetcher: Sendable {
     static let log = CodexBarLog.logger(LogCategories.provider(.minimax, scope: "usage"))
     private static let billingHistoryLimit = 100
@@ -19,25 +24,22 @@ public struct MiniMaxUsageFetcher: Sendable {
         case forbidden
     }
 
+    private enum BillingAuthError: Error {
+        case rejected(statusCode: Int)
+    }
+
     private static func terminalPermissionDenial(classify: Bool) -> Error {
         if classify {
             return ProviderFetchClassifiedError(
                 kind: .permissionDenied,
-                message: MiniMaxUsageError.invalidCredentials.localizedDescription)
+                message: "MiniMax denied access to Coding Plan usage (HTTP 403). " +
+                    "Check your Coding Plan access in your MiniMax account.")
         }
         return MiniMaxUsageError.invalidCredentials
     }
 
     private static func responseConfirmsInvalidCredentials(_ data: Data) -> Bool {
-        guard !data.isEmpty,
-              let payload = try? MiniMaxUsageParser.decodePayload(data: data)
-        else { return false }
-        let baseResponse = payload.data.baseResp ?? payload.baseResp
-        guard let status = baseResponse?.statusCode, status != 0 else { return false }
-        let message = baseResponse?.statusMessage ?? ""
-        let lower = message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return status == 1004 || lower == "invalid api key" || lower.contains("cookie") ||
-            lower.contains("log in") || lower.contains("login")
+        MiniMaxUsageParser.classifyBaseResponseError(data: data) == .invalidCredentials
     }
 
     public static func fetchUsage(
@@ -94,6 +96,7 @@ public struct MiniMaxUsageFetcher: Sendable {
             return try await self.attachingBillingIfAvailable(
                 to: snapshot,
                 context: context,
+                classifyPermissionDenial: classifyPermissionDenial,
                 now: now)
         } catch is PermissionDeniedError {
             throw self.terminalPermissionDenial(classify: classifyPermissionDenial)
@@ -179,11 +182,18 @@ public struct MiniMaxUsageFetcher: Sendable {
             } catch {
                 if self.isCancellationError(error) { throw error }
                 try Task.checkCancellation()
-                // Preserve the original global rejection so the fetch pipeline can fall back to web.
-                Self.log.debug("MiniMax China mainland retry failed, preserving global rejection")
                 if firstError is PermissionDeniedError {
+                    if error as? MiniMaxUsageError == .invalidCredentials
+                        || (error as? any ProviderAuthenticationFailure)?.isAuthenticationFailure == true
+                    {
+                        throw error
+                    }
+                    // Preserve the original global rejection so the fetch pipeline can fall back to web.
+                    Self.log.debug("MiniMax China mainland retry failed, preserving global rejection")
                     throw self.terminalPermissionDenial(classify: classifyPermissionDenial)
                 }
+                // Preserve the original global rejection so the fetch pipeline can fall back to web.
+                Self.log.debug("MiniMax China mainland retry failed, preserving global rejection")
                 throw MiniMaxUsageError.invalidCredentials
             }
         } catch is PermissionDeniedError {
@@ -441,6 +451,7 @@ public struct MiniMaxUsageFetcher: Sendable {
     private static func attachingBillingIfAvailable(
         to snapshot: MiniMaxUsageSnapshot,
         context: WebFetchContext,
+        classifyPermissionDenial: Bool,
         now: Date) async throws -> MiniMaxUsageSnapshot
     {
         do {
@@ -450,9 +461,10 @@ public struct MiniMaxUsageFetcher: Sendable {
             throw CancellationError()
         } catch let error as URLError where error.code == .cancelled {
             throw error
-        } catch PermissionDeniedError.forbidden where context.authorizationToken != nil {
-            throw PermissionDeniedError.forbidden
-        } catch MiniMaxUsageError.invalidCredentials where context.authorizationToken != nil {
+        } catch let BillingAuthError.rejected(statusCode) where context.authorizationToken != nil {
+            if classifyPermissionDenial {
+                throw MiniMaxBillingRejectedError(snapshot: snapshot, statusCode: statusCode)
+            }
             throw MiniMaxUsageError.invalidCredentials
         } catch {
             Self.log.debug("MiniMax billing history unavailable: \(error.localizedDescription)")
@@ -474,14 +486,8 @@ public struct MiniMaxUsageFetcher: Sendable {
             guard response.statusCode == 200 else {
                 let body = String(data: response.data, encoding: .utf8) ?? ""
                 Self.log.debug("MiniMax billing history returned \(response.statusCode): \(body)")
-                if response.statusCode == 401 {
-                    throw MiniMaxUsageError.invalidCredentials
-                }
-                if response.statusCode == 403 {
-                    if self.responseConfirmsInvalidCredentials(response.data) {
-                        throw MiniMaxUsageError.invalidCredentials
-                    }
-                    throw PermissionDeniedError.forbidden
+                if response.statusCode == 401 || response.statusCode == 403 {
+                    throw BillingAuthError.rejected(statusCode: response.statusCode)
                 }
                 throw MiniMaxUsageError.apiError("HTTP \(response.statusCode)")
             }
@@ -724,6 +730,34 @@ struct MiniMaxComboCard: Decodable {
     let title: String?
 }
 
+struct MiniMaxBaseRespEnvelope: Decodable {
+    struct NestedData: Decodable {
+        let baseResp: MiniMaxBaseResponse?
+
+        private enum CodingKeys: String, CodingKey {
+            case baseResp = "base_resp"
+        }
+    }
+
+    let baseResp: MiniMaxBaseResponse?
+    let data: NestedData?
+
+    var effectiveBaseResp: MiniMaxBaseResponse? {
+        self.data?.baseResp ?? self.baseResp
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case baseResp = "base_resp"
+        case data
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.baseResp = try container.decodeIfPresent(MiniMaxBaseResponse.self, forKey: .baseResp)
+        self.data = try? container.decodeIfPresent(NestedData.self, forKey: .data)
+    }
+}
+
 struct MiniMaxBaseResponse: Decodable {
     let statusCode: Int?
     let statusMessage: String?
@@ -781,6 +815,25 @@ struct MiniMaxServiceItem: Decodable {
 }
 
 enum MiniMaxUsageParser {
+    static func classifyBaseResponseError(_ baseResponse: MiniMaxBaseResponse?) -> MiniMaxUsageError? {
+        guard let status = baseResponse?.statusCode, status != 0 else { return nil }
+        let message = baseResponse?.statusMessage ?? "status_code \(status)"
+        let lower = message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if status == 1004 || lower == "invalid api key" || lower.contains("cookie") ||
+            lower.contains("log in") || lower.contains("login")
+        {
+            return .invalidCredentials
+        }
+        return .apiError(message)
+    }
+
+    static func classifyBaseResponseError(data: Data) -> MiniMaxUsageError? {
+        guard !data.isEmpty,
+              let envelope = try? JSONDecoder().decode(MiniMaxBaseRespEnvelope.self, from: data)
+        else { return nil }
+        return self.classifyBaseResponseError(envelope.effectiveBaseResp)
+    }
+
     static func decodePayload(data: Data) throws -> MiniMaxCodingPlanPayload {
         try JSONDecoder().decode(MiniMaxCodingPlanPayload.self, from: data)
     }
@@ -799,6 +852,10 @@ enum MiniMaxUsageParser {
         } catch {
             // Log multi-service parsing failure but continue to single-service parsing
             MiniMaxUsageFetcher.log.debug("MiniMax multi-service parsing failed: \(error.localizedDescription)")
+        }
+
+        if let error = self.classifyBaseResponseError(data: data) {
+            throw error
         }
 
         let payload = try self.decodePayload(data: data)
@@ -835,16 +892,8 @@ enum MiniMaxUsageParser {
         payload: MiniMaxCodingPlanPayload,
         now: Date = Date()) throws -> MiniMaxUsageSnapshot
     {
-        let baseResponse = payload.data.baseResp ?? payload.baseResp
-        if let status = baseResponse?.statusCode, status != 0 {
-            let message = baseResponse?.statusMessage ?? "status_code \(status)"
-            let lower = message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if status == 1004 || lower == "invalid api key" || lower.contains("cookie") ||
-                lower.contains("log in") || lower.contains("login")
-            {
-                throw MiniMaxUsageError.invalidCredentials
-            }
-            throw MiniMaxUsageError.apiError(message)
+        if let error = self.classifyBaseResponseError(payload.data.baseResp ?? payload.baseResp) {
+            throw error
         }
 
         guard let first = payload.data.modelRemains.first?.interval else {

@@ -324,11 +324,17 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
         }
     }
 
+    private static func isSuccessHTTPStatus(_ statusCode: Int?) -> Bool {
+        guard let statusCode else { return false }
+        return (200..<300).contains(statusCode)
+    }
+
     private static func shouldAttemptRecovery(_ failure: StepFunStructuredUsageError) -> Bool {
-        if self.isExplicitCredentialRejection(failure)
-            || failure.httpStatusCode == 403
-            || failure.providerCode == 403
-        {
+        if self.isExplicitCredentialRejection(failure) || failure.httpStatusCode == 403 {
+            return true
+        }
+        guard self.isSuccessHTTPStatus(failure.httpStatusCode) else { return false }
+        if failure.providerCode == 403 {
             return true
         }
         guard case let .apiError(message) = failure.underlying else { return false }
@@ -342,7 +348,10 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
     }
 
     private static func isExplicitCredentialRejection(_ failure: StepFunStructuredUsageError) -> Bool {
-        failure.httpStatusCode == 401 || failure.providerCode == 401
+        if failure.httpStatusCode == 401 {
+            return true
+        }
+        return self.isSuccessHTTPStatus(failure.httpStatusCode) && failure.providerCode == 401
     }
 }
 

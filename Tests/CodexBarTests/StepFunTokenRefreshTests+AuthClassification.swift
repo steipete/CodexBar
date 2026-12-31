@@ -231,6 +231,76 @@ extension StepFunTokenRefreshTests {
         }
     }
 
+    @Test
+    func `HTTP 500 carrying provider code 401 stays non auth on sign in and quota without recovery`() async throws {
+        defer { CookieHeaderCache.clear(provider: .stepfun) }
+
+        // 1. SignInByPassword HTTP 500 with {"code": 401} -> non-auth loginFailed
+        try await self.withStubProtocol { _ in
+            StepFunStubURLProtocol.handler = Self.passwordFlowHandler(
+                signIn: { request in
+                    Self.jsonResponse(for: request, statusCode: 500, body: #"{"code":401,"message":"upstream error"}"#)
+                })
+
+            let context = self.makeContext(
+                settings: .make(stepfun: .init(
+                    cookieSource: .auto,
+                    username: "user@example.invalid",
+                    password: "fixture-password")))
+
+            do {
+                _ = try await StepFunWebFetchStrategy().fetch(context)
+                Issue.record("Expected StepFun SignInByPassword HTTP 500 to throw")
+            } catch let error as StepFunUsageError {
+                guard case .loginFailed = error else {
+                    Issue.record("Expected StepFunUsageError.loginFailed, got \(error)")
+                    return
+                }
+                #expect(!ProviderCredentialFailure.isAuthenticationFailure(error))
+            } catch {
+                Issue.record("Expected non-auth StepFunUsageError.loginFailed, got \(error)")
+            }
+        }
+
+        // 2. QueryStepPlanRateLimit HTTP 500 with {"code": 401} -> non-auth apiError, zero recovery attempts
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.contains("QueryStepPlanRateLimit") {
+                    _ = recorder.recordUsageCall()
+                    return Self.jsonResponse(
+                        for: request,
+                        statusCode: 500,
+                        body: #"{"code":401,"message":"server error"}"#)
+                }
+                if path.contains("RefreshToken") {
+                    recorder.recordRefreshCall()
+                    return Self.jsonResponse(for: request, statusCode: 500, body: #"{"error":"unexpected"}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(
+                    cookieSource: .manual,
+                    manualToken: "old-access...old-refresh"))
+            let context = self.makeContext(settings: settings)
+
+            do {
+                _ = try await StepFunWebFetchStrategy().fetch(context)
+                Issue.record("Expected StepFun quota HTTP 500 with code 401 to throw")
+            } catch let StepFunUsageError.apiError(message) {
+                #expect(message.contains("HTTP 500"))
+                #expect(!ProviderCredentialFailure.isAuthenticationFailure(StepFunUsageError.apiError(message)))
+            } catch {
+                Issue.record("Expected non-auth StepFunUsageError.apiError, got \(error)")
+            }
+
+            #expect(recorder.usageCallCount == 1)
+            #expect(recorder.refreshCallCount == 0)
+        }
+    }
+
     nonisolated static func passwordFlowHandler(
         includeIngress: Bool = true,
         signIn: (@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))? = nil,
