@@ -18,7 +18,7 @@ struct FireworksNexusProviderTests {
         #expect(descriptor.fetchPlan.sourceModes == [.auto, .api])
         #expect(descriptor.presentation.optionalDetails.hiddenTitlesWithoutOptionalUsage == ["Extra usage"])
         #expect(descriptor.presentation.menuBarLayoutPrimaryLabel == "Session")
-        #expect(descriptor.presentation.menuBarLayoutSecondaryLabel == "Monthly")
+        #expect(descriptor.presentation.menuBarLayoutSecondaryLabel == "Plan")
         #expect(ProviderUsageItemID.detailSection("Extra usage").requiresOptionalUsage(for: .fireworks_nexus))
         #expect(!ProviderUsageItemID.detailSection("Nexus plan").requiresOptionalUsage(for: .fireworks_nexus))
         #expect(!descriptor.tokenCost.supportsTokenCost)
@@ -141,5 +141,20 @@ struct FireworksNexusProviderTests {
             now: now)
         #expect(labels.primary == "Session")
         #expect(labels.secondary == "Monthly")
+        #expect(MenuBarPercentWindowPreference.weekly.label(for: .fireworks_nexus, snapshot: snapshot) == "Plan")
+        let trialSnapshot = UsageSnapshot(
+            primary: snapshot.primary,
+            secondary: RateWindow(
+                usedPercent: 48.87,
+                windowMinutes: 11520,
+                resetsAt: nil,
+                resetDescription: nil,
+                title: "Trial"),
+            updatedAt: now)
+        #expect(presentation.rateWindowLabels(
+            metadata: FireworksNexusProviderDescriptor.descriptor.metadata,
+            snapshot: trialSnapshot,
+            now: now).secondary == "Trial")
+        #expect(MenuBarPercentWindowPreference.weekly.label(for: .fireworks_nexus, snapshot: trialSnapshot) == "Plan")
     }
 }

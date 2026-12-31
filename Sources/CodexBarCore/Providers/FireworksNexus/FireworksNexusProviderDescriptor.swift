@@ -47,7 +47,7 @@ public enum FireworksNexusProviderDescriptor {
             },
             usesSemanticQuotaWarnings: true,
             menuBarLayoutPrimaryLabel: "Session",
-            menuBarLayoutSecondaryLabel: "Monthly",
+            menuBarLayoutSecondaryLabel: "Plan",
             optionalDetails: ProviderOptionalDetailsPresentation(hiddenTitlesWithoutOptionalUsage: ["Extra usage"])),
         timeout: 45,
         scriptSettings: { _ in

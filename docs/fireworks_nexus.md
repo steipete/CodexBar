@@ -43,8 +43,9 @@ Window lengths come from each window's `startTime` and `endTime`. When the in-fo
 `passEndTime`, the longer allowance is labeled **Trial** and its `passEndTime` is reported as the subscription expiry
 instead of a monthly renewal; a paid `currentPeriodEndTime` reports renewal (or expiry for a `CANCELING` plan). If the
 optional plan metadata is unavailable or malformed, the measured usage windows still render with the default
-**Monthly** label. The API reports percentages only; the snapshot declares `percentOnly` confidence and does not
-invent dollar allowances. The account ID, user ID, and email stay in memory for URL construction and are never
+**Monthly** label. The macOS menu-bar selector uses the stable label **Plan** for this allowance while the usage
+card keeps **Trial** or **Monthly**. The API reports percentages only; the snapshot declares `percentOnly` confidence
+and does not invent dollar allowances. The account ID, user ID, and email stay in memory for URL construction and are never
 displayed, logged, or included in errors. Server response bodies are not echoed in error messages.
 
 Without a saved or environment key, the CLI reports `Set a Nexus API key in Settings or FIREWORKS_NEXUS_API_KEY.`
