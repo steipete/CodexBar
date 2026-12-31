@@ -325,7 +325,9 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
     });
     process.setChildProcessModifier([] { ::setsid(); });
     process.start(command.first(), command.mid(1));
-    deadline->start(60000);
+    const bool extendedUsageDeadline = !cost &&
+        QStringList{"fireworks_nexus", "enabled", "all", "both"}.contains(m_currentProvider);
+    deadline->start(extendedUsageDeadline ? 145000 : 60000);
     emit changed();
 }
 

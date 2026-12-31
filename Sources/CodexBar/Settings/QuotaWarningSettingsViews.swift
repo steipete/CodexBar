@@ -100,8 +100,7 @@ struct ProviderQuotaWarningSettingsView: View {
             return window.localizedCapitalizedDisplayName
         case .weekly:
             guard self.provider == .fireworks_nexus else { return window.localizedCapitalizedDisplayName }
-            let weeklyLabel = ProviderDescriptorRegistry.descriptor(for: self.provider).metadata.weeklyLabel
-            return weeklyLabel.isEmpty ? window.localizedCapitalizedDisplayName : L(weeklyLabel)
+            return L("Plan")
         }
     }
 

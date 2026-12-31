@@ -61,7 +61,7 @@ struct FireworksNexusQuotaWarningTests {
     }
 
     @Test
-    func `Nexus quota warning settings name the Monthly lane but keep the weekly key`() {
+    func `Nexus quota warning settings name the Plan lane but keep the weekly key`() {
         let settings = testSettingsStore(suiteName: "nexus-plan-settings-labels")
         defer { settings.configFileWatcher?.stop() }
         settings.quotaWarningNotificationsEnabled = true
@@ -74,7 +74,7 @@ struct FireworksNexusQuotaWarningTests {
         CodexBarLocalizationOverride.$appLanguage.withValue("en") {
             let view = ProviderQuotaWarningSettingsView(provider: .fireworks_nexus, settings: settings)
             #expect(view.windowDisplayName(.session) == "Session")
-            #expect(view.windowDisplayName(.weekly) == "Monthly")
+            #expect(view.windowDisplayName(.weekly) == "Plan")
             #expect(view.overrideMode(for: .weekly) == .custom)
             #expect(ProviderQuotaWarningSettingsView(provider: .codex, settings: settings)
                 .windowDisplayName(.weekly) == "Weekly")
