@@ -16,8 +16,15 @@ Kiro reuses `kiro-cli` authentication for API usage reads and CLI fallback. The 
 1) **`GetUsageLimits` API** (preferred)
    - A positive plan allowance without unseparated bonus spend supplies credits, resets, and overage
      without starting `/usage` or `/context` chats. Identity still comes only from `kiro-cli whoami`.
-     The API does not supply the CLI plan label or context breakdown; these snapshots use the label
-     `Kiro` and omit context details.
+     The plan label comes from `subscriptionInfo.subscriptionTitle`, or is `Kiro` when that is missing.
+     The API does not supply the context breakdown, so these snapshots omit context details.
+   - For [credit pooling](https://kiro.dev/docs/enterprise/credit-pooling/), the member's own `CREDIT` entry has the
+     `dimensionType` `NON_POOLED`. The organization's balance can be listed beside it as `POOLED` and is ignored.
+     A member without an individual limit has no limit there, 0, or the stand-in value
+     [999999](https://kiro.dev/docs/enterprise/monitor-and-track/user-activity/csv/). Unless there is unseparated bonus
+     spend, that supplies the credits used and the reset date without a total. A real limit in either `usageLimit` or
+     `usageLimitWithPrecision` wins over 0 and 999999. An unreadable limit, or a missing one on any other plan, falls
+     back to the CLI.
    - Endpoint follows the CLI profile ARN: US East uses `POST https://codewhisperer.us-east-1.amazonaws.com/`;
      Frankfurt uses `POST https://q.eu-central-1.amazonaws.com/`. Invalid or unsupported profile ARNs skip the API.
      Header `X-Amz-Target: AmazonCodeWhispererService.GetUsageLimits`, body `{"profileArn": ...}`.
@@ -30,10 +37,10 @@ Kiro reuses `kiro-cli` authentication for API usage reads and CLI fallback. The 
      - `state` key `api.codewhisperer.profile` → `arn` when the profile row exists
    - Regional endpoints follow [AWS profile-region routing](https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/firewall.html), independently of the IAM Identity Center authentication region.
    - This is the existing private CLI service/state contract, not a documented public Kiro API.
-     Missing credentials, API failures, nonpositive allowances, or combined bonus totals fall back to the CLI.
-     An unavailable API is retried after the CLI attempt, which may refresh its token. Only usable plan
-     metrics replace a failed CLI report; otherwise the original error remains. Login failures and cancellation
-     are preserved.
+     Missing credentials, API failures, nonpositive allowances outside a credit pool, or combined bonus totals fall
+     back to the CLI. An unavailable API is retried after the CLI attempt, which may refresh its token. Only usable plan
+     metrics or a pool member's credits used replace a failed CLI report; otherwise the original error remains.
+     Login failures and cancellation are preserved.
    - The API also carries overage allowance and consumption that the CLI omits for organization accounts.
      Ambiguous bonus totals can enrich a successful CLI report's overage data without replacing its plan gauge.
 
@@ -84,8 +91,8 @@ the chat loop, not browser authentication; the preflight contains offline backgr
   - Omitted, along with numeric plan-credit rows, when a managed report or breakdown summary withholds
     metrics and usable API enrichment is unavailable. The plan name remains visible. Bonus-inclusive API
     totals and zero allowances do not replace the CLI plan metrics or invent a missing plan gauge.
-  - Also omitted for [credit pooling](https://kiro.dev/docs/enterprise/credit-pooling/) without a usage limit. The CLI
-    then prints `Credits (0.22 used)` with no total, and the details show the credits used and the reset date.
+  - Also omitted for credit pooling without an individual limit. The API then reports no limit and the CLI prints
+    `Credits (0.22 used)` with no total, and the details show the credits used and the reset date.
   - `usedPercent`: extracted from `███...█ X%` pattern, or `planUsed / planLimit` when the API answered.
   - `resetsAt`: parsed from `resets on MM/DD` (assumes current or next year), or `nextDateReset` from the API.
   - `windowMinutes`: the monthly sentinel when a reset date is known, so the gauge gets calendar-month pace,

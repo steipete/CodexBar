@@ -21,7 +21,7 @@ public struct KiroUsageSnapshot: Sendable {
     /// False when the CLI reports a plan but withholds its credit metrics.
     public private(set) var hasUsageMetrics: Bool
     /// Credits used on a plan that reports no total, such as an organization's credit pool without a usage limit.
-    public let creditsUsedWithoutTotal: Double?
+    public private(set) var creditsUsedWithoutTotal: Double?
     public let bonusCreditsUsed: Double?
     public let bonusCreditsTotal: Double?
     public let bonusExpiryDays: Int?
@@ -90,6 +90,8 @@ public struct KiroUsageSnapshot: Sendable {
             snapshot.creditsTotal = usageLimits.planLimit
             snapshot.creditsPercent = (usageLimits.planUsed / usageLimits.planLimit) * 100
             snapshot.hasUsageMetrics = true
+        } else if let creditsUsedWithoutTotal = usageLimits.creditsUsedWithoutTotal {
+            snapshot.creditsUsedWithoutTotal = creditsUsedWithoutTotal
         }
         if let enabled = usageLimits.overageEnabled {
             snapshot.overagesStatus = enabled ? self.overagesStatus ?? "Enabled" : "Disabled"
@@ -1264,9 +1266,9 @@ extension KiroStatusProbe {
         _ limits: KiroUsageLimits?,
         account: KiroAccountInfo?) -> KiroUsageSnapshot?
     {
-        guard let limits, limits.hasPlanMetrics else { return nil }
+        guard let limits, limits.hasPlanMetrics || limits.creditsUsedWithoutTotal != nil else { return nil }
         return KiroUsageSnapshot(
-            planName: "Kiro",
+            planName: limits.planTitle?.nilIfEmpty ?? "Kiro",
             accountEmail: account?.email?.nilIfEmpty,
             authMethod: account?.authMethod?.nilIfEmpty,
             creditsUsed: 0,

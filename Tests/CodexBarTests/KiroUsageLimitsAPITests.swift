@@ -96,6 +96,110 @@ struct KiroUsageLimitsAPITests {
         }
     }
 
+    /// The answer for a credit pool member. The organization's own entry can be listed beside theirs.
+    static func creditPoolResponse(
+        member: String,
+        pool: String? = #""currentUsageWithPrecision":119.43,"usageLimitWithPrecision":84717"#) -> String
+    {
+        let entries = [("POOLED", pool), ("NON_POOLED", member)].compactMap { dimension, fields in
+            fields.map { #"{"resourceType":"CREDIT","dimensionType":"\#(dimension)",\#($0)}"# }
+        }
+        return """
+        {"nextDateReset":1.7987616E9,"overageConfiguration":{"overageStatus":"DISABLED"},
+         "subscriptionInfo":{"subscriptionTitle":"KIRO CREDIT POOLING","type":"KIRO_POOLING_SEAT"},
+         "usageBreakdownList":[\(entries.joined(separator: ","))]}
+        """
+    }
+
+    @Test(arguments: [
+        #""usageLimitWithPrecision":null"#,
+        #""usageLimitWithPrecision":0"#,
+        #""usageLimit":999999"#,
+        #""usageLimit":999999,"usageLimitWithPrecision":0"#,
+        #""usageLimit":"0""#,
+    ])
+    func `credit pool member without a limit reports only the credits used`(limit: String) throws {
+        let json = Self.creditPoolResponse(member: #""currentUsageWithPrecision":0.15,\#(limit)"#)
+        let limits = try KiroUsageLimitsAPI.parse(Data(json.utf8))
+        #expect(limits.creditsUsedWithoutTotal == 0.15)
+        #expect(!limits.hasPlanMetrics)
+    }
+
+    @Test(arguments: [
+        #""usageLimitWithPrecision":100"#,
+        #""usageLimit":100"#,
+        #""usageLimit":100,"usageLimitWithPrecision":0"#,
+        #""usageLimit":100,"usageLimitWithPrecision":999999"#,
+        #""usageLimit":100,"usageLimitWithPrecision":"n/a""#,
+    ])
+    func `credit pool member is measured against their own limit in either field`(limit: String) throws {
+        let json = Self.creditPoolResponse(member: #""currentUsage":5,\#(limit)"#)
+        let limits = try KiroUsageLimitsAPI.parse(Data(json.utf8))
+        #expect(limits.planLimit == 100)
+        #expect(limits.planUsed == 5)
+        #expect(limits.creditsUsedWithoutTotal == nil)
+    }
+
+    @Test(arguments: [
+        #"{"resourceType":"CREDIT","dimensionType":"POOLED","usageLimit":"0"}"#,
+        #"{"resourceType":"TOKEN","currentUsageWithPrecision":"7"}"#,
+        "null",
+    ])
+    func `unreadable entries of others do not discard the member's usage`(entry: String) throws {
+        let json = Self.creditPoolResponse(member: #""currentUsageWithPrecision":0.59"#, pool: nil)
+            .replacingOccurrences(of: #""usageBreakdownList":["#, with: #""usageBreakdownList":[\#(entry),"#)
+        #expect(try KiroUsageLimitsAPI.parse(Data(json.utf8)).creditsUsedWithoutTotal == 0.59)
+    }
+
+    @Test(arguments: [#""usageLimit":"n/a""#, #""usageLimit":999999,"usageLimitWithPrecision":"n/a""#])
+    func `unreadable limit of a credit pool member stays an error`(limit: String) {
+        let json = Self.creditPoolResponse(member: #""currentUsageWithPrecision":0.15,\#(limit)"#)
+        #expect(throws: KiroUsageLimitsError.self) {
+            try KiroUsageLimitsAPI.parse(Data(json.utf8))
+        }
+    }
+
+    @Test(arguments: [#""10000""#, #""n/a""#, "{}"])
+    func `older fields in another format do not discard the precise ones`(value: String) throws {
+        let json = Self.overageInUseResponse
+            .replacingOccurrences(of: #""currentUsage":13603,"#, with: #""currentUsage":\#(value),"#)
+            .replacingOccurrences(of: #""usageLimit":10000,"#, with: #""usageLimit":\#(value),"#)
+        #expect(json != Self.overageInUseResponse)
+        #expect(try KiroUsageLimitsAPI.parse(Data(json.utf8))
+            == KiroUsageLimitsAPI.parse(Data(Self.overageInUseResponse.utf8)))
+    }
+
+    @Test
+    func `credit entry with an unreadable dimension stays an error`() {
+        let json = Self.creditPoolResponse(member: #""currentUsageWithPrecision":0.59"#, pool: nil)
+            .replacingOccurrences(of: #""NON_POOLED""#, with: "1")
+        #expect(throws: KiroUsageLimitsError.self) {
+            try KiroUsageLimitsAPI.parse(Data(json.utf8))
+        }
+    }
+
+    @Test(arguments: [#""subscriptionInfo":[]"#, #""subscriptionInfo":{"subscriptionTitle":{}}"#])
+    func `unreadable plan title does not discard the usage`(subscription: String) throws {
+        let json = #"{\#(subscription),"nextDateReset":1.7987616E9,"usageBreakdownList":[{"resourceType":"CREDIT","#
+            + #""currentUsageWithPrecision":20,"usageLimitWithPrecision":50}]}"#
+        let limits = try KiroUsageLimitsAPI.parse(Data(json.utf8))
+        #expect(limits.planTitle == nil)
+        #expect(limits.planUsed == 20)
+        #expect(limits.planLimit == 50)
+    }
+
+    @Test(arguments: ["null", "0", "-1"])
+    func `missing or unusable limit outside a credit pool stays an error`(limit: String) {
+        let json = Self.overageInUseResponse
+            .replacingOccurrences(of: "\"usageLimit\":10000,", with: "\"usageLimit\":\(limit),")
+            .replacingOccurrences(
+                of: "\"usageLimitWithPrecision\":10000.0",
+                with: "\"usageLimitWithPrecision\":\(limit)")
+        #expect(throws: KiroUsageLimitsError.self) {
+            try KiroUsageLimitsAPI.parse(Data(json.utf8))
+        }
+    }
+
     @Test
     func `snapshot surfaces the overage window and charges against their ceilings`() throws {
         let limits = try KiroUsageLimitsAPI.parse(Data(Self.overageInUseResponse.utf8))

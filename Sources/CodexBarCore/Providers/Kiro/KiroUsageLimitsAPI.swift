@@ -27,6 +27,8 @@ public struct KiroUsageLimits: Equatable, Sendable {
     public let planLimit: Double
     /// Plan credits spent, excluding overage.
     public let planUsed: Double
+    /// Credits used by a credit pool member without an individual limit, whose `planLimit` is 0.
+    public let creditsUsedWithoutTotal: Double?
     /// Overage credits spent beyond the plan.
     public let overageUsed: Double
     /// Maximum overage credits the account may spend, or nil when overage is not enabled.
@@ -39,6 +41,8 @@ public struct KiroUsageLimits: Equatable, Sendable {
     public let overageRate: Double?
     public let currencyCode: String
     public let resetsAt: Date
+    /// The plan name the CLI prints, such as `KIRO POWER` or `KIRO CREDIT POOLING`.
+    public let planTitle: String?
     /// True when `bonuses[]` was non-empty, so plan usage cannot be split from bonus spend.
     public let hasUnseparatedBonus: Bool
     public let bonuses: [KiroBonusGrant]
@@ -46,6 +50,7 @@ public struct KiroUsageLimits: Equatable, Sendable {
     public init(
         planLimit: Double,
         planUsed: Double,
+        creditsUsedWithoutTotal: Double? = nil,
         overageUsed: Double,
         overageCap: Double?,
         overageEnabled: Bool? = nil,
@@ -53,11 +58,13 @@ public struct KiroUsageLimits: Equatable, Sendable {
         overageRate: Double?,
         currencyCode: String,
         resetsAt: Date,
+        planTitle: String? = nil,
         hasUnseparatedBonus: Bool = false,
         bonuses: [KiroBonusGrant] = [])
     {
         self.planLimit = planLimit
         self.planUsed = planUsed
+        self.creditsUsedWithoutTotal = creditsUsedWithoutTotal
         self.overageUsed = overageUsed
         self.overageCap = overageCap
         self.overageEnabled = overageEnabled
@@ -65,6 +72,7 @@ public struct KiroUsageLimits: Equatable, Sendable {
         self.overageRate = overageRate
         self.currencyCode = currencyCode
         self.resetsAt = resetsAt
+        self.planTitle = planTitle
         self.hasUnseparatedBonus = hasUnseparatedBonus || !bonuses.isEmpty
         self.bonuses = bonuses
     }
@@ -105,6 +113,11 @@ public enum KiroUsageLimitsAPI: Sendable {
     private static let target = "AmazonCodeWhispererService.GetUsageLimits"
     private static let contentType = "application/x-amz-json-1.0"
     private static let creditResource = "CREDIT"
+    /// The organization's balance, listed beside the `NON_POOLED` entry of a credit pool member.
+    private static let poolDimension = "POOLED"
+    private static let poolMemberDimension = "NON_POOLED"
+    /// Kiro's stand-in for "no individual limit": https://kiro.dev/docs/enterprise/monitor-and-track/user-activity/csv/
+    private static let noIndividualLimit: Double = 999_999
     private static let requestTimeout: TimeInterval = 10
     /// Plausible Unix seconds for a billing reset: 2001-09-09 through 2100-01-01. A value outside
     /// this range is a unit change, not a date — milliseconds would land far beyond any real reset.
@@ -227,8 +240,7 @@ public enum KiroUsageLimitsAPI: Sendable {
             throw KiroUsageLimitsError.parseError(error.localizedDescription)
         }
 
-        var credits = response.usageBreakdownList.lazy
-            .filter { $0.resourceType == self.creditResource }.makeIterator()
+        var credits = response.usageBreakdownList.lazy.compactMap(\.ownCredits).makeIterator()
         guard let credit = credits.next() else {
             throw KiroUsageLimitsError.parseError("no credit balance reported")
         }
@@ -238,8 +250,15 @@ public enum KiroUsageLimitsAPI: Sendable {
 
         // Validate each component rather than the sum: a negative one would otherwise hide inside a
         // positive total and produce an authoritative wrong percentage.
-        let planLimit = try self.usableCredits(credit.usageLimitWithPrecision, field: "plan limit")
-        let totalUsed = try self.usableCredits(credit.currentUsageWithPrecision, field: "usage")
+        let limits = [credit.usageLimitWithPrecision, credit.usageLimit].compactMap(\.?.value)
+        // Neither 0 nor the stand-in hides a real limit in the other field, and an unreadable one is not "no limit".
+        let ownLimit = limits.first { $0.isFinite && $0 != 0 && $0 != self.noIndividualLimit }
+            ?? limits.first { !$0.isFinite }
+        let hasNoLimit = ownLimit == nil
+            && (limits.contains(self.noIndividualLimit) || credit.dimensionType == self.poolMemberDimension)
+        let planLimit = try hasNoLimit ? 0 : self.usableCredits(ownLimit ?? limits.first, field: "plan limit")
+        let used = [credit.currentUsageWithPrecision, credit.currentUsage].compactMap(\.?.value)
+        let totalUsed = try self.usableCredits(used.first(where: \.isFinite), field: "usage")
         let overageUsed = try self.usableCredits(
             credit.currentOveragesWithPrecision ?? 0,
             field: "overage usage")
@@ -262,7 +281,7 @@ public enum KiroUsageLimitsAPI: Sendable {
             return KiroBonusGrant(source: source, used: used, total: total, expiresAt: self.resetDate(bonus.expiresAt))
         }
         // Bonus spend is folded into currentUsage, so planUsed can exceed the plan ceiling.
-        guard hasUnseparatedBonus || planUsed <= planLimit else {
+        guard hasUnseparatedBonus || hasNoLimit || planUsed <= planLimit else {
             throw KiroUsageLimitsError.parseError("plan usage exceeds plan limit")
         }
 
@@ -284,6 +303,7 @@ public enum KiroUsageLimitsAPI: Sendable {
         return KiroUsageLimits(
             planLimit: planLimit,
             planUsed: planUsed,
+            creditsUsedWithoutTotal: hasNoLimit && !hasUnseparatedBonus ? planUsed : nil,
             overageUsed: overageUsed,
             overageCap: overageCap,
             overageEnabled: overageEnabled,
@@ -291,12 +311,13 @@ public enum KiroUsageLimitsAPI: Sendable {
             overageRate: credit.overageRate.flatMap { $0.isFinite && $0 > 0 ? $0 : nil },
             currencyCode: credit.currency ?? "USD",
             resetsAt: resetsAt,
+            planTitle: response.subscriptionInfo?.subscriptionTitle,
             hasUnseparatedBonus: hasUnseparatedBonus,
             bonuses: bonuses)
     }
 
-    private static func usableCredits(_ value: Double, field: String) throws -> Double {
-        guard value.isFinite, value >= 0 else {
+    private static func usableCredits(_ value: Double?, field: String) throws -> Double {
+        guard let value, value.isFinite, value >= 0 else {
             throw KiroUsageLimitsError.parseError("no usable \(field)")
         }
         return value
@@ -322,15 +343,51 @@ public enum KiroUsageLimitsAPI: Sendable {
     // MARK: - Response shape
 
     private struct UsageLimitsResponse: Decodable {
-        let usageBreakdownList: [UsageBreakdown]
+        let usageBreakdownList: [UsageEntry]
         let overageConfiguration: OverageConfiguration?
+        let subscriptionInfo: SubscriptionInfo?
         let nextDateReset: Double?
     }
 
+    /// Reads the amounts of the user's own credits only, so no other entry can fail the whole answer.
+    private struct UsageEntry: Decodable {
+        let ownCredits: UsageBreakdown?
+
+        private enum CodingKeys: String, CodingKey {
+            case resourceType
+            case dimensionType
+        }
+
+        init(from decoder: any Decoder) throws {
+            guard let container = try? decoder.container(keyedBy: CodingKeys.self),
+                  (try? container.decode(String.self, forKey: .resourceType)) == KiroUsageLimitsAPI.creditResource,
+                  try container.decodeIfPresent(String.self, forKey: .dimensionType) != KiroUsageLimitsAPI.poolDimension
+            else {
+                self.ownCredits = nil
+                return
+            }
+            self.ownCredits = try UsageBreakdown(from: decoder)
+        }
+    }
+
+    /// Credits sent as a number or as text. NaN keeps an unreadable value apart from a missing one.
+    private struct Amount: Decodable {
+        let value: Double
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            self.value = (try? container.decode(Double.self))
+                ?? (try? container.decode(String.self)).flatMap(Double.init)
+                ?? .nan
+        }
+    }
+
     private struct UsageBreakdown: Decodable {
-        let resourceType: String
-        let currentUsageWithPrecision: Double
-        let usageLimitWithPrecision: Double
+        let dimensionType: String?
+        let currentUsage: Amount?
+        let currentUsageWithPrecision: Amount?
+        let usageLimit: Amount?
+        let usageLimitWithPrecision: Amount?
         let currentOveragesWithPrecision: Double?
         let overageCapWithPrecision: Double?
         let overageCharges: Double?
@@ -353,6 +410,20 @@ public enum KiroUsageLimitsAPI: Sendable {
 
     private struct OverageConfiguration: Decodable {
         let overageStatus: String
+    }
+
+    private struct SubscriptionInfo: Decodable {
+        let subscriptionTitle: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case subscriptionTitle
+        }
+
+        /// The title is only a label, so an unreadable one must not discard the usage.
+        init(from decoder: any Decoder) throws {
+            let container = try? decoder.container(keyedBy: CodingKeys.self)
+            self.subscriptionTitle = try? container?.decodeIfPresent(String.self, forKey: .subscriptionTitle)
+        }
     }
 
     // MARK: - CLI credentials
