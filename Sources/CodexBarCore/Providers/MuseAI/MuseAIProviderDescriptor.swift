@@ -14,6 +14,7 @@ public enum MuseAIProviderDescriptor {
         menuBarMetrics: ProviderMenuBarMetricCapabilities(supported: [.automatic, .primary]),
         // Paid plans report "2.8B tokens left" in resetDescription; show it beside the reset countdown.
         presentation: ProviderUsagePresentation(
+            quotaDetailSlots: [.primary],
             menuCard: ProviderMenuCardPresentation(showsPrimaryBalanceDescription: true)),
         webSource: .init(
             settingsSection: .init(MuseAIProviderSettingsKey.self, cookieSettings: CookieProviderSettings.self),

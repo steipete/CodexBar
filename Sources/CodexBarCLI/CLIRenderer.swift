@@ -97,13 +97,13 @@ enum CLIRenderer {
             // Text historically hides only synthetic primary windows. Cards hide all synthetic slots.
             guard let window, layout == nil || !window.isSyntheticPlaceholder else { continue }
             let named = NamedRateWindow(id: title, title: title, window: window)
-            windows.append(WindowRow(named: named, slot: slot, usesDetail: usesDetail))
+            let detail = usesDetail || descriptor.presentation.quotaDetailSlots.contains(slot)
+            windows.append(WindowRow(named: named, slot: slot, usesDetail: detail))
             if layout == .brief { return (windows, false) }
         }
         for extra in descriptor.presentation.extraRateWindows(snapshot: snapshot) {
-            let detail = layout == nil
-                ? descriptor.presentation.menuCard.extraRateWindowShowsResetDescriptionAsDetail(extra)
-                : usesDetail
+            let detail = descriptor.presentation.menuCard.extraRateWindowShowsResetDescriptionAsDetail(extra)
+                || (layout != nil && usesDetail)
             windows.append(WindowRow(named: extra, slot: nil, usesDetail: detail))
             if layout == .brief { break }
         }

@@ -16,6 +16,7 @@ public enum ZenMuxProviderDescriptor {
         presentation: ProviderUsagePresentation(
             costPresenter: { _ in ProviderCostPresentation(menuCardStyle: .payAsYouGoBalance) },
             primaryBindingQuotaLanes: [.secondary],
+            quotaDetailSlots: [.primary, .secondary],
             menuCard: ProviderMenuCardPresentation(
                 primaryDescriptionPlacement: .detailLeft,
                 hidesPrimaryResetWithoutDate: true)),
