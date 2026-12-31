@@ -82,9 +82,46 @@ struct KiroUsageRecoveryTests {
             try await KiroUsageLimitsAPI.fetch(databaseURL: database, transport: transport)
         }.fetch()
 
+        #expect(snapshot.displayPlanName == "Kiro Power")
         #expect(snapshot.creditsUsed == 10000)
         #expect(snapshot.creditsTotal == 10000)
         #expect(snapshot.accountEmail == "kiro@example.com")
+        #expect(await transport.requests().count == 1)
+        #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("usage.pipe").path))
+        #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("context.pipe").path))
+    }
+
+    @Test(arguments: [
+        "",
+        "\"usageLimit\":null,\"usageLimitWithPrecision\":null,",
+        "\"usageLimit\":999999,\"usageLimitWithPrecision\":999999.0,",
+    ], [false, true])
+    func `credit pool without a limit shows the plan and credits used without chats`(
+        memberLimit: String,
+        listsPool: Bool) async throws
+    {
+        let database = try KiroRegionalEnrichmentTests().makeDatabase(profileARN: nil)
+        defer { try? FileManager.default.removeItem(at: database.deletingLastPathComponent()) }
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let json = KiroUsageLimitsAPITests.creditPoolResponse(memberLimit: memberLimit, listsPool: listsPool)
+        let transport = ProviderHTTPTransportStub { request in
+            let requestURL = try #require(request.url)
+            let response = try #require(HTTPURLResponse(
+                url: requestURL, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (Data(json.utf8), response)
+        }
+        let usage = try await fixture.probe {
+            try await KiroUsageLimitsAPI.fetch(databaseURL: database, transport: transport)
+        }.fetch().toUsageSnapshot()
+
+        let creditsUsed = try #require(usage.detailRow(label: "Credits used"))
+        #expect(usage.primary == nil)
+        #expect(usage.detailRow(label: "Plan")?.value == "Kiro Credit Pooling")
+        #expect(creditsUsed.value == "0.15")
+        #expect(creditsUsed.secondaryValue != nil)
+        #expect(usage.detailRow(label: "Credits left") == nil)
+        #expect(usage.detailRow(label: "Credits total") == nil)
         #expect(await transport.requests().count == 1)
         #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("usage.pipe").path))
         #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("context.pipe").path))

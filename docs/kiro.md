@@ -16,8 +16,13 @@ Kiro reuses `kiro-cli` authentication for API usage reads and CLI fallback. The 
 1) **`GetUsageLimits` API** (preferred)
    - A positive plan allowance without unseparated bonus spend supplies credits, resets, and overage
      without starting `/usage` or `/context` chats. Identity still comes only from `kiro-cli whoami`.
-     The API does not supply the CLI plan label or context breakdown; these snapshots use the label
-     `Kiro` and omit context details.
+     The plan label comes from `subscriptionInfo.subscriptionTitle`, or is `Kiro` when that is missing.
+     The API does not supply the context breakdown, so these snapshots omit context details.
+   - For [credit pooling](https://kiro.dev/docs/enterprise/credit-pooling/), the member's own `CREDIT` entry has the
+     `dimensionType` `NON_POOLED`. The organization's balance can be listed beside it as `POOLED` and is ignored.
+     A member without an individual limit has no `usageLimit`, or the stand-in value
+     [999999](https://kiro.dev/docs/enterprise/monitor-and-track/user-activity/csv/). Both supply the credits used and
+     the reset date without a total. A missing limit on any other plan falls back to the CLI.
    - Endpoint follows the CLI profile ARN: US East uses `POST https://codewhisperer.us-east-1.amazonaws.com/`;
      Frankfurt uses `POST https://q.eu-central-1.amazonaws.com/`. Invalid or unsupported profile ARNs skip the API.
      Header `X-Amz-Target: AmazonCodeWhispererService.GetUsageLimits`, body `{"profileArn": ...}`.
@@ -84,8 +89,8 @@ the chat loop, not browser authentication; the preflight contains offline backgr
   - Omitted, along with numeric plan-credit rows, when a managed report or breakdown summary withholds
     metrics and usable API enrichment is unavailable. The plan name remains visible. Bonus-inclusive API
     totals and zero allowances do not replace the CLI plan metrics or invent a missing plan gauge.
-  - Also omitted for [credit pooling](https://kiro.dev/docs/enterprise/credit-pooling/) without a usage limit. The CLI
-    then prints `Credits (0.22 used)` with no total, and the details show the credits used and the reset date.
+  - Also omitted for credit pooling without an individual limit. The API then reports no limit and the CLI prints
+    `Credits (0.22 used)` with no total, and the details show the credits used and the reset date.
   - `usedPercent`: extracted from `███...█ X%` pattern, or `planUsed / planLimit` when the API answered.
   - `resetsAt`: parsed from `resets on MM/DD` (assumes current or next year), or `nextDateReset` from the API.
   - `windowMinutes`: the monthly sentinel when a reset date is known, so the gauge gets calendar-month pace,

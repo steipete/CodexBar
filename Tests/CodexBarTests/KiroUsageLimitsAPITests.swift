@@ -96,6 +96,39 @@ struct KiroUsageLimitsAPITests {
         }
     }
 
+    /// The answer for a credit pool member. The organization's own balance can be listed beside theirs.
+    static func creditPoolResponse(memberLimit: String, listsPool: Bool = true) -> String {
+        let pool = """
+        {"resourceType":"CREDIT","dimensionType":"POOLED","currentUsage":101,"currentUsageWithPrecision":101.51,
+         "usageLimit":1500,"usageLimitWithPrecision":1500.0,"bonuses":[]},
+        """
+        return """
+        {"nextDateReset":1.7987616E9,"overageConfiguration":{"overageStatus":"DISABLED"},
+         "subscriptionInfo":{"subscriptionTitle":"KIRO CREDIT POOLING","type":"KIRO_POOLING_SEAT"},
+         "usageBreakdownList":[\(listsPool ? pool : "")
+          {"resourceType":"CREDIT","dimensionType":"NON_POOLED","currentUsage":0,"currentUsageWithPrecision":0.15,
+           \(memberLimit)"bonuses":[]}]}
+        """
+    }
+
+    @Test
+    func `credit pool member with a limit is measured against their own limit`() throws {
+        let json = Self.creditPoolResponse(memberLimit: "\"usageLimit\":100,\"usageLimitWithPrecision\":100.0,")
+        let limits = try KiroUsageLimitsAPI.parse(Data(json.utf8))
+        #expect(limits.planLimit == 100)
+        #expect(limits.planUsed == 0.15)
+    }
+
+    @Test
+    func `missing limit outside a credit pool stays an error`() {
+        let json = Self.overageInUseResponse
+            .replacingOccurrences(of: "\"usageLimit\":10000,", with: "\"usageLimit\":null,")
+            .replacingOccurrences(of: "\"usageLimitWithPrecision\":10000.0", with: "\"usageLimitWithPrecision\":null")
+        #expect(throws: KiroUsageLimitsError.self) {
+            try KiroUsageLimitsAPI.parse(Data(json.utf8))
+        }
+    }
+
     @Test
     func `snapshot surfaces the overage window and charges against their ceilings`() throws {
         let limits = try KiroUsageLimitsAPI.parse(Data(Self.overageInUseResponse.utf8))
