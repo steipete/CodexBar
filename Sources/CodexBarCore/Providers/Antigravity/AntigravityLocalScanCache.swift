@@ -17,6 +17,20 @@ extension AntigravityLocalReader {
                 return nil
             }
         }
+
+        func matchesPersisted(_ prior: Self, at url: URL) -> Bool {
+            if self == prior { return true }
+            guard CostUsageClaudeFileStamp.isRegularNonSymlink(atPath: url.path) else { return false }
+            guard self.database.matchesPersisted(prior.database, atPath: url.path) else { return false }
+            switch (self.wal, prior.wal) {
+            case (nil, nil):
+                return true
+            case let (currentWal?, priorWal?):
+                return currentWal.matchesPersisted(priorWal, atPath: url.path + "-wal")
+            default:
+                return false
+            }
+        }
     }
 
     private struct CachedConversation: CostUsageClaudeShardValue {
@@ -51,8 +65,11 @@ extension AntigravityLocalReader {
             header.lastAttemptedPath = loaded.0.lastAttemptedPath
             for url in paths {
                 try budget.cancellation()
-                if let prior = loaded.1[url.path], ConversationStamp.read(at: url) == prior.stamp {
-                    cached[url.path] = prior
+                if let prior = loaded.1[url.path],
+                   let current = ConversationStamp.read(at: url),
+                   current.matchesPersisted(prior.stamp, at: url)
+                {
+                    cached[url.path] = CachedConversation(stamp: current, source: prior.source)
                 }
             }
         }

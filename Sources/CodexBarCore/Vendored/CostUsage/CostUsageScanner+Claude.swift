@@ -636,6 +636,7 @@ extension CostUsageScanner {
         let previousWindow: (since: String, until: String)?
         let range: CostUsageDayRange
         let forceFullScan: Bool
+        let hasPriorSourceInventory: Bool
         let changedPaths: Set<String>
         let pricingResolver: CostUsagePricing.ClaudeResolver
         let checkCancellation: CancellationCheck?
@@ -648,13 +649,26 @@ extension CostUsageScanner {
     {
         try state.checkCancellation?()
         let cached = state.cache.files[path]
-        let sameFile = state.sourceFileIDs[path] == stamp.fileID
+        let cachedFileID = state.sourceFileIDs[path]
+        let exactSameFile = cachedFileID == stamp.fileID
+        let unchangedMetadata = cached.map {
+            $0.mtimeUnixMs == stamp.mtimeUnixMs && $0.size == stamp.size && !state.changedPaths.contains(path)
+        } == true
+        // Legacy numeric migration requires nanosecond mtime certification from a prior report memo;
+        // without one, the cache only retains millisecond mtime and must fall back to a safe full parse.
+        let legacySameFile = !exactSameFile
+            && unchangedMetadata
+            && state.hasPriorSourceInventory
+            && CostUsageClaudeFileStamp.isLegacyDeviceFileIDMatch(
+                cachedFileID: cachedFileID,
+                currentFileID: stamp.fileID)
+            && CostUsageClaudeFileStamp.isRegularNonSymlink(atPath: path)
+        let sameFile = exactSameFile || legacySameFile
 
-        if let cached, sameFile,
-           cached.mtimeUnixMs == stamp.mtimeUnixMs,
-           cached.size == stamp.size,
-           !state.changedPaths.contains(path)
-        {
+        if cached != nil, sameFile, unchangedMetadata {
+            if legacySameFile {
+                state.sourceFileIDs[path] = stamp.fileID
+            }
             if !state.forceFullScan { return }
             if let previous = state.previousWindow, let bounds = state.sourceDayBounds[path] {
                 if bounds.isOutside(since: state.range.scanSinceKey, until: state.range.scanUntilKey) {
@@ -670,7 +684,7 @@ extension CostUsageScanner {
             }
         }
 
-        let startOffset: Int64 = if let cached, sameFile, !state.forceFullScan,
+        let startOffset: Int64 = if let cached, exactSameFile, !state.forceFullScan,
                                     stamp.size > cached.size,
                                     cached.claudeRows != nil,
                                     let parsedBytes = cached.parsedBytes, parsedBytes > 0, parsedBytes <= stamp.size
@@ -724,6 +738,19 @@ extension CostUsageScanner {
         let sourceKey = state.sourceFileIDs.index(forKey: path).map { state.sourceFileIDs[$0].key } ?? path
         state.sourceDayBounds[sourceKey] = parsed.parsedBytes == stamp.size ? dayBounds : nil
         state.sourceProjectPaths[sourceKey] = projectPaths.bySession.isEmpty ? nil : projectPaths.bySession
+    }
+
+    private static func changedClaudePaths(
+        sourceInventory: [String: CostUsageClaudeFileStamp],
+        priorMemo: CostUsageClaudeReportMemo.Entry?) -> Set<String>
+    {
+        guard let priorMemo else { return [] }
+        return Set(sourceInventory.keys.filter { path in
+            guard let current = sourceInventory[path], let prior = priorMemo.sourceInventory[path] else {
+                return true
+            }
+            return !current.matchesPersisted(prior, atPath: path)
+        })
     }
 
     // swiftlint:disable:next function_body_length
@@ -868,13 +895,7 @@ extension CostUsageScanner {
                 artifact.sourceDayBounds = [:]
                 artifact.sourceProjectPaths = [:]
             }
-            let changedPaths: Set<String> = if let priorMemo {
-                Set(sourceInventory.keys.filter { path in
-                    priorMemo.sourceInventory[path] != sourceInventory[path]
-                })
-            } else {
-                []
-            }
+            let changedPaths = Self.changedClaudePaths(sourceInventory: sourceInventory, priorMemo: priorMemo)
             let previousWindow: (since: String, until: String)? = if !options.forceRescan, certifiesStoredWindow,
                                                                      let since = cache.scanSinceKey,
                                                                      let until = cache.scanUntilKey
@@ -891,6 +912,7 @@ extension CostUsageScanner {
                 previousWindow: previousWindow,
                 range: scanRange,
                 forceFullScan: forceFullScan,
+                hasPriorSourceInventory: priorMemo != nil,
                 changedPaths: changedPaths,
                 pricingResolver: pricingResolver,
                 checkCancellation: checkCancellation)

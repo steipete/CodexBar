@@ -98,14 +98,35 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
                     self.trees[path] = tree
                 }
             }
-            try Self.visit(tree, path: path, isRoot: true, walk: &walk)
+            let rootVersion = try Version(folderAtPath: path)
+            let volumeHint = rootVersion.flatMap {
+                CostUsageClaudeFileStamp.volumeHint(forFolderAtPath: path, device: $0.device)
+            }
+            try Self.visit(
+                tree,
+                path: path,
+                isRoot: true,
+                preloadedVersion: rootVersion,
+                volumeHint: volumeHint,
+                walk: &walk)
         }
         return walk.stamps
     }
 
-    private static func visit(_ folder: Folder, path: String, isRoot: Bool = false, walk: inout Walk) throws {
+    private static func visit(
+        _ folder: Folder,
+        path: String,
+        isRoot: Bool = false,
+        preloadedVersion: Version? = nil,
+        volumeHint: CostUsageClaudeFileStamp.VolumeHint? = nil,
+        walk: inout Walk) throws
+    {
         try walk.checkCancellation?()
-        let version = try Version(folderAtPath: path)
+        let version = if let preloadedVersion {
+            preloadedVersion
+        } else {
+            try Version(folderAtPath: path)
+        }
         if version == nil || folder.version != version {
             folder.version = nil
             folder.transcripts = []
@@ -121,12 +142,12 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
         for name in folder.transcripts {
             let file = path + "/" + name
             // Transcripts are most of the tree; one stat answers both questions Foundation would ask.
-            if let stamp = try CostUsageClaudeFileStamp.readVisible(file), stamp.size > 0 {
+            if let stamp = try CostUsageClaudeFileStamp.readVisible(file, volumeHint: volumeHint), stamp.size > 0 {
                 walk.stamps[file] = stamp
             }
         }
         for child in folder.folders {
-            try self.visit(child, path: path + "/" + child.name, walk: &walk)
+            try self.visit(child, path: path + "/" + child.name, volumeHint: volumeHint, walk: &walk)
         }
     }
 
