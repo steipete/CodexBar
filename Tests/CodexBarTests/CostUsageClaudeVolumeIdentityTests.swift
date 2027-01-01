@@ -305,26 +305,27 @@ struct CostUsageClaudeVolumeIdentityTests {
     }
 
     @Test
-    func `antigravity scan cache rebuilds legacy stamps once, reuses across reboots, and detects WAL changes`() throws {
+    func `antigravity scan cache keeps numeric stamps across upgrades and detects WAL changes`() throws {
         let fixture = try AntigravityLocalFixture()
         let databaseURL = try fixture.database("session-1", blobs: [AntigravityLocalFixture.blob()])
 
-        let initial = try Self.withLegacyIdentity(deviceShift: 5) {
+        let initial = try Self.withLegacyIdentity(deviceShift: 0) {
             try fixture.report()
         }
         #expect(initial.coverage == .complete)
         #expect(initial.report.summary?.totalTokens == 187)
         #expect(initial.statistics.files == 1)
 
-        // Upgrade from legacy numeric st_dev:st_ino rebuilds once and persists vol-UUID stamps.
+        // Antigravity keeps numeric st_dev:st_ino stamps so existing bounded caches do not rebuild on upgrade.
         let cacheURL = fixture.context.scanCacheURL
         CostUsageClaudeFragments.shared.evict(at: cacheURL)
-        let upgraded = try Self.withSyntheticVolume {
+        let afterUpgrade = try Self.withSyntheticVolume {
             try fixture.report()
         }
-        #expect(upgraded.coverage == .complete)
-        #expect(upgraded.report.summary?.totalTokens == 187)
-        #expect(upgraded.statistics.files == 1)
+        #expect(afterUpgrade.coverage == .complete)
+        #expect(afterUpgrade.report.summary?.totalTokens == 187)
+        #expect(afterUpgrade.statistics.files == 0)
+        #expect(afterUpgrade.statistics.sqliteHandlesOpened == 0)
 
         let fragmentDir = cacheURL.appendingPathExtension("fragments")
         let shardFiles = try FileManager.default.contentsOfDirectory(
@@ -332,19 +333,9 @@ struct CostUsageClaudeVolumeIdentityTests {
             includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "json" }
         let persistedText = try shardFiles.map { try String(contentsOf: $0, encoding: .utf8) }.joined()
-        #expect(persistedText.contains(Self.syntheticVolA))
+        #expect(!persistedText.contains("vol-"))
 
-        // Subsequent reboot reuses the validated cache with zero SQLite opens.
-        CostUsageClaudeFragments.shared.evict(at: cacheURL)
-        let afterReboot = try Self.withSyntheticVolume(deviceShift: 11) {
-            try fixture.report()
-        }
-        #expect(afterReboot.coverage == .complete)
-        #expect(afterReboot.report.summary?.totalTokens == 187)
-        #expect(afterReboot.statistics.files == 0)
-        #expect(afterReboot.statistics.sqliteHandlesOpened == 0)
-
-        // Adding a WAL sidecar invalidates the cached conversation and forces a fresh database read.
+        // Adding a WAL sidecar still invalidates the cached conversation and forces a fresh database read.
         let walURL = URL(fileURLWithPath: databaseURL.path + "-wal")
         try Data("wal-change".utf8).write(to: walURL)
         defer { try? FileManager.default.removeItem(at: walURL) }

@@ -55,7 +55,8 @@ struct CostUsageClaudeFileStamp: Equatable, Sendable, Codable {
     }
 
     /// Single-`stat` numeric `st_dev:st_ino` stamp with no `getattrlist` lookup.
-    /// Used by hot Codex history/archive paths that must avoid extra syscalls and preserve existing digests.
+    /// Used by hot Codex history/archive paths and Antigravity's bounded scan cache to avoid extra syscalls
+    /// and preserve existing numeric cache keys and digests.
     static func readIfPresent(atPath path: String) throws -> Self? {
         try self.status(of: path).flatMap { Self($0, path: path, usesVolumeUUID: false) }
     }
