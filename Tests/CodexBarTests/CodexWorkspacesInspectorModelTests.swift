@@ -1,7 +1,7 @@
+import CodexBarCore
 import Foundation
 import Testing
 @testable import CodexBar
-@testable import CodexBarCore
 
 @MainActor
 @Suite(.serialized)
@@ -127,53 +127,6 @@ struct CodexWorkspacesInspectorModelTests {
         #expect(model.snapshot?.indexedFileCount == 1)
         #expect(!model.hasLoadFailure)
         #expect(!model.isLoading)
-    }
-
-    @Test
-    func `outdated cache stays visible until a normal load replaces it, also after closing early`() async {
-        var outdated = Self.snapshot(marker: 1)
-        outdated.isOutdated = true
-        let loader = BlockingLoader(Self.snapshot(marker: 2))
-        let model = self.model(
-            cachedLoader: { [outdated] _ in outdated },
-            snapshotLoader: { configuration, forceRefresh, progress in
-                try await loader.load(configuration: configuration, forceRefresh: forceRefresh, progress: progress)
-            })
-
-        model.load()
-        await loader.gate.waitForArrival()
-        #expect(model.snapshot?.indexedFileCount == 1)
-        #expect(model.isLoading)
-        model.cancelLoading()
-        loader.gate.open()
-        #expect(model.snapshot?.indexedFileCount == 1)
-
-        model.load()
-        await model.waitForCurrentLoad()
-        #expect(model.snapshot?.indexedFileCount == 2)
-
-        model.load()
-        #expect(!model.isLoading)
-        #expect(await loader.forceRefreshes() == [false, false])
-    }
-
-    @Test
-    func `outdated cache survives a failed load and is repriced on reopening`() async {
-        var outdated = Self.snapshot(marker: 1)
-        outdated.isOutdated = true
-        let loader = ImmediateLoader(cached: outdated, normal: [.failure, .snapshot(Self.snapshot(marker: 2))])
-        let model = self.model(loader: loader)
-
-        model.load()
-        await model.waitForCurrentLoad()
-        #expect(model.snapshot?.indexedFileCount == 1)
-        #expect(model.hasLoadFailure)
-
-        model.load()
-        await model.waitForCurrentLoad()
-        #expect(model.snapshot?.indexedFileCount == 2)
-        #expect(!model.hasLoadFailure)
-        #expect(await loader.normalForceRefreshes() == [false, false])
     }
 
     @Test

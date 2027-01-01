@@ -10,7 +10,7 @@ enum CodexLocalProjectUsageIndexer {
     }
 
     static func cachedSnapshot(
-        now: Date = Date(),
+        now _: Date = Date(),
         historyDays: Int = 30,
         options: Options = Options()) -> CodexLocalProjectUsageSnapshot?
     {
@@ -24,37 +24,10 @@ enum CodexLocalProjectUsageIndexer {
             historyDays: clampedHistoryDays,
             catalog: catalogResult.isComplete ? catalogResult.catalog : nil)
         {
-            let artifact = ModelsDevCache.load(now: now, cacheRoot: options.scannerOptions.cacheRoot).artifact
             snapshot.sourceStatus = sourceStatus
-            // Without a price list a new load could turn known costs into unknown ones.
-            snapshot.isOutdated = artifact != nil
-                && !self.isCurrent(snapshot, pricingKey: self.snapshotPricingKey(artifact))
             return snapshot
         }
         return nil
-    }
-
-    /// Sessions routed through OpenCode can run Claude models. Their context tiers change what a snapshot shows, not
-    /// the imported rows, so the scanner's own key stays the identity of a rollout.
-    private static func snapshotPricingKey(_ artifact: ModelsDevCacheArtifact?) -> String {
-        CostUsageScanner.codexPricingKey(modelsDevArtifact: artifact?.withClaudeContextTiers())
-    }
-
-    /// Every saved snapshot carries the revision it was built from. The index state is shared by all history ranges.
-    private static func isCurrent(_ snapshot: CodexLocalProjectUsageSnapshot, pricingKey: String) -> Bool {
-        snapshot.modelsAnalytics?.allWorkspaces.indexRevision == self.indexRevision(
-            scopeSignature: snapshot.scopeSignature,
-            pricingKey: pricingKey,
-            rootsFingerprint: snapshot.rootsFingerprint)
-    }
-
-    private static func indexRevision(
-        scopeSignature: String,
-        pricingKey: String?,
-        rootsFingerprint: [String: Int64]) -> String
-    {
-        let roots = rootsFingerprint.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
-        return ([scopeSignature, CostUsageStore.cacheGeneration, pricingKey ?? ""] + roots).joined(separator: "|")
     }
 
     static func loadSnapshot(
@@ -104,7 +77,6 @@ enum CodexLocalProjectUsageIndexer {
         }
         let modelsDevLoad = ModelsDevCache.load(now: now, cacheRoot: scannerOptions.cacheRoot)
         cache.codexPricingKey = CostUsageScanner.codexPricingKey(modelsDevArtifact: modelsDevLoad.artifact)
-        let snapshotPricingKey = self.snapshotPricingKey(modelsDevLoad.artifact)
         let catalogResult = CodexThreadCatalogReader.loadResult(options: scannerOptions)
         let catalog = catalogResult.catalog
         let sourceStatus = CodexLocalProjectUsageSourceStatus(catalog: catalogResult.completeness)
@@ -115,8 +87,7 @@ enum CodexLocalProjectUsageIndexer {
                 historyDays: clampedHistoryDays,
                 rootsFingerprint: rootsFingerprint,
                 cache: cache,
-                catalog: catalogResult.isComplete ? catalog : nil),
-                self.isCurrent(snapshot, pricingKey: snapshotPricingKey)
+                catalog: catalogResult.isComplete ? catalog : nil)
             {
                 CodexModelsTelemetry.cacheHit(historyDays: clampedHistoryDays)
                 snapshot.sourceStatus = sourceStatus
@@ -132,7 +103,7 @@ enum CodexLocalProjectUsageIndexer {
             catalog: catalog,
             catalogIsComplete: catalogResult.isComplete)
         var sidecarCache = try sidecar.usageCache(roots: rootsFingerprint)
-        sidecarCache.codexPricingKey = snapshotPricingKey
+        sidecarCache.codexPricingKey = cache.codexPricingKey
         let snapshot = try self.buildSnapshotFromCostCache(
             now: now,
             historyDays: clampedHistoryDays,
@@ -173,11 +144,9 @@ enum CodexLocalProjectUsageIndexer {
             home: CodexHomeCostStoreScope.key(options: options),
             calendar: options.calendar)
         let catalog = catalogOverride ?? CodexThreadCatalogReader.load(options: options)
-        let modelsDevCatalog = modelsDevCatalogOverride
-            ?? CostUsagePricing.modelsDevCatalog(now: now, cacheRoot: options.cacheRoot)
         let pricing = PricingContext(
-            modelsDevCatalog: modelsDevCatalog?.withClaudeContextTiers(),
-            dayTotalsCatalog: modelsDevCatalog,
+            modelsDevCatalog: modelsDevCatalogOverride
+                ?? CostUsagePricing.modelsDevCatalog(now: now, cacheRoot: options.cacheRoot),
             cacheRoot: options.cacheRoot)
         let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options)
         let scopeSignature = self.stableScopeSignature(options: options)
@@ -280,8 +249,6 @@ enum CodexLocalProjectUsageIndexer {
 extension CodexLocalProjectUsageIndexer {
     fileprivate struct PricingContext {
         let modelsDevCatalog: ModelsDevCatalog?
-        /// For sessions without request rows: several small requests must not add up to a Claude long-context price.
-        let dayTotalsCatalog: ModelsDevCatalog?
         let cacheRoot: URL?
     }
 
@@ -540,7 +507,6 @@ extension CodexLocalProjectUsageIndexer {
         pricing: PricingContext) -> [String: [String: ReadTimePricingTotals]]
     {
         var totals: [String: [String: ReadTimePricingTotals]] = [:]
-        let hasRequestRows = usage.codexRequests?.requiredRows.isEmpty == false
         for row in CostUsageScanner.codexRowsForReadTimePricing(usage) where CostUsageScanner.CostUsageDayRange
             .isInRange(dayKey: row.day, since: range.sinceKey, until: range.untilKey)
         {
@@ -550,7 +516,7 @@ extension CodexLocalProjectUsageIndexer {
             value.hasAuthoritativeCost = value.hasAuthoritativeCost || row.knownCostNanos != nil
             let resolvedCost = CostUsageScanner.codexResolvedCostNanos(
                 for: row,
-                modelsDevCatalog: hasRequestRows ? pricing.modelsDevCatalog : pricing.dayTotalsCatalog,
+                modelsDevCatalog: pricing.modelsDevCatalog,
                 modelsDevCacheRoot: pricing.cacheRoot)
             if let resolvedCost {
                 value.costNanos = self.addCost(value.costNanos, resolvedCost)
@@ -621,10 +587,13 @@ extension CodexLocalProjectUsageIndexer {
         let previousBucketsByProject = Dictionary(grouping: previousBuckets.values, by: \.project.id)
         let currentFragmentsByProject = Dictionary(grouping: currentFragments, by: \.workspaceID)
         let previousFragmentsByProject = Dictionary(grouping: previousFragments, by: \.workspaceID)
-        let indexRevision = self.indexRevision(
-            scopeSignature: identity.scopeSignature,
-            pricingKey: context.cache.codexPricingKey,
-            rootsFingerprint: identity.rootsFingerprint)
+        let revisionParts = identity.rootsFingerprint.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+        let indexRevision = ([
+            identity.scopeSignature,
+            CostUsageStore.cacheGeneration,
+            context.cache.codexPricingKey ?? "",
+        ] + revisionParts)
+            .joined(separator: "|")
         let builder = CodexModelsAnalyticsBuilder()
         let source = CodexModelsAnalyticsSource(current: currentFragments, previous: previousFragments)
         let revision = CodexModelsAnalyticsRevision(generatedAt: window.generatedAt, indexRevision: indexRevision)

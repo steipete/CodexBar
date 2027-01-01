@@ -92,9 +92,8 @@ final class CodexWorkspacesInspectorModel {
 
     /// Starts the normal cache-first open path. Repeated view updates share the
     /// active task, and reopening valid content does not begin an equivalent scan.
-    /// Outdated content loads again, so closing the window early cannot keep old prices.
     func load() {
-        guard self.loadTask == nil, self.snapshot?.isOutdated != false else { return }
+        guard self.loadTask == nil, self.snapshot == nil else { return }
         self.beginLoad(forceRefresh: false)
     }
 
@@ -169,11 +168,9 @@ final class CodexWorkspacesInspectorModel {
                 guard !Task.isCancelled else { return }
                 if let cached, Self.hasInspectorDetail(cached) {
                     self?.publish(cached, generation: generation, configuration: configuration)
-                    // Outdated content stays visible while one normal load replaces it.
-                    guard cached.isOutdated else { return }
-                } else if cached != nil, let self,
-                          self.isCurrent(generation: generation, configuration: configuration)
-                {
+                    return
+                }
+                if cached != nil, let self, self.isCurrent(generation: generation, configuration: configuration) {
                     self.loadReason = .inspectorDetail
                 }
             }

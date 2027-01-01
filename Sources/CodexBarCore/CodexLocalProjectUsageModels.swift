@@ -42,13 +42,6 @@ public struct CodexLocalProjectUsageSnapshot: Sendable, Codable, Equatable {
     public let daily: [CodexLocalUsageDailyPoint]
     public internal(set) var sourceStatus: CodexLocalProjectUsageSourceStatus
     public let modelsAnalytics: CodexModelsAnalyticsPayload?
-    /// Set when a saved snapshot is read: it was built with other prices or an older parser. Never saved with it.
-    public internal(set) var isOutdated = false
-
-    private enum CodingKeys: String, CodingKey {
-        case updatedAt, historyDays, scopeSignature, rootsFingerprint, indexedFileCount, skippedFileCount
-        case total, projects, sessions, modelBreakdowns, daily, sourceStatus, modelsAnalytics
-    }
 
     public init(
         updatedAt: Date,

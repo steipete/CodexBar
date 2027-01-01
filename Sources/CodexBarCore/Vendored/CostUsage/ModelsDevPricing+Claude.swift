@@ -9,7 +9,7 @@ extension CostUsagePricing {
 }
 
 extension ModelsDevCacheArtifact {
-    /// For readers that also build a pricing key, so that the key and the costs see the same rates.
+    /// For the Pi scanner, whose pricing key must see the same rates as its costs.
     func withClaudeContextTiers() -> ModelsDevCacheArtifact {
         var artifact = self
         artifact.catalog = self.catalog.withClaudeContextTiers()

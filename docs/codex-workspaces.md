@@ -20,9 +20,7 @@ session inspector. The inspector is cache-first: it shows the latest available
 local snapshot immediately, keeps that content visible while an explicit
 **Refresh usage data** action requests a new scan, and does not force a refresh
 merely by opening the window. When detailed cached content is
-absent, or was built with other prices or an older parser, the inspector performs
-one normal sidecar-backed detail load. Outdated content stays visible during that
-load. This is checked when a saved snapshot is read, not for content already shown. A
+absent, the inspector performs one normal sidecar-backed detail load. A
 successful refresh that returns partial source data replaces the rendered snapshot
 and remains labeled partial. A refresh that fails preserves the previously
 rendered snapshot—complete or partial—and adds a recoverable failure notice. The existing hide-personal-information
