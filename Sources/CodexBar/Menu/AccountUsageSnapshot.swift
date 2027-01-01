@@ -68,23 +68,22 @@ struct AccountUsageGroup: Decodable, Equatable, Identifiable {
             }
     }
 
-    /// Keep unavailable accounts in the denominator for coverage, never as fabricated quota.
-    func summary(for metric: AccountUsageWindow.Metric, at date: Date) -> AccountUsageSummary {
-        let readings = self.accounts.compactMap { row in
-            row.state == .ready ? row.windows.first { $0.metric == metric }?.value(at: date) : nil
+    /// A partial reading is still useful. Count each account once, even if both windows are available.
+    func statusCounts(at date: Date) -> [(state: AccountUsageRow.State, count: Int)] {
+        let metrics = self.provider.metrics.prefix(2)
+        let counts = self.accounts.reduce(into: [AccountUsageRow.State: Int]()) { counts, row in
+            let missing = row.state == .ready && !metrics.contains { row.reading(for: $0, at: date) != nil }
+            counts[missing ? .unavailable : row.state, default: 0] += 1
         }
-        return AccountUsageSummary(total: self.accounts.count, readings: readings)
+        return AccountUsageRow.State.allCases.compactMap { state in
+            counts[state].map { (state, $0) }
+        }
     }
 
-    func displaying(_ metric: AccountUsageWindow.Metric, at date: Date) -> Self {
-        Self(provider: self.provider, accounts: self.accounts.map { row in
-            var copy = row
-            copy.windows = row.windows.map { window in
-                AccountUsageWindow(metric: window.metric, remaining: window.value(at: date), resetAt: window.resetAt)
-            }
-            copy.selectedMetric = metric
-            return copy
-        })
+    /// Keep unavailable accounts in the denominator for coverage, never as fabricated quota.
+    func summary(for metric: AccountUsageWindow.Metric, at date: Date) -> AccountUsageSummary {
+        let readings = self.accounts.compactMap { $0.reading(for: metric, at: date) }
+        return AccountUsageSummary(total: self.accounts.count, readings: readings)
     }
 }
 
@@ -105,8 +104,17 @@ struct AccountUsageSummary {
 }
 
 struct AccountUsageRow: Decodable, Identifiable, Equatable {
-    enum State: String, Decodable {
-        case ready, disabled, signIn, unavailable
+    enum State: String, Decodable, CaseIterable {
+        case ready, signIn, disabled, unavailable
+
+        var title: String {
+            switch self {
+            case .ready: L("Live")
+            case .disabled: L("Disabled")
+            case .signIn: L("Expired")
+            case .unavailable: L("Unavailable")
+            }
+        }
     }
 
     let id: String
@@ -114,7 +122,6 @@ struct AccountUsageRow: Decodable, Identifiable, Equatable {
     let state: State
     var windows: [AccountUsageWindow]
     var cachedAt: Date?
-    var selectedMetric: AccountUsageWindow.Metric?
 
     enum CodingKeys: String, CodingKey { case id, label, state, windows, cachedAt }
 
@@ -126,19 +133,17 @@ struct AccountUsageRow: Decodable, Identifiable, Equatable {
         }
     }
 
-    var remaining: Double? {
+    func reading(for metric: AccountUsageWindow.Metric, at date: Date) -> Double? {
         guard self.state == .ready else { return nil }
-        guard let selectedMetric else { return self.windows.first?.remaining }
-        return self.windows.first { $0.metric == selectedMetric }?.remaining
+        guard let value = self.windows.first(where: { $0.metric == metric })?.value(at: date) else { return nil }
+        if metric == .session, self.windows.first(where: { $0.metric == .weekly })?.value(at: date) == 0 {
+            return 0
+        }
+        return value
     }
 
     var status: String? {
-        switch self.state {
-        case .ready: self.remaining == nil ? L("No data") : nil
-        case .disabled: L("Disabled")
-        case .signIn: L("Expired")
-        case .unavailable: L("Unavailable")
-        }
+        self.state == .ready ? nil : self.state.title
     }
 }
 
@@ -171,5 +176,19 @@ struct AccountUsageWindow: Decodable, Identifiable, Equatable {
     func value(at date: Date) -> Double? {
         guard let remaining, (0...100).contains(remaining), self.resetAt.map({ $0 > date }) ?? true else { return nil }
         return remaining
+    }
+}
+
+struct AccountUsageListLayout {
+    let rowHeight: CGFloat
+    let height: CGFloat
+
+    init(count: Int, screenHeight: CGFloat) {
+        // Leave room for the switcher, both provider headings, menu actions and system margins.
+        let available = max(160, screenHeight - 360)
+        let headings: CGFloat = 66
+        let fit = floor((available - headings) / CGFloat(max(1, count)))
+        self.rowHeight = min(28, max(19, fit))
+        self.height = min(available, headings + CGFloat(count) * self.rowHeight)
     }
 }

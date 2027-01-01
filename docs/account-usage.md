@@ -4,16 +4,29 @@ A local exporter can supply a read-only account list for Codex and Antigravity. 
 Create `account-usage.json` next to the active CodexBar configuration file, usually in
 `~/.config/codexbar/`. Open the menu again to pick up changes. Remove the export to turn it off.
 
-Open **Overview** and choose **Codex · VPS** or **Antigravity · VPS**. The first number counts
-accounts with a current reading for the first metric. The second counts every exported account.
-Each average gives equal weight to each valid reading for that metric. Missing values, disabled
-accounts, sign-in failures and expired windows contribute no reading. A real zero counts.
-The averages describe remaining percentages across accounts and do not estimate pooled tokens or cost.
+Open **Overview** and choose **Codex · VPS** or **Antigravity · VPS**. The heading counts every
+exported account. Expand it to see how many have a live reading, need sign-in, are disabled or
+have no usable reading. The list adapts to the screen height and scrolls when necessary.
 
-Select a metric to compare the same window on every row. Choose an account to see its other windows
-and reset times. The list honors **Hide personal information**. Everything stays inside the menu.
-Choose the same heading again to collapse the list. Reopening the menu reloads the file and collapses all details.
-After 15 minutes without an update, the menu marks the data stale and hides the averages.
+Read the two columns together. Blue shows the remaining session quota and purple shows the
+remaining weekly quota for Codex. Antigravity shows independent Gemini and Claude quotas.
+Each average gives equal weight to valid readings for that metric. A dash means no current
+reading. A real zero counts and leaves the bar empty. An exhausted weekly limit also blocks a
+measured Codex session until the weekly reset. A partial weekly balance leaves the session
+unchanged. The averages do not estimate pooled tokens or cost.
+
+Choose an account to see additional windows and reset times inline. The list honors **Hide
+personal information**. Choose the same heading again to collapse the list. Reopening the menu
+reloads the file and collapses all details. After 15 minutes without an update, the list marks
+the data stale and hides the live bars and averages.
+
+## Optional Claude switcher bars
+
+To show both 5-hour and 7-day remaining quota behind local Claude account names, run
+`defaults write com.steipete.codexbar claudeSwitcherSessionBars -bool true` and relaunch.
+Use `false` to turn this off. This uses the app’s Claude account refresh path independently
+of the export. An exhausted account-wide week blocks a measured session. Missing readings
+remain blank and do not imply that the account is out of quota.
 
 ## Export format
 

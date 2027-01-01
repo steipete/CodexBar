@@ -842,12 +842,12 @@ extension ProviderSwitcherView {
 
 final class TokenAccountSwitcherView: NSView {
     private let onSelect: (Int) -> Task<Void, Never>?
-    private let sessionBars: [UUID: Double]?
+    private let sessionBars: [UUID: ClaudeSessionBar]?
     private var selectedIndex: Int
     private var buttons: [NSButton] = []
     private let preferredSize: NSSize
     private let rowSpacing: CGFloat = 4
-    private let rowHeight: CGFloat = 26
+    private let rowHeight: CGFloat
     private let selectedBackground = NSColor.controlAccentColor.cgColor
     private let unselectedBackground = NSColor.clear.cgColor
     private let selectedTextColor = NSColor.white
@@ -857,9 +857,10 @@ final class TokenAccountSwitcherView: NSView {
         accounts: [ProviderTokenAccount],
         selectedIndex: Int,
         width: CGFloat,
-        sessionBars: [UUID: Double]? = nil,
+        sessionBars: [UUID: ClaudeSessionBar]? = nil,
         onSelect: @escaping (Int) -> Task<Void, Never>?)
     {
+        self.rowHeight = sessionBars == nil ? 26 : 36
         self.sessionBars = sessionBars
         self.onSelect = onSelect
         self.selectedIndex = min(max(selectedIndex, 0), max(0, accounts.count - 1))
@@ -912,13 +913,12 @@ final class TokenAccountSwitcherView: NSView {
                 button.tag = self.buttons.count
                 button.toolTip = account.displayName
                 if let sessionBars = self.sessionBars {
-                    button.drawsSessionBar = true
-                    button.sessionRemaining = sessionBars[account.id]
-                    let value = button.sessionRemaining.map { L("%@ remaining", UsageFormatter.percentString($0)) }
-                        ?? L("Unavailable")
-                    let hint = "5h · " + value
-                    button.toolTip = account.displayName + " · " + hint
-                    button.setAccessibilityHelp(hint)
+                    let quota = sessionBars[account.id] ?? ClaudeSessionBar(session: nil, weekly: nil)
+                    button.quota = quota
+                    button.heightAnchor.constraint(equalToConstant: self.rowHeight - 2).isActive = true
+                    button.toolTip = account.displayName + " · " + quota.description
+                    button.setAccessibilityLabel(account.displayName)
+                    button.setAccessibilityHelp(quota.description)
                 }
                 button.isBordered = false
                 button.setButtonType(.toggle)

@@ -45,12 +45,17 @@ extension StatusItemController {
             menu.addItem(item)
             if expanded {
                 inspecting = true
+                let screen = captureMenu.items.first?.view?.window?.screen ?? NSScreen.main
+                let layout = AccountUsageListLayout(
+                    count: group.accounts.count,
+                    screenHeight: screen?.visibleFrame.height ?? 800)
                 let content = AccountUsageMenuList(
+                    layout: layout,
                     group: group,
                     updatedAt: snapshot.updatedAt,
                     hidePersonalInfo: self.settings.hidePersonalInfo)
                 menu.addItem(self.makeMenuCardItem(
-                    content.frame(width: width, height: min(390, 68 + CGFloat(group.accounts.count) * 29)),
+                    content.frame(width: width, height: layout.height),
                     id: id + "-list",
                     width: width,
                     containsInteractiveControls: true))
@@ -69,7 +74,6 @@ struct AccountUsageHeader: View {
     @Environment(\.menuItemHighlighted) private var highlighted
 
     var body: some View {
-        let summary = self.group.summary(for: self.group.provider.metrics[0], at: self.now)
         HStack(spacing: 8) {
             Image(systemName: self.expanded ? "chevron.down" : "chevron.right")
                 .font(.caption.weight(.semibold))
@@ -78,7 +82,7 @@ struct AccountUsageHeader: View {
                 HStack {
                     Text(self.group.provider.name + " · VPS").fontWeight(.semibold)
                     Spacer()
-                    Text(summary.coverage).monospacedDigit()
+                    Text(L("%@ accounts", String(self.group.accounts.count))).monospacedDigit()
                 }
                 HStack(spacing: 8) {
                     if self.stale {
@@ -108,53 +112,60 @@ struct AccountUsageHeader: View {
 }
 
 struct AccountUsageMenuList: View {
+    let layout: AccountUsageListLayout
     let group: AccountUsageGroup
     let updatedAt: Date
     let hidePersonalInfo: Bool
-    @State private var selected: AccountUsageWindow.Metric?
-
     var body: some View {
-        let metrics = self.group.provider.metrics.filter { metric in
-            self.group.accounts.contains { $0.windows.contains { $0.metric == metric } }
-        }
-        let chosen = self.selected.flatMap { metrics.contains($0) ? $0 : nil } ??
-            metrics.first ?? self.group.provider.metrics[0]
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                ForEach(metrics, id: \.self) { metric in
-                    Button {
-                        self.selected = metric
-                    } label: {
-                        Text(metric.title)
-                            .font(.callout.weight(.medium))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4)
-                            .background(
-                                chosen == metric ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08),
-                                in: .rect(cornerRadius: 5))
-                            .contentShape(Rectangle())
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            let stale = context.date.timeIntervalSince(self.updatedAt) > 15 * 60
+            VStack(spacing: 0) {
+                if !stale {
+                    HStack(spacing: 8) {
+                        ForEach(self.group.statusCounts(at: context.date), id: \.state) { item in
+                            Text("\(item.count) \(item.state.title)")
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(chosen == metric ? .isSelected : [])
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .padding(.bottom, 5)
                 }
+                HStack(spacing: 6) {
+                    Text(L("Account")).padding(.leading, 18)
+                    Spacer(minLength: 0)
+                    ForEach(self.group.provider.metrics.prefix(2), id: \.self) { metric in
+                        HStack(spacing: 3) {
+                            Circle().fill(metric.tint).frame(width: 6, height: 6)
+                            Text(metric.title).lineLimit(1).minimumScaleFactor(0.75)
+                        }
+                        .frame(width: AccountUsageListView.columnWidth)
+                    }
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 5)
+                Divider()
+                AccountUsageListView(
+                    rowHeight: self.layout.rowHeight,
+                    group: self.group,
+                    hidePersonalInfo: self.hidePersonalInfo,
+                    now: context.date,
+                    stale: stale)
+                Divider()
+                HStack {
+                    Text(stale ? L("stale data") : L("Usage remaining"))
+                    Spacer()
+                    Text(L("Updated"))
+                    Text(self.updatedAt, style: .time)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .padding(.top, 5)
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 5)
-            Divider()
-            AccountUsageListView(
-                group: self.group.displaying(chosen, at: Date()),
-                hidePersonalInfo: self.hidePersonalInfo)
-            Divider()
-            HStack {
-                Text(L("Usage remaining"))
-                Spacer()
-                Text(L("Updated"))
-                Text(self.updatedAt, style: .time)
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 12)
-            .padding(.top, 5)
         }
     }
 }
