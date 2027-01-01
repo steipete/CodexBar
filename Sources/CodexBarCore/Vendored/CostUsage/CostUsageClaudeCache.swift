@@ -90,60 +90,6 @@ struct CostUsageClaudeFileStamp: Equatable, Sendable, Codable {
             volumeID: Self.volumeIdentity(atPath: path, device: effectiveDevice))
     }
 
-    /// Returns true only when `path` itself is a regular file (not a symbolic link).
-    /// Legacy numeric `st_dev:st_ino` migration rejects symlinks so a retargeted link to another
-    /// volume with a colliding inode always reparses.
-    static func isRegularNonSymlink(atPath path: String) -> Bool {
-        var info = stat()
-        guard path.withCString({ lstat($0, &info) }) == 0 else { return false }
-        return info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG)
-    }
-
-    /// Matches an exact stamp, or a legacy numeric `st_dev:st_ino` stamp from before volume-UUID identities
-    /// when inode, size, and nanosecond modification time are all unchanged.
-    ///
-    /// Note: a legacy numeric `st_dev` alone cannot prove the original volume if an entire filesystem was
-    /// replaced in place at the same mount path with identical inode, size, and nanosecond mtime. Passing
-    /// `path` additionally rejects symbolic links so retargeted cross-volume links always reparse.
-    func matchesPersisted(_ prior: Self, atPath path: String? = nil) -> Bool {
-        if self == prior { return true }
-        guard self.size == prior.size,
-              self.modifiedSeconds == prior.modifiedSeconds,
-              self.modifiedNanoseconds == prior.modifiedNanoseconds,
-              Self.isLegacyDeviceFileIDMatch(cachedFileID: prior.fileID, currentFileID: self.fileID)
-        else {
-            return false
-        }
-        if let path {
-            return Self.isRegularNonSymlink(atPath: path)
-        }
-        return true
-    }
-
-    /// Matches a legacy numeric `st_dev:st_ino` identity against a persistent `vol-<UUID>:st_ino` identity
-    /// for the same inode during migration from older caches. Never matches two distinct volume UUIDs or
-    /// two distinct numeric devices.
-    static func isLegacyDeviceFileIDMatch(cachedFileID: String?, currentFileID: String) -> Bool {
-        guard let cachedFileID,
-              let cached = splitFileID(cachedFileID),
-              let current = splitFileID(currentFileID),
-              Int64(cached.volume) != nil,
-              current.volume.hasPrefix("vol-"),
-              cached.inode == current.inode
-        else {
-            return false
-        }
-        return true
-    }
-
-    private static func splitFileID(_ fileID: String) -> (volume: Substring, inode: Substring)? {
-        guard let separator = fileID.firstIndex(of: ":") else { return nil }
-        let volume = fileID[..<separator]
-        let inode = fileID[fileID.index(after: separator)...]
-        guard !volume.isEmpty, !inode.isEmpty, !inode.contains(":") else { return nil }
-        return (volume, inode)
-    }
-
     private static func effectiveDevice(_ device: dev_t) -> dev_t {
         #if DEBUG
         return self.deviceOverrideForTesting?(device) ?? device
@@ -560,10 +506,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         let url = Self.reportMemoFileURL(cacheFileURL: URL(fileURLWithPath: canonicalCachePath))
         guard let stamp = CostUsageClaudeFileStamp.read(at: url) else { return nil }
         // A current refresh record replaces the source list next to the report, so read just one of them.
-        let refresh = Self.loadMetadata(
-            reportStamp: stamp,
-            reportPath: url.path,
-            at: url.appendingPathExtension("metadata"))
+        let refresh = Self.loadMetadata(reportStamp: stamp, at: url.appendingPathExtension("metadata"))
         guard let loaded = try? CostUsageClaudeFragments.shared.load(
             at: url,
             withValues: refresh == nil,
@@ -595,15 +538,14 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
             metadataStamp: refresh?.stamp)
     }
 
-    private static func loadMetadata(reportStamp: CostUsageClaudeFileStamp, reportPath: String, at url: URL)
+    private static func loadMetadata(reportStamp: CostUsageClaudeFileStamp, at url: URL)
         -> (metadata: RefreshMetadata, inventory: [String: CostUsageClaudeFileStamp], stamp: CostUsageClaudeFileStamp)?
     {
         guard let stamp = CostUsageClaudeFileStamp.read(at: url) else { return nil }
         let loaded: (RefreshMetadata, [String: CostUsageClaudeFileStamp])? = try? CostUsageClaudeFragments.shared
             .load(at: url, legacy: { _ in throw CocoaError(.fileReadCorruptFile) })
         guard let (metadata, inventory) = loaded,
-              metadata.version == 1,
-              reportStamp.matchesPersisted(metadata.reportStamp, atPath: reportPath),
+              metadata.version == 1, metadata.reportStamp == reportStamp,
               stamp == CostUsageClaudeFileStamp.read(at: url)
         else { return nil }
         return (metadata, inventory, stamp)

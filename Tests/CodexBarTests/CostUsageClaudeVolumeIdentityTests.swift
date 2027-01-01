@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import CodexBarCore
 
+#if DEBUG && canImport(Darwin)
 @Suite(.serialized, CostUsageClaudeCacheFixtures())
 struct CostUsageClaudeVolumeIdentityTests {
     private typealias Fixture = CostUsageClaudeReportContextTests.Fixture
@@ -9,59 +10,6 @@ struct CostUsageClaudeVolumeIdentityTests {
     private static let syntheticVolA = "vol-11111111-1111-4111-8111-111111111111"
     private static let syntheticVolB = "vol-22222222-2222-4222-8222-222222222222"
 
-    @Test
-    func `legacy device identity matching accepts numeric to volume UUID migration only`() {
-        #expect(CostUsageClaudeFileStamp.isLegacyDeviceFileIDMatch(
-            cachedFileID: "16777230:42",
-            currentFileID: "\(Self.syntheticVolA):42"))
-        #expect(!CostUsageClaudeFileStamp.isLegacyDeviceFileIDMatch(
-            cachedFileID: "16777230:42",
-            currentFileID: "\(Self.syntheticVolA):43"))
-        #expect(!CostUsageClaudeFileStamp.isLegacyDeviceFileIDMatch(
-            cachedFileID: "\(Self.syntheticVolA):42",
-            currentFileID: "\(Self.syntheticVolB):42"))
-        #expect(!CostUsageClaudeFileStamp.isLegacyDeviceFileIDMatch(
-            cachedFileID: "16777230:42",
-            currentFileID: "16777231:42"))
-        #expect(!CostUsageClaudeFileStamp.isLegacyDeviceFileIDMatch(
-            cachedFileID: nil,
-            currentFileID: "\(Self.syntheticVolA):42"))
-        #expect(!CostUsageClaudeFileStamp.isLegacyDeviceFileIDMatch(
-            cachedFileID: "corrupt",
-            currentFileID: "\(Self.syntheticVolA):42"))
-
-        let legacy = CostUsageClaudeFileStamp(
-            fileID: "16777230:42",
-            size: 128,
-            modifiedSeconds: 1_700_000_000,
-            modifiedNanoseconds: 500)
-        let migrated = CostUsageClaudeFileStamp(
-            fileID: "\(Self.syntheticVolA):42",
-            size: 128,
-            modifiedSeconds: 1_700_000_000,
-            modifiedNanoseconds: 500)
-        let differentNanos = CostUsageClaudeFileStamp(
-            fileID: migrated.fileID,
-            size: 128,
-            modifiedSeconds: 1_700_000_000,
-            modifiedNanoseconds: 501)
-        let differentSize = CostUsageClaudeFileStamp(
-            fileID: migrated.fileID,
-            size: 256,
-            modifiedSeconds: 1_700_000_000,
-            modifiedNanoseconds: 500)
-        let differentVolume = CostUsageClaudeFileStamp(
-            fileID: "\(Self.syntheticVolB):42",
-            size: 128,
-            modifiedSeconds: 1_700_000_000,
-            modifiedNanoseconds: 500)
-        #expect(migrated.matchesPersisted(legacy))
-        #expect(!differentNanos.matchesPersisted(legacy))
-        #expect(!differentSize.matchesPersisted(legacy))
-        #expect(!differentVolume.matchesPersisted(migrated))
-    }
-
-    #if DEBUG && canImport(Darwin)
     private static func withLegacyIdentity<T>(
         deviceShift: dev_t = 7,
         operation: () throws -> T) rethrows -> T
@@ -106,10 +54,12 @@ struct CostUsageClaudeVolumeIdentityTests {
         }
     }
 
-    private static func setSubMillisecondMtime(of file: URL, nanoseconds: Int) throws {
-        let time = timespec(tv_sec: 1_700_000_000, tv_nsec: nanoseconds)
-        var times = [time, time]
-        try #require(utimensat(AT_FDCWD, file.path, &times, 0) == 0)
+    private static func filesystemType(atPath path: String) -> String? {
+        var info = statfs()
+        guard path.withCString({ statfs($0, &info) }) == 0 else { return nil }
+        return withUnsafeBytes(of: &info.f_fstypename) { bytes in
+            String(cString: bytes.baseAddress!.assumingMemoryBound(to: CChar.self))
+        }
     }
 
     @Test
@@ -144,7 +94,7 @@ struct CostUsageClaudeVolumeIdentityTests {
     }
 
     @Test
-    func `real volume UUID and inventory hint match direct stamps and disable on root system mount`() throws {
+    func `real APFS lookup returns volume UUID, matches inventory hint, and disables hint on root mount`() throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
         let file = try fixture.write(path: "project/session.jsonl", day: fixture.day(-2), id: "one", input: 10)
@@ -158,12 +108,16 @@ struct CostUsageClaudeVolumeIdentityTests {
         if stat("/usr", &usrInfo) == 0 {
             #expect(CostUsageClaudeFileStamp.volumeHint(forFolderAtPath: "/usr", device: usrInfo.st_dev) == nil)
         }
-        if direct.fileID.hasPrefix("vol-") {
+
+        // On APFS, ATTR_VOL_UUID must resolve a persistent UUID rather than silently falling back to st_dev.
+        if Self.filesystemType(atPath: file.path) == "apfs" {
+            #expect(direct.fileID.hasPrefix("vol-"))
             var rootInfo = stat()
             try #require(stat(fixture.env.claudeProjectsRoot.path, &rootInfo) == 0)
             let hint = try #require(CostUsageClaudeFileStamp.volumeHint(
                 forFolderAtPath: fixture.env.claudeProjectsRoot.path,
                 device: rootInfo.st_dev))
+            #expect(hint.volumeID.hasPrefix("vol-"))
             #expect(direct.fileID.hasPrefix(hint.volumeID + ":"))
             let shift: @Sendable (dev_t) -> dev_t = { $0 &+ 1 }
             let afterShift = try CostUsageClaudeFileStamp.$deviceOverrideForTesting.withValue(shift) {
@@ -202,10 +156,9 @@ struct CostUsageClaudeVolumeIdentityTests {
         #expect(work.fragmentEncodes == 0)
     }
 
-    @Test(arguments: [CostUsageReportContext.regular, .spendDashboard], [true, false])
-    func `legacy numeric cache migrates without reparsing when memo certifies stamps and reparses safely without memo`(
-        context: CostUsageReportContext,
-        keepMemo: Bool) throws
+    @Test(arguments: [CostUsageReportContext.regular, .spendDashboard])
+    func `legacy numeric cache rebuilds once on upgrade then reuses across reboots`(
+        context: CostUsageReportContext) throws
     {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
@@ -222,14 +175,14 @@ struct CostUsageClaudeVolumeIdentityTests {
         }
         #expect(initial.0.summary?.totalInputTokens == 100)
 
-        if !keepMemo { try fixture.removeReport(context: context) }
+        // Upgrading from legacy numeric st_dev:st_ino rebuilds once to establish verified volume-UUID identities.
         Self.evictCaches(for: fixture, context: context)
-
-        let (migrated, migrateWork) = try Self.withSyntheticVolume {
+        let (upgraded, upgradeWork) = try Self.withSyntheticVolume {
             try fixture.load(context: context, days: days, cold: true)
         }
-        #expect(migrated.summary?.totalInputTokens == 100)
-        #expect(migrateWork.transcriptParses == (keepMemo ? 0 : 10))
+        #expect(upgraded.summary?.totalInputTokens == 100)
+        #expect(upgradeWork.transcriptParses == 10)
+        #expect(upgradeWork.incrementalTranscriptParses == 0)
 
         let saved = CostUsageClaudeCacheIO.load(
             provider: .claude,
@@ -239,7 +192,7 @@ struct CostUsageClaudeVolumeIdentityTests {
         #expect(saved.sourceFileIDs.count == 10)
         #expect(saved.sourceFileIDs.values.allSatisfy { $0.hasPrefix(Self.syntheticVolA + ":") })
 
-        // Subsequent cold refresh with another simulated device-number shift hits the memo directly.
+        // Every subsequent reboot reuses the validated report memo with zero parses, decodes, or writes.
         Self.evictCaches(for: fixture, context: context)
         let (steady, steadyWork) = try Self.withSyntheticVolume(deviceShift: 13) {
             try fixture.load(context: context, days: days, cold: true)
@@ -250,128 +203,27 @@ struct CostUsageClaudeVolumeIdentityTests {
         #expect(steadyWork.fragmentEncodes == 0)
     }
 
-    @Test(arguments: [CostUsageReportContext.regular, .spendDashboard], [true, false])
-    func `same millisecond edits survive a device change during migration whether memo is kept or missing`(
-        context: CostUsageReportContext,
-        keepMemo: Bool) throws
-    {
-        let fixture = try Fixture()
-        defer { fixture.env.cleanup() }
-        let file = try fixture.write(path: "p/a.jsonl", day: fixture.day(-2), id: "one", input: 10)
-        try Self.setSubMillisecondMtime(of: file, nanoseconds: 100_000)
-        let before = try #require(try CostUsageClaudeFileStamp.readIfPresent(atPath: file.path))
-
-        let initial = try Self.withLegacyIdentity(deviceShift: 7) {
-            try fixture.load(context: context, days: 30)
-        }
-        #expect(initial.0.summary?.totalInputTokens == 10)
-        if !keepMemo { try fixture.removeReport(context: context) }
-
-        let replacement = try fixture.event(day: fixture.day(-2), id: "one", input: 33)
-        let handle = try FileHandle(forWritingTo: file)
-        try handle.seek(toOffset: 0)
-        try handle.write(contentsOf: Data(replacement.utf8))
-        try handle.truncate(atOffset: UInt64(replacement.utf8.count))
-        try handle.close()
-        try Self.setSubMillisecondMtime(of: file, nanoseconds: 300_000)
-        let after = try #require(try CostUsageClaudeFileStamp.readIfPresent(atPath: file.path))
-        try #require(before.fileID == after.fileID && before.size == after.size)
-        try #require(before.mtimeUnixMs == after.mtimeUnixMs && before.modifiedNanoseconds != after.modifiedNanoseconds)
-
-        for pass in 0...1 {
-            Self.evictCaches(for: fixture, context: context)
-            let (report, work) = try Self.withSyntheticVolume {
-                try fixture.load(context: context, days: 30, cold: true)
-            }
-            #expect(report.summary?.totalInputTokens == 33)
-            #expect(work.transcriptParses == (pass == 0 ? 1 : 0))
-        }
-    }
-
     @Test
-    func `legacy report memo metadata sidecar is reused during migration without reparsing`() throws {
+    func `different volume UUID with matching inode and metadata still forces a full reparse`() throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
-        let file = try fixture.write(path: "project/session.jsonl", day: fixture.day(-2), id: "one", input: 10)
-
-        try Self.withLegacyIdentity(deviceShift: 5) {
-            _ = try fixture.load(context: .regular, days: 30)
-            let handle = try FileHandle(forWritingTo: file)
-            try handle.seekToEnd()
-            try handle.write(contentsOf: Data("{\"type\":\"progress\"}\n".utf8))
-            try handle.close()
-            _ = try fixture.load(context: .regular, days: 30)
+        _ = try fixture.write(path: "project/session.jsonl", day: fixture.day(-2), id: "one", input: 10)
+        let initial = try Self.withSyntheticVolume(Self.syntheticVolA) {
+            try fixture.load(context: .regular, days: 30).0
         }
-        #expect(FileManager.default.fileExists(atPath: fixture.reportFiles(context: .regular)[1].path))
+        #expect(initial.summary?.totalInputTokens == 10)
 
         Self.evictCaches(for: fixture, context: .regular)
-        let (migrated, work) = try Self.withSyntheticVolume {
+        let (reloaded, work) = try Self.withSyntheticVolume(Self.syntheticVolB) {
             try fixture.load(context: .regular, days: 30, cold: true)
         }
-        #expect(migrated.summary?.totalInputTokens == 10)
-        #expect(work.transcriptParses == 0)
-    }
-
-    @Test
-    func `appending one file during legacy migration reparses only that file from start`() throws {
-        let fixture = try Fixture()
-        defer { fixture.env.cleanup() }
-        var files: [URL] = []
-        for index in 0..<10 {
-            try files.append(fixture.write(
-                path: "project-\(index)/session.jsonl",
-                day: fixture.day(-2),
-                id: "\(index)",
-                input: 10))
-        }
-
-        try Self.withLegacyIdentity(deviceShift: 3) {
-            _ = try fixture.load(context: .regular, days: 30)
-        }
-
-        let handle = try FileHandle(forWritingTo: files[0])
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data(fixture.event(day: fixture.day(-1), id: "append", input: 5).utf8))
-        try handle.close()
-
-        Self.evictCaches(for: fixture, context: .regular)
-        let (report, work) = try Self.withSyntheticVolume {
-            try fixture.load(context: .regular, days: 30, cold: true)
-        }
-        #expect(report.summary?.totalInputTokens == 105)
+        #expect(reloaded.summary?.totalInputTokens == 10)
         #expect(work.transcriptParses == 1)
         #expect(work.incrementalTranscriptParses == 0)
     }
 
     @Test
-    func `replacing a file with a new inode during legacy migration forces a full reparse`() throws {
-        let fixture = try Fixture()
-        defer { fixture.env.cleanup() }
-        let file = try fixture.write(path: "project/session.jsonl", day: fixture.day(-2), id: "one", input: 10)
-        let fixedDate = Date(timeIntervalSince1970: 1_700_000_000)
-        try FileManager.default.setAttributes([.modificationDate: fixedDate], ofItemAtPath: file.path)
-
-        try Self.withLegacyIdentity(deviceShift: 0) {
-            _ = try fixture.load(context: .regular, days: 30)
-        }
-
-        let replacement = try fixture.event(day: fixture.day(-2), id: "one", input: 25)
-        let originalSize = try Data(contentsOf: file).count
-        #expect(replacement.utf8.count == originalSize)
-        try Data(replacement.utf8).write(to: file, options: .atomic)
-        try FileManager.default.setAttributes([.modificationDate: fixedDate], ofItemAtPath: file.path)
-
-        Self.evictCaches(for: fixture, context: .regular)
-        let (report, work) = try Self.withSyntheticVolume {
-            try fixture.load(context: .regular, days: 30, cold: true)
-        }
-        #expect(report.summary?.totalInputTokens == 25)
-        #expect(work.transcriptParses == 1)
-        #expect(work.incrementalTranscriptParses == 0)
-    }
-
-    @Test
-    func `symlinked transcript reparses safely during legacy migration then reuses across reboots`() throws {
+    func `symlinked transcript reuses volume UUID identity across reboots`() throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
         let targetDir = fixture.env.root.appendingPathComponent("external-target", isDirectory: true)
@@ -381,16 +233,10 @@ struct CostUsageClaudeVolumeIdentityTests {
         let linkURL = fixture.env.claudeProjectsRoot.appendingPathComponent("linked.jsonl")
         try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: targetFile)
 
-        try Self.withLegacyIdentity(deviceShift: 4) {
-            _ = try fixture.load(context: .regular, days: 30)
+        let initial = try Self.withSyntheticVolume(deviceShift: 0) {
+            try fixture.load(context: .regular, days: 30).0
         }
-
-        Self.evictCaches(for: fixture, context: .regular)
-        let (migrated, migrateWork) = try Self.withSyntheticVolume {
-            try fixture.load(context: .regular, days: 30, cold: true)
-        }
-        #expect(migrated.summary?.totalInputTokens == 15)
-        #expect(migrateWork.transcriptParses == 1)
+        #expect(initial.summary?.totalInputTokens == 15)
 
         Self.evictCaches(for: fixture, context: .regular)
         let (afterReboot, rebootWork) = try Self.withSyntheticVolume(deviceShift: 9) {
@@ -402,50 +248,7 @@ struct CostUsageClaudeVolumeIdentityTests {
     }
 
     @Test
-    func `legacy migration combined with day rollover and forceRescan preserves cold oracle`() throws {
-        let fixture = try Fixture()
-        defer { fixture.env.cleanup() }
-        let boundary = try fixture.event(day: fixture.day(-2), id: "dup", input: 10)
-            + fixture.event(day: fixture.day(-30), id: "dup", input: 20)
-        _ = try fixture.env.writeClaudeProjectFile(relativePath: "boundary.jsonl", contents: boundary)
-        _ = try fixture.write(path: "stable.jsonl", day: fixture.day(-1), id: "stable", input: 5)
-
-        let initial = try Self.withLegacyIdentity(deviceShift: 0) {
-            try fixture.load(context: .regular, days: 30).0
-        }
-        #expect(initial.summary?.totalInputTokens == 5)
-
-        Self.evictCaches(for: fixture, context: .regular)
-        let (rolled, rollWork) = try Self.withSyntheticVolume {
-            try fixture.load(context: .regular, days: 30, until: fixture.day(1), cold: true)
-        }
-        #expect(rolled.summary?.totalInputTokens == 15)
-        #expect(rollWork.transcriptParses == 1)
-        try fixture.expectColdOracle(rolled, days: 30, until: fixture.day(1))
-
-        var forceOptions = fixture.options
-        forceOptions.forceRescan = true
-        let end = fixture.day(1)
-        let start = try #require(forceOptions.calendar.date(byAdding: .day, value: -29, to: end))
-        let recorder = CostUsageScanner.ClaudeScanWorkRecorder()
-        let forced = try Self.withSyntheticVolume {
-            try CostUsageScanner.withClaudeScanWorkRecorderForTesting(recorder) {
-                try CostUsageScanner.loadDailyReportCancellable(
-                    provider: .claude,
-                    since: start,
-                    until: end,
-                    now: end,
-                    options: forceOptions,
-                    reportContext: .regular,
-                    checkCancellation: nil)
-            }
-        }
-        #expect(forced.summary?.totalInputTokens == 15)
-        #expect(recorder.snapshot().transcriptParses == 2)
-    }
-
-    @Test
-    func `vertexAI legacy cache migrates without reparsing and preserves provider filter`() throws {
+    func `vertexAI cache preserves provider filter and reuses report memo across reboots`() throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
         let vertexEvent = try fixture.event(day: fixture.day(-2), id: "vertex", input: 20)
@@ -486,36 +289,23 @@ struct CostUsageClaudeVolumeIdentityTests {
         #expect(initial.0.summary?.totalInputTokens == 20)
 
         Self.evictCaches(for: fixture, provider: .vertexai, context: .regular)
-        let (migrated, work) = try Self.withSyntheticVolume {
+        let (upgraded, upgradeWork) = try Self.withSyntheticVolume {
             try loadVertex(cold: true)
         }
-        #expect(migrated.summary?.totalInputTokens == 20)
-        #expect(work.transcriptParses == 0)
+        #expect(upgraded.summary?.totalInputTokens == 20)
+        #expect(upgradeWork.transcriptParses == 1)
+
+        Self.evictCaches(for: fixture, provider: .vertexai, context: .regular)
+        let (afterReboot, rebootWork) = try Self.withSyntheticVolume(deviceShift: 12) {
+            try loadVertex(cold: true)
+        }
+        #expect(afterReboot.summary?.totalInputTokens == 20)
+        #expect(rebootWork.transcriptParses == 0)
+        #expect(rebootWork.cacheDecodes == 0)
     }
 
     @Test
-    func `different volume UUID with matching inode and metadata still forces a full reparse`() throws {
-        let fixture = try Fixture()
-        defer { fixture.env.cleanup() }
-        _ = try fixture.write(path: "project/session.jsonl", day: fixture.day(-2), id: "one", input: 10)
-        let initial = try Self.withSyntheticVolume(Self.syntheticVolA) {
-            try fixture.load(context: .regular, days: 30).0
-        }
-        #expect(initial.summary?.totalInputTokens == 10)
-
-        Self.evictCaches(for: fixture, context: .regular)
-        let (reloaded, work) = try Self.withSyntheticVolume(Self.syntheticVolB) {
-            try fixture.load(context: .regular, days: 30, cold: true)
-        }
-        #expect(reloaded.summary?.totalInputTokens == 10)
-        #expect(work.transcriptParses == 1)
-        #expect(work.incrementalTranscriptParses == 0)
-    }
-
-    @Test
-    func `antigravity scan cache migrates legacy numeric stamps, persists volume UUIDs, and detects WAL changes`()
-        throws
-    {
+    func `antigravity scan cache rebuilds legacy stamps once, reuses across reboots, and detects WAL changes`() throws {
         let fixture = try AntigravityLocalFixture()
         let databaseURL = try fixture.database("session-1", blobs: [AntigravityLocalFixture.blob()])
 
@@ -526,15 +316,15 @@ struct CostUsageClaudeVolumeIdentityTests {
         #expect(initial.report.summary?.totalTokens == 187)
         #expect(initial.statistics.files == 1)
 
+        // Upgrade from legacy numeric st_dev:st_ino rebuilds once and persists vol-UUID stamps.
         let cacheURL = fixture.context.scanCacheURL
         CostUsageClaudeFragments.shared.evict(at: cacheURL)
-        let migrated = try Self.withSyntheticVolume {
+        let upgraded = try Self.withSyntheticVolume {
             try fixture.report()
         }
-        #expect(migrated.coverage == .complete)
-        #expect(migrated.report.summary?.totalTokens == 187)
-        #expect(migrated.statistics.files == 0)
-        #expect(migrated.statistics.sqliteHandlesOpened == 0)
+        #expect(upgraded.coverage == .complete)
+        #expect(upgraded.report.summary?.totalTokens == 187)
+        #expect(upgraded.statistics.files == 1)
 
         let fragmentDir = cacheURL.appendingPathExtension("fragments")
         let shardFiles = try FileManager.default.contentsOfDirectory(
@@ -544,6 +334,7 @@ struct CostUsageClaudeVolumeIdentityTests {
         let persistedText = try shardFiles.map { try String(contentsOf: $0, encoding: .utf8) }.joined()
         #expect(persistedText.contains(Self.syntheticVolA))
 
+        // Subsequent reboot reuses the validated cache with zero SQLite opens.
         CostUsageClaudeFragments.shared.evict(at: cacheURL)
         let afterReboot = try Self.withSyntheticVolume(deviceShift: 11) {
             try fixture.report()
@@ -553,6 +344,7 @@ struct CostUsageClaudeVolumeIdentityTests {
         #expect(afterReboot.statistics.files == 0)
         #expect(afterReboot.statistics.sqliteHandlesOpened == 0)
 
+        // Adding a WAL sidecar invalidates the cached conversation and forces a fresh database read.
         let walURL = URL(fileURLWithPath: databaseURL.path + "-wal")
         try Data("wal-change".utf8).write(to: walURL)
         defer { try? FileManager.default.removeItem(at: walURL) }
@@ -562,5 +354,5 @@ struct CostUsageClaudeVolumeIdentityTests {
         }
         #expect(afterWAL.statistics.files == 1)
     }
-    #endif
 }
+#endif
