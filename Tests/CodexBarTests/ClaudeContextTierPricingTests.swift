@@ -2,6 +2,12 @@ import Foundation
 import Testing
 @testable import CodexBarCore
 
+#if canImport(SQLite3)
+import SQLite3
+#elseif canImport(CSQLite3)
+import CSQLite3
+#endif
+
 /// Claude Haiku 5.5 costs five times as much above 100K tokens. models.dev lists that price only as a context tier.
 @Suite(.serialized, CostUsageClaudeCacheFixtures())
 struct ClaudeContextTierPricingTests {
@@ -104,15 +110,7 @@ struct ClaudeContextTierPricingTests {
     func `Codex workspaces use the higher rates for routed Claude sessions and refresh saved snapshots`() throws {
         let (env, day) = try Self.environment(provider: "opencode")
         defer { env.cleanup() }
-        let timestamp = env.isoString(for: day)
-        _ = try env.writeCodexSessionFile(day: day, filename: "session.jsonl", contents: env.jsonl([
-            ["type": "session_meta", "timestamp": timestamp, "payload": ["id": "session", "cwd": "/fixture"]],
-            ["type": "turn_context", "timestamp": timestamp, "payload": ["model": "opencode/\(Self.model)"]],
-            ["type": "event_msg", "timestamp": timestamp, "payload": [
-                "type": "token_count",
-                "info": ["last_token_usage": ["input_tokens": 150_000, "output_tokens": 1000]],
-            ]],
-        ]))
+        try Self.writeRoutedSession(env: env, day: day)
         let options = CostUsageScanner.Options(
             codexSessionsRoot: env.codexSessionsRoot, cacheRoot: env.cacheRoot, forceRescan: true)
         func workspaceCost() throws -> Double {
@@ -132,6 +130,9 @@ struct ClaudeContextTierPricingTests {
             cache.files[path]?.codexRequests = nil
             cache.files[path]?.codexCostNanos = nil
         }
+        let sidecar = CodexWorkspaceUsageSidecar(cacheRoot: env.cacheRoot.appendingPathComponent("day-totals"))
+        try sidecar.synchronizeSources(cache: cache, catalog: .empty)
+        cache = try sidecar.usageCache(roots: cache.roots ?? [:])
         #expect(try abs(#require(CodexLocalProjectUsageIndexer.buildSnapshotFromCostCache(
             now: day, historyDays: 1, since: day, until: day, options: options, cacheOverride: cache)
             .projects.first?.estimatedCostUSD) - Self.baseCost) < 1e-9)
@@ -140,6 +141,66 @@ struct ClaudeContextTierPricingTests {
             provider: "opencode", tiers: [Self.tier.replacingOccurrences(of: "2.5", with: "3.5")])
         #expect(ModelsDevCache.save(catalog: dearer, fetchedAt: day, cacheRoot: env.cacheRoot))
         #expect(try abs(workspaceCost() - (Self.longCost + 0.001)) < 1e-9)
+    }
+
+    @Test
+    func `a workspace view saved at base rates reprices without importing its sessions again`() async throws {
+        let (env, day) = try Self.environment(provider: "opencode")
+        defer { env.cleanup() }
+        try Self.writeRoutedSession(env: env, day: day)
+        let options = CodexLocalProjectUsageIndexer.Options(scannerOptions: .init(
+            codexSessionsRoot: env.codexSessionsRoot, cacheRoot: env.cacheRoot))
+        func cached(_ historyDays: Int) throws -> CodexLocalProjectUsageSnapshot {
+            try #require(CodexLocalProjectUsageIndexer.cachedSnapshot(
+                now: day, historyDays: historyDays, options: options))
+        }
+        func load(_ historyDays: Int) throws -> CodexLocalProjectUsageSnapshot {
+            try CodexLocalProjectUsageIndexer.loadSnapshot(now: day, historyDays: historyDays, options: options)
+        }
+        func expectCost(_ snapshot: CodexLocalProjectUsageSnapshot, _ expected: Double) throws {
+            #expect(try abs(#require(snapshot.projects.first?.estimatedCostUSD) - expected) < 1e-9)
+        }
+
+        // Before this rule, neither the costs nor the key knew the tier, like a price list without one.
+        #expect(try ModelsDevCache.save(
+            catalog: Self.catalog(provider: "opencode", tiers: []), fetchedAt: day, cacheRoot: env.cacheRoot))
+        for historyDays in [1, 7] {
+            try expectCost(load(historyDays), Self.baseCost)
+            #expect(try !cached(historyDays).isOutdated)
+        }
+        var connection: OpaquePointer?
+        let url = env.cacheRoot.appendingPathComponent("local-usage/codex-workspaces-v1.sqlite")
+        try #require(sqlite3_open(url.path, &connection) == SQLITE_OK)
+        defer { sqlite3_close(connection) }
+        let database = try #require(connection)
+        #expect(try CostUsageStore.scalarInt(database, "SELECT COUNT(*) FROM usage_events") == 1)
+        try CostUsageStore.execute(database, """
+        CREATE TABLE imports (path TEXT);
+        CREATE TRIGGER inserted AFTER INSERT ON usage_events BEGIN INSERT INTO imports VALUES (NEW.rollout_path); END;
+        CREATE TRIGGER deleted AFTER DELETE ON usage_events BEGIN INSERT INTO imports VALUES (OLD.rollout_path); END;
+        """)
+
+        #expect(try ModelsDevCache.save(
+            catalog: Self.catalog(provider: "opencode"), fetchedAt: day, cacheRoot: env.cacheRoot))
+        // Repricing one history range must not make the other one look current.
+        for historyDays in [1, 7] {
+            let outdated = try cached(historyDays)
+            #expect(outdated.isOutdated)
+            try expectCost(outdated, Self.baseCost)
+            try expectCost(load(historyDays), Self.longCost)
+            let current = try cached(historyDays)
+            #expect(!current.isOutdated)
+            try expectCost(current, Self.longCost)
+        }
+        #expect(try CostUsageStore.scalarInt(database, "SELECT COUNT(*) FROM imports") == 0)
+        // Hiding personal information empties the roots, which are part of the revision.
+        let hidden = try #require(await CostUsageFetcher.loadCachedCodexLocalProjectUsageSnapshot(
+            now: day, historyDays: 1, hidePersonalInfo: true, scannerOptions: options.scannerOptions))
+        #expect(hidden.rootsFingerprint.isEmpty && !hidden.isOutdated)
+
+        // A missing price list is no reason to replace known costs.
+        try FileManager.default.removeItem(at: ModelsDevCache.cacheFileURL(cacheRoot: env.cacheRoot))
+        #expect(try !cached(1).isOutdated)
     }
 
     @Test
@@ -235,6 +296,18 @@ struct ClaudeContextTierPricingTests {
             fetchedAt: day,
             cacheRoot: env.cacheRoot))
         return (env, day)
+    }
+
+    private static func writeRoutedSession(env: CostUsageTestEnvironment, day: Date) throws {
+        let timestamp = env.isoString(for: day)
+        _ = try env.writeCodexSessionFile(day: day, filename: "session.jsonl", contents: env.jsonl([
+            ["type": "session_meta", "timestamp": timestamp, "payload": ["id": "session", "cwd": "/fixture"]],
+            ["type": "turn_context", "timestamp": timestamp, "payload": ["model": "opencode/\(Self.model)"]],
+            ["type": "event_msg", "timestamp": timestamp, "payload": [
+                "type": "token_count",
+                "info": ["last_token_usage": ["input_tokens": 150_000, "output_tokens": 1000]],
+            ]],
+        ]))
     }
 
     private static func expectLongCost(_ report: CostUsageDailyReport) throws {

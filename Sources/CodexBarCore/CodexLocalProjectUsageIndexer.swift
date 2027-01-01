@@ -10,7 +10,7 @@ enum CodexLocalProjectUsageIndexer {
     }
 
     static func cachedSnapshot(
-        now _: Date = Date(),
+        now: Date = Date(),
         historyDays: Int = 30,
         options: Options = Options()) -> CodexLocalProjectUsageSnapshot?
     {
@@ -24,10 +24,37 @@ enum CodexLocalProjectUsageIndexer {
             historyDays: clampedHistoryDays,
             catalog: catalogResult.isComplete ? catalogResult.catalog : nil)
         {
+            let artifact = ModelsDevCache.load(now: now, cacheRoot: options.scannerOptions.cacheRoot).artifact
             snapshot.sourceStatus = sourceStatus
+            // Without a price list a new load could turn known costs into unknown ones.
+            snapshot.isOutdated = artifact != nil
+                && !self.isCurrent(snapshot, pricingKey: self.snapshotPricingKey(artifact))
             return snapshot
         }
         return nil
+    }
+
+    /// Sessions routed through OpenCode can run Claude models. Their context tiers change what a snapshot shows, not
+    /// the imported rows, so the scanner's own key stays the identity of a rollout.
+    private static func snapshotPricingKey(_ artifact: ModelsDevCacheArtifact?) -> String {
+        CostUsageScanner.codexPricingKey(modelsDevArtifact: artifact?.withClaudeContextTiers())
+    }
+
+    /// Every saved snapshot carries the revision it was built from. The index state is shared by all history ranges.
+    private static func isCurrent(_ snapshot: CodexLocalProjectUsageSnapshot, pricingKey: String) -> Bool {
+        snapshot.modelsAnalytics?.allWorkspaces.indexRevision == self.indexRevision(
+            scopeSignature: snapshot.scopeSignature,
+            pricingKey: pricingKey,
+            rootsFingerprint: snapshot.rootsFingerprint)
+    }
+
+    private static func indexRevision(
+        scopeSignature: String,
+        pricingKey: String?,
+        rootsFingerprint: [String: Int64]) -> String
+    {
+        let roots = rootsFingerprint.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+        return ([scopeSignature, CostUsageStore.cacheGeneration, pricingKey ?? ""] + roots).joined(separator: "|")
     }
 
     static func loadSnapshot(
@@ -76,9 +103,8 @@ enum CodexLocalProjectUsageIndexer {
             throw IndexError.cacheScopeMismatch
         }
         let modelsDevLoad = ModelsDevCache.load(now: now, cacheRoot: scannerOptions.cacheRoot)
-        // Sessions routed through OpenCode can run Claude models.
-        cache.codexPricingKey = CostUsageScanner.codexPricingKey(
-            modelsDevArtifact: modelsDevLoad.artifact?.withClaudeContextTiers())
+        cache.codexPricingKey = CostUsageScanner.codexPricingKey(modelsDevArtifact: modelsDevLoad.artifact)
+        let snapshotPricingKey = self.snapshotPricingKey(modelsDevLoad.artifact)
         let catalogResult = CodexThreadCatalogReader.loadResult(options: scannerOptions)
         let catalog = catalogResult.catalog
         let sourceStatus = CodexLocalProjectUsageSourceStatus(catalog: catalogResult.completeness)
@@ -89,7 +115,8 @@ enum CodexLocalProjectUsageIndexer {
                 historyDays: clampedHistoryDays,
                 rootsFingerprint: rootsFingerprint,
                 cache: cache,
-                catalog: catalogResult.isComplete ? catalog : nil)
+                catalog: catalogResult.isComplete ? catalog : nil),
+                self.isCurrent(snapshot, pricingKey: snapshotPricingKey)
             {
                 CodexModelsTelemetry.cacheHit(historyDays: clampedHistoryDays)
                 snapshot.sourceStatus = sourceStatus
@@ -105,7 +132,7 @@ enum CodexLocalProjectUsageIndexer {
             catalog: catalog,
             catalogIsComplete: catalogResult.isComplete)
         var sidecarCache = try sidecar.usageCache(roots: rootsFingerprint)
-        sidecarCache.codexPricingKey = cache.codexPricingKey
+        sidecarCache.codexPricingKey = snapshotPricingKey
         let snapshot = try self.buildSnapshotFromCostCache(
             now: now,
             historyDays: clampedHistoryDays,
@@ -594,13 +621,10 @@ extension CodexLocalProjectUsageIndexer {
         let previousBucketsByProject = Dictionary(grouping: previousBuckets.values, by: \.project.id)
         let currentFragmentsByProject = Dictionary(grouping: currentFragments, by: \.workspaceID)
         let previousFragmentsByProject = Dictionary(grouping: previousFragments, by: \.workspaceID)
-        let revisionParts = identity.rootsFingerprint.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
-        let indexRevision = ([
-            identity.scopeSignature,
-            CostUsageStore.cacheGeneration,
-            context.cache.codexPricingKey ?? "",
-        ] + revisionParts)
-            .joined(separator: "|")
+        let indexRevision = self.indexRevision(
+            scopeSignature: identity.scopeSignature,
+            pricingKey: context.cache.codexPricingKey,
+            rootsFingerprint: identity.rootsFingerprint)
         let builder = CodexModelsAnalyticsBuilder()
         let source = CodexModelsAnalyticsSource(current: currentFragments, previous: previousFragments)
         let revision = CodexModelsAnalyticsRevision(generatedAt: window.generatedAt, indexRevision: indexRevision)
