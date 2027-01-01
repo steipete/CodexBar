@@ -64,14 +64,28 @@ enum CLIRenderer {
         let slot: ProviderPaceSlot?
         let usesDetail: Bool
 
+        init(named: NamedRateWindow, slot: ProviderPaceSlot?, usesDetail: Bool) {
+            let title = CLIClaudeSwapText.sanitizeLabel(named.title)
+            self.named = NamedRateWindow(
+                id: named.id,
+                title: title.isEmpty ? "Usage" : title,
+                window: named.window,
+                usageKnown: named.usageKnown,
+                isBlockedByWeeklyLimit: named.isBlockedByWeeklyLimit)
+            self.slot = slot
+            self.usesDetail = usesDetail
+        }
+
         func resetAndDetail(style: ResetTimeDisplayStyle, now: Date) -> (reset: String?, detail: String?) {
             let window = self.named.window
             // Some providers use resetDescription for detail. Only a date can establish a reset then.
             let reset = self.usesDetail && window.resetsAt == nil
                 ? nil : UsageFormatter.resetLine(for: window, style: style, now: now)
-            let detail = self.usesDetail ? window.resetDescription?
-                .trimmingCharacters(in: .whitespacesAndNewlines) : nil
-            return (reset, detail?.isEmpty == false ? detail : nil)
+            let sanitizedReset = reset.map(CLIClaudeSwapText.sanitizeLabel)
+            let detail = self.usesDetail ? window.resetDescription.map(CLIClaudeSwapText.sanitizeLabel) : nil
+            return (
+                sanitizedReset?.isEmpty == false ? sanitizedReset : nil,
+                detail?.isEmpty == false ? detail : nil)
         }
     }
 
@@ -97,13 +111,13 @@ enum CLIRenderer {
             // Text historically hides only synthetic primary windows. Cards hide all synthetic slots.
             guard let window, layout == nil || !window.isSyntheticPlaceholder else { continue }
             let named = NamedRateWindow(id: title, title: title, window: window)
-            windows.append(WindowRow(named: named, slot: slot, usesDetail: usesDetail))
+            let detail = usesDetail || descriptor.presentation.quotaDetailSlots.contains(slot)
+            windows.append(WindowRow(named: named, slot: slot, usesDetail: detail))
             if layout == .brief { return (windows, false) }
         }
         for extra in descriptor.presentation.extraRateWindows(snapshot: snapshot) {
-            let detail = layout == nil
-                ? descriptor.presentation.menuCard.extraRateWindowShowsResetDescriptionAsDetail(extra)
-                : usesDetail
+            let detail = descriptor.presentation.menuCard.extraRateWindowShowsResetDescriptionAsDetail(extra)
+                || (layout != nil && usesDetail)
             windows.append(WindowRow(named: extra, slot: nil, usesDetail: detail))
             if layout == .brief { break }
         }

@@ -460,6 +460,8 @@ public struct ProviderUsagePresentation: Sendable {
     /// Longer quota lanes that must have room before the primary session lane is usable.
     /// Kept separate from widget policy until those surfaces adopt the same multi-lane projection.
     public let primaryBindingQuotaLanes: Set<ProviderUsageLane>
+    /// Standard rows whose resetDescription describes usage even when a reset date is also present.
+    public let quotaDetailSlots: Set<ProviderPaceSlot>
     public let menuCard: ProviderMenuCardPresentation
     public let planRow: ProviderPlanRowPresentation
     public let optionalDetails: ProviderOptionalDetailsPresentation
@@ -496,6 +498,7 @@ public struct ProviderUsagePresentation: Sendable {
         widgetRowResolver: WidgetRowResolver? = nil,
         secondaryGloballyCapsPrimary: Bool = false,
         primaryBindingQuotaLanes: Set<ProviderUsageLane> = [],
+        quotaDetailSlots: Set<ProviderPaceSlot> = [],
         menuCard: ProviderMenuCardPresentation = ProviderMenuCardPresentation(),
         planRow: ProviderPlanRowPresentation = ProviderPlanRowPresentation(),
         optionalDetails: ProviderOptionalDetailsPresentation = ProviderOptionalDetailsPresentation())
@@ -529,6 +532,7 @@ public struct ProviderUsagePresentation: Sendable {
         self.widgetRowResolver = widgetRowResolver
         self.secondaryGloballyCapsPrimary = secondaryGloballyCapsPrimary
         self.primaryBindingQuotaLanes = primaryBindingQuotaLanes
+        self.quotaDetailSlots = quotaDetailSlots
         self.menuCard = menuCard
         self.planRow = planRow
         self.optionalDetails = optionalDetails

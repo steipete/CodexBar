@@ -52,11 +52,13 @@ public enum Sub2APIProviderDescriptor {
                     tertiary: metadata.opusLabel ?? "Sonnet",
                     showsTertiary: metadata.supportsOpus)
             },
+            extraRateWindowSelector: { $0.extraRateWindows ?? [] },
             iconWindowResolver: { context in
                 ProviderUsageWindowPair(
                     primary: context.snapshot.primary ?? Self.extraRateWindow(in: context.snapshot, id: "5h"),
                     secondary: context.snapshot.secondary ?? Self.extraRateWindow(in: context.snapshot, id: "7d"))
             },
+            quotaDetailSlots: [.primary, .secondary, .tertiary],
             menuCard: ProviderMenuCardPresentation(
                 extraRateWindowUsesResetDescriptionAsDetail: { _ in true },
                 usesRawPrimaryResetDescription: true)),
