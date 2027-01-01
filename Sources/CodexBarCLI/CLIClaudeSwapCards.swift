@@ -41,7 +41,7 @@ enum CLIClaudeSwapText {
                     state = .plain
                 }
             case .operatingSystemCommand:
-                if scalar.value == 0x07 {
+                if scalar.value == 0x07 || scalar.value == 0x9C {
                     state = .plain
                 } else if scalar.value == 0x1B {
                     state = .operatingSystemCommandEscape

@@ -64,14 +64,28 @@ enum CLIRenderer {
         let slot: ProviderPaceSlot?
         let usesDetail: Bool
 
+        init(named: NamedRateWindow, slot: ProviderPaceSlot?, usesDetail: Bool) {
+            let title = CLIClaudeSwapText.sanitizeLabel(named.title)
+            self.named = NamedRateWindow(
+                id: named.id,
+                title: title.isEmpty ? "Usage" : title,
+                window: named.window,
+                usageKnown: named.usageKnown,
+                isBlockedByWeeklyLimit: named.isBlockedByWeeklyLimit)
+            self.slot = slot
+            self.usesDetail = usesDetail
+        }
+
         func resetAndDetail(style: ResetTimeDisplayStyle, now: Date) -> (reset: String?, detail: String?) {
             let window = self.named.window
             // Some providers use resetDescription for detail. Only a date can establish a reset then.
             let reset = self.usesDetail && window.resetsAt == nil
                 ? nil : UsageFormatter.resetLine(for: window, style: style, now: now)
-            let detail = self.usesDetail ? window.resetDescription?
-                .trimmingCharacters(in: .whitespacesAndNewlines) : nil
-            return (reset, detail?.isEmpty == false ? detail : nil)
+            let sanitizedReset = reset.map(CLIClaudeSwapText.sanitizeLabel)
+            let detail = self.usesDetail ? window.resetDescription.map(CLIClaudeSwapText.sanitizeLabel) : nil
+            return (
+                sanitizedReset?.isEmpty == false ? sanitizedReset : nil,
+                detail?.isEmpty == false ? detail : nil)
         }
     }
 
