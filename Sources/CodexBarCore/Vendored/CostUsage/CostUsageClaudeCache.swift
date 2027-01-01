@@ -23,6 +23,18 @@ struct CostUsageClaudeDayBounds: Codable, Equatable {
 }
 
 struct CostUsageClaudeFileStamp: Equatable, Sendable, Codable {
+    struct VolumeHint: Sendable {
+        let device: dev_t
+        let volumeID: String
+    }
+
+    #if DEBUG
+    /// Overrides `st_dev` seen by `CostUsageClaudeFileStamp` so tests can simulate a reboot-changed device number.
+    @TaskLocal static var deviceOverrideForTesting: (@Sendable (dev_t) -> dev_t)?
+    /// Overrides volume-ID resolution in tests (returning nil falls back to numeric `st_dev`).
+    @TaskLocal static var volumeIdentityOverrideForTesting: (@Sendable (String, dev_t) -> String?)?
+    #endif
+
     let fileID: String
     let size: Int64
     let modifiedSeconds: Int64
@@ -32,27 +44,116 @@ struct CostUsageClaudeFileStamp: Equatable, Sendable, Codable {
         self.modifiedSeconds * 1000 + self.modifiedNanoseconds / 1_000_000
     }
 
+    /// Single-`stat` numeric `st_dev:st_ino` stamp with no `getattrlist` lookup.
+    /// Shared callers (Codex history/archive, Antigravity bounded scan cache, and ModelsDev pricing refresh
+    /// sidecars) keep numeric identities to avoid extra syscalls and preserve existing cache contracts.
     static func read(at url: URL) -> Self? {
         try? self.readIfPresent(at: url)
     }
 
     /// Returns nil for a missing path, but throws when an existing source cannot be stat'ed.
+    /// Keeps numeric `st_dev:st_ino` identities; Claude and Vertex AI callers opt into `readPersistent`.
     static func readIfPresent(at url: URL) throws -> Self? {
         try self.readIfPresent(atPath: url.path)
     }
 
+    /// Single-`stat` numeric `st_dev:st_ino` stamp with no `getattrlist` lookup.
     static func readIfPresent(atPath path: String) throws -> Self? {
-        try self.status(of: path).flatMap(Self.init)
+        try self.status(of: path).flatMap { Self($0, path: path, usesVolumeUUID: false) }
     }
 
-    /// Like `readIfPresent`. Files hidden in Finder count as missing.
-    static func readVisible(_ path: String) throws -> Self? {
+    /// Uses persistent volume-UUID identities on Darwin when available.
+    /// Opt-in for Claude and Vertex AI transcript caches and report memos so APFS `st_dev` changes across
+    /// reboots do not invalidate saved usage reports.
+    static func readPersistent(at url: URL) -> Self? {
+        try? self.readPersistentIfPresent(at: url)
+    }
+
+    /// Like `readIfPresent(at:)`, opting into persistent volume-UUID identities on Darwin when available.
+    static func readPersistentIfPresent(at url: URL) throws -> Self? {
+        try self.status(of: url.path).flatMap { Self($0, path: url.path, usesVolumeUUID: true) }
+    }
+
+    /// Like `readPersistentIfPresent(at:)`. Files hidden in Finder count as missing.
+    static func readVisible(_ path: String, volumeHint: VolumeHint? = nil) throws -> Self? {
         guard let info = try self.status(of: path) else { return nil }
         #if canImport(Darwin)
         guard info.st_flags & UInt32(UF_HIDDEN) == 0 else { return nil }
         #endif
-        return Self(info)
+        return Self(info, path: path, usesVolumeUUID: true, volumeHint: volumeHint)
     }
+
+    /// Resolves a root-level volume hint for regular files directly under `path`.
+    ///
+    /// On macOS, paths mounted on the sealed System volume (`/`, `/usr`, `/System`) share a logical `st_dev`
+    /// with firmlinked Data directories (`/usr/local`, `/Users`), so hints are disabled when `statfs` reports
+    /// mount point `"/"`. Non-root mounts (`/System/Volumes/Data`, `/Volumes/...`) cannot firmlink back into
+    /// a different volume with the same `st_dev`, and subdirectories on a distinct mount expose a different
+    /// `st_dev` that bypasses the hint automatically.
+    static func volumeHint(forFolderAtPath path: String, device: dev_t) -> VolumeHint? {
+        #if canImport(Darwin)
+        guard !self.isMountedAtRoot(path) else { return nil }
+        #endif
+        let effectiveDevice = Self.effectiveDevice(device)
+        return VolumeHint(
+            device: effectiveDevice,
+            volumeID: Self.volumeIdentity(atPath: path, device: effectiveDevice))
+    }
+
+    private static func effectiveDevice(_ device: dev_t) -> dev_t {
+        #if DEBUG
+        return self.deviceOverrideForTesting?(device) ?? device
+        #else
+        return device
+        #endif
+    }
+
+    static func volumeIdentity(atPath path: String, device: dev_t) -> String {
+        #if DEBUG
+        if let override = volumeIdentityOverrideForTesting {
+            return override(path, device) ?? String(device)
+        }
+        #endif
+        #if canImport(Darwin)
+        return Self.darwinVolumeUUID(atPath: path).map { "vol-\($0)" } ?? String(device)
+        #else
+        return String(device)
+        #endif
+    }
+
+    #if canImport(Darwin)
+    private struct VolumeUUIDAttributeBuffer {
+        var length: UInt32 = 0
+        var uuid: uuid_t = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    }
+
+    private static func isMountedAtRoot(_ path: String) -> Bool {
+        var info = statfs()
+        guard path.withCString({ statfs($0, &info) }) == 0 else { return true }
+        let mountPoint = withUnsafeBytes(of: &info.f_mntonname) { bytes in
+            String(cString: bytes.baseAddress!.assumingMemoryBound(to: CChar.self))
+        }
+        return mountPoint == "/"
+    }
+
+    private static func darwinVolumeUUID(atPath path: String) -> String? {
+        var attributes = attrlist()
+        attributes.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
+        attributes.volattr = attrgroup_t(ATTR_VOL_INFO) | attrgroup_t(ATTR_VOL_UUID)
+        var buffer = VolumeUUIDAttributeBuffer()
+        let result = path.withCString { cPath in
+            getattrlist(cPath, &attributes, &buffer, MemoryLayout<VolumeUUIDAttributeBuffer>.size, 0)
+        }
+        guard result == 0, Int(buffer.length) >= MemoryLayout<VolumeUUIDAttributeBuffer>.size else {
+            return nil
+        }
+        let uuid = UUID(uuid: buffer.uuid)
+        guard uuid != UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) else {
+            return nil
+        }
+        return uuid.uuidString
+    }
+    #endif
 
     private static func status(of path: String) throws -> stat? {
         var info = stat()
@@ -78,15 +179,36 @@ struct CostUsageClaudeFileStamp: Equatable, Sendable, Codable {
 }
 
 extension CostUsageClaudeFileStamp {
-    fileprivate init?(_ info: stat) {
+    fileprivate init?(
+        _ info: stat,
+        path: String,
+        usesVolumeUUID: Bool,
+        volumeHint: VolumeHint? = nil)
+    {
         guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return nil }
         #if os(Linux)
         let modifiedTime = info.st_mtim
         #else
         let modifiedTime = info.st_mtimespec
         #endif
+        let device = Self.effectiveDevice(info.st_dev)
+        let volumeID: String
+        if usesVolumeUUID {
+            #if DEBUG
+            let allowsHint = Self.volumeIdentityOverrideForTesting == nil
+            #else
+            let allowsHint = true
+            #endif
+            if allowsHint, let volumeHint, volumeHint.device == device {
+                volumeID = volumeHint.volumeID
+            } else {
+                volumeID = Self.volumeIdentity(atPath: path, device: device)
+            }
+        } else {
+            volumeID = String(device)
+        }
         self.init(
-            fileID: "\(info.st_dev):\(info.st_ino)",
+            fileID: "\(volumeID):\(info.st_ino)",
             size: Int64(info.st_size),
             modifiedSeconds: Int64(modifiedTime.tv_sec),
             modifiedNanoseconds: Int64(modifiedTime.tv_nsec))
@@ -331,9 +453,9 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         let shared = self.lock.withLock {
             let prior = self.entries.first(where: { $0.key == key })?.entry
             let reportIsCurrent = prior?.persistedStamp != nil
-                && prior?.persistedStamp == CostUsageClaudeFileStamp.read(at: url)
+                && prior?.persistedStamp == CostUsageClaudeFileStamp.readPersistent(at: url)
             let metadataIsCurrent = prior?.metadataStamp.map {
-                $0 == CostUsageClaudeFileStamp.read(at: metadataURL)
+                $0 == CostUsageClaudeFileStamp.readPersistent(at: metadataURL)
             } ?? true
             if let prior, reportIsCurrent, metadataIsCurrent, !prior.needsMetadataSave,
                prior.sourceInventory == entry.sourceInventory,
@@ -392,7 +514,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
 
     private static func loadPersisted(canonicalCachePath: String) -> Entry? {
         let url = Self.reportMemoFileURL(cacheFileURL: URL(fileURLWithPath: canonicalCachePath))
-        guard let stamp = CostUsageClaudeFileStamp.read(at: url) else { return nil }
+        guard let stamp = CostUsageClaudeFileStamp.readPersistent(at: url) else { return nil }
         // A current refresh record replaces the source list next to the report, so read just one of them.
         let refresh = Self.loadMetadata(reportStamp: stamp, at: url.appendingPathExtension("metadata"))
         guard let loaded = try? CostUsageClaudeFragments.shared.load(
@@ -410,7 +532,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         guard envelope.version == Self.persistedVersion,
               envelope.reportSemanticsVersion == Self.reportSemanticsVersion,
               Self.hasValidIncompleteCounts(envelope.report),
-              stamp == CostUsageClaudeFileStamp.read(at: url)
+              stamp == CostUsageClaudeFileStamp.readPersistent(at: url)
         else { return nil }
         return Entry(
             sourceInventory: refresh?.inventory ?? loaded.1,
@@ -429,12 +551,12 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
     private static func loadMetadata(reportStamp: CostUsageClaudeFileStamp, at url: URL)
         -> (metadata: RefreshMetadata, inventory: [String: CostUsageClaudeFileStamp], stamp: CostUsageClaudeFileStamp)?
     {
-        guard let stamp = CostUsageClaudeFileStamp.read(at: url) else { return nil }
+        guard let stamp = CostUsageClaudeFileStamp.readPersistent(at: url) else { return nil }
         let loaded: (RefreshMetadata, [String: CostUsageClaudeFileStamp])? = try? CostUsageClaudeFragments.shared
             .load(at: url, legacy: { _ in throw CocoaError(.fileReadCorruptFile) })
         guard let (metadata, inventory) = loaded,
               metadata.version == 1, metadata.reportStamp == reportStamp,
-              stamp == CostUsageClaudeFileStamp.read(at: url)
+              stamp == CostUsageClaudeFileStamp.readPersistent(at: url)
         else { return nil }
         return (metadata, inventory, stamp)
     }

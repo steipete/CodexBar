@@ -752,9 +752,9 @@ extension CostUsageScanner {
             cacheRoot: options.cacheRoot,
             reportContext: cacheContext)
         let canonicalCachePath = cacheURL.standardizedFileURL.resolvingSymlinksInPath().path
-        let cacheArtifactStamp = CostUsageClaudeFileStamp.read(at: cacheURL)
+        let cacheArtifactStamp = CostUsageClaudeFileStamp.readPersistent(at: cacheURL)
         let pricingURL = ModelsDevCache.cacheFileURL(cacheRoot: options.cacheRoot)
-        let pricingArtifactStamp = CostUsageClaudeFileStamp.read(at: pricingURL)
+        let pricingArtifactStamp = CostUsageClaudeFileStamp.readPersistent(at: pricingURL)
         var reportKey = Self.claudeReportMemoKey(
             provider: provider,
             providerFilter: options.claudeLogProviderFilter,
@@ -805,7 +805,7 @@ extension CostUsageScanner {
             cacheRoot: options.cacheRoot,
             reportContext: otherContext)
         if !options.forceRescan, artifact.usage.files.isEmpty, !sourceInventory.isEmpty,
-           CostUsageClaudeFileStamp.read(at: otherURL) != nil
+           CostUsageClaudeFileStamp.readPersistent(at: otherURL) != nil
         {
             let other = CostUsageClaudeCacheIO.load(
                 provider: provider,
@@ -969,7 +969,7 @@ extension CostUsageScanner {
             nil
         }
 
-        let finalCacheArtifactStamp = CostUsageClaudeFileStamp.read(at: cacheURL)
+        let finalCacheArtifactStamp = CostUsageClaudeFileStamp.readPersistent(at: cacheURL)
         let cacheArtifactIsCurrent = if shouldMutateCache {
             committedCacheStamp != nil && finalCacheArtifactStamp == committedCacheStamp
         } else {

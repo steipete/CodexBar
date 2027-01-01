@@ -68,7 +68,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         try JSONEncoder().encode(cache).write(to: cacheURL)
         var memo = try self.readMemo(at: memoURL)
         memo.reportKey = try self.replacingCacheStamp(
-            in: memo.reportKey, with: #require(CostUsageClaudeFileStamp.read(at: cacheURL)))
+            in: memo.reportKey, with: #require(CostUsageClaudeFileStamp.readPersistent(at: cacheURL)))
         memo.report = CostUsageDailyReport(data: [], summary: .init(
             totalInputTokens: 200, totalOutputTokens: 152, totalTokens: 352, totalCostUSD: 0.00288))
         // Verify the inventory and artifact key can actually serve the seeded inflated report.
@@ -111,7 +111,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
             relativePath: "project/proxy-session.jsonl",
             contents: env.jsonl(chunks + [self.chunk(env: env, day: day, provider: otherProvider, output: 100)]))
         let sourceData = try Data(contentsOf: sourceURL)
-        let sourceStamp = try #require(CostUsageClaudeFileStamp.read(at: sourceURL))
+        let sourceStamp = try #require(CostUsageClaudeFileStamp.readPersistent(at: sourceURL))
         var options = CostUsageScanner.Options(
             claudeProjectsRoots: [env.claudeProjectsRoot],
             cacheRoot: env.cacheRoot)
@@ -129,7 +129,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         let initialInventory = memo.sourceInventory
         let legacyCache = try self.seedLegacyCache(provider: provider, cacheRoot: env.cacheRoot, day: day)
         let path = try #require(legacyCache.usage.files.keys.first)
-        let legacyCacheStamp = try #require(CostUsageClaudeFileStamp.read(at: cacheURL))
+        let legacyCacheStamp = try #require(CostUsageClaudeFileStamp.readPersistent(at: cacheURL))
         memo.reportKey = self.replacingCacheStamp(in: initialMemoKey, with: legacyCacheStamp)
         memo.report = self.inflatedReport(dayKey: dayKey, model: model)
         try JSONEncoder().encode(memo).write(to: memoURL)
@@ -149,7 +149,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         #expect(seededMemo.reportKey == memo.reportKey)
         #expect(seededMemo.sourceInventory == initialInventory)
         #expect(seededMemo.sourceInventory[path] == sourceStamp)
-        #expect(seededMemo.reportKey.cacheArtifactStamp == CostUsageClaudeFileStamp.read(at: cacheURL))
+        #expect(seededMemo.reportKey.cacheArtifactStamp == CostUsageClaudeFileStamp.readPersistent(at: cacheURL))
         #expect(legacyCache.usage.version == 1)
         #expect(legacyCache.sourceFileIDs[path] == sourceStamp.fileID)
         #expect(legacyCache.usage.files[path]?.size == sourceStamp.size)
@@ -157,7 +157,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         #expect(legacyCache.usage.files[path]?.parsedBytes == sourceStamp.size)
         #expect(legacyCache.usage.files[path]?.claudeRows?.map(\.output) == [7, 19, 19])
         #expect(try Data(contentsOf: sourceURL) == sourceData)
-        #expect(CostUsageClaudeFileStamp.read(at: sourceURL) == sourceStamp)
+        #expect(CostUsageClaudeFileStamp.readPersistent(at: sourceURL) == sourceStamp)
 
         CostUsageScanner.evictClaudeReportMemoForTesting(provider: provider, cacheRoot: env.cacheRoot)
         let (upgraded, work) = self.recordedLoad(provider: provider, day: day, options: options)
@@ -182,7 +182,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         #expect(savedMemo.version == CostUsageClaudeReportMemo.persistedVersion)
         #expect(savedMemo.reportSemanticsVersion == CostUsageClaudeReportMemo.reportSemanticsVersion)
         #expect(savedMemo.sourceInventory == initialInventory)
-        #expect(savedMemo.reportKey.cacheArtifactStamp == CostUsageClaudeFileStamp.read(at: cacheURL))
+        #expect(savedMemo.reportKey.cacheArtifactStamp == CostUsageClaudeFileStamp.readPersistent(at: cacheURL))
         #expect(savedMemo.report.data == upgraded.data)
         #expect(savedMemo.report.summary == upgraded.summary)
         let savedCacheStamp = CostUsageClaudeFileStamp.read(at: cacheURL)
@@ -196,7 +196,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         #expect(CostUsageClaudeFileStamp.read(at: cacheURL) == savedCacheStamp)
         #expect(CostUsageClaudeFileStamp.read(at: memoURL) == savedMemoStamp)
         #expect(try Data(contentsOf: sourceURL) == sourceData)
-        #expect(CostUsageClaudeFileStamp.read(at: sourceURL) == sourceStamp)
+        #expect(CostUsageClaudeFileStamp.readPersistent(at: sourceURL) == sourceStamp)
     }
 
     @Test
@@ -234,7 +234,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         memo.reportSemanticsVersion = 13
         memo.report = CostUsageDailyReport(data: [], summary: nil)
         memo.reportKey = try self.replacingCacheStamp(
-            in: memo.reportKey, with: #require(CostUsageClaudeFileStamp.read(at: cacheURL)))
+            in: memo.reportKey, with: #require(CostUsageClaudeFileStamp.readPersistent(at: cacheURL)))
         try JSONEncoder().encode(memo).write(to: memoURL)
         CostUsageScanner.evictClaudeReportMemoForTesting(provider: .claude, cacheRoot: env.cacheRoot)
 
@@ -278,7 +278,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         var memo = try self.readMemo(at: memoURL)
         memo.reportSemanticsVersion = 12
         memo.reportKey = try self.replacingCacheStamp(
-            in: memo.reportKey, with: #require(CostUsageClaudeFileStamp.read(at: cacheURL)))
+            in: memo.reportKey, with: #require(CostUsageClaudeFileStamp.readPersistent(at: cacheURL)))
         try JSONEncoder().encode(memo).write(to: memoURL)
         CostUsageScanner.evictClaudeReportMemoForTesting(provider: provider, cacheRoot: env.cacheRoot)
         let (upgraded, work) = self.recordedLoad(provider: provider, day: day, options: options)
@@ -356,7 +356,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         cache.usage.days[dayKey]?[model]?[4] = 611_593_000
         #expect(cache.usage.version == 9)
         try JSONEncoder().encode(cache).write(to: cacheURL)
-        let cacheStamp = try #require(CostUsageClaudeFileStamp.read(at: cacheURL))
+        let cacheStamp = try #require(CostUsageClaudeFileStamp.readPersistent(at: cacheURL))
         var memo = try self.readMemo(at: memoURL)
         memo.reportKey = self.replacingCacheStamp(in: memo.reportKey, with: cacheStamp)
         memo.report = CostUsageDailyReport(
@@ -396,7 +396,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         #expect(work.transcriptParses == 0)
         #expect(work.cacheEncodes == 0)
         #expect(work.repricedRows == 1)
-        #expect(CostUsageClaudeFileStamp.read(at: cacheURL) == cacheStamp)
+        #expect(CostUsageClaudeFileStamp.readPersistent(at: cacheURL) == cacheStamp)
         #expect(CostUsageClaudeFileStamp.read(at: source) == sourceStamp)
         #expect(try Data(contentsOf: source) == sourceData)
         let savedMemo = try self.readMemo(at: memoURL)
@@ -468,7 +468,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         cache.usage.days[dayKey]?[model]?[4] = 0
         cache.usage.days[dayKey]?[model]?[6] = 0
         try JSONEncoder().encode(cache).write(to: cacheURL)
-        let cacheStamp = try #require(CostUsageClaudeFileStamp.read(at: cacheURL))
+        let cacheStamp = try #require(CostUsageClaudeFileStamp.readPersistent(at: cacheURL))
         var memo = try self.readMemo(at: memoURL)
         memo.reportKey = self.replacingCacheStamp(in: memo.reportKey, with: cacheStamp)
         memo.report = CostUsageDailyReport(
@@ -509,7 +509,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         #expect(work.transcriptParses == 0)
         #expect(work.cacheEncodes == 0)
         #expect(work.repricedRows == 1)
-        #expect(CostUsageClaudeFileStamp.read(at: cacheURL) == cacheStamp)
+        #expect(CostUsageClaudeFileStamp.readPersistent(at: cacheURL) == cacheStamp)
         #expect(CostUsageClaudeFileStamp.read(at: source) == sourceStamp)
         #expect(try Data(contentsOf: source) == sourceData)
         let savedMemo = try self.readMemo(at: memoURL)
@@ -577,7 +577,7 @@ struct CostUsageScannerClaudeCacheUpgradeTests {
         var memo = try self.readMemo(at: memoURL)
         memo.reportKey = try self.replacingCacheStamp(
             in: memo.reportKey,
-            with: #require(CostUsageClaudeFileStamp.read(at: cacheURL)))
+            with: #require(CostUsageClaudeFileStamp.readPersistent(at: cacheURL)))
         memo.report = CostUsageDailyReport(
             data: [.init(
                 date: dayKey,
