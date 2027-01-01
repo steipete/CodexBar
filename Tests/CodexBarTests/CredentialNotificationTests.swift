@@ -477,6 +477,66 @@ extension CredentialNotificationTests {
         }
 
         @Test
+        func `MiniMax refresh avoids alerts on China retry outages and plan permission envelopes`() async throws {
+            defer { CookieHeaderCache.clear(provider: .minimax) }
+
+            // 1. MiniMax API-key Global HTTP 401 -> China DNS failure -> 0 alerts
+            let global401ChinaDNS = try await self.runRefresh(
+                provider: .minimax,
+                configureSettings: {
+                    $0.minimaxAPIToken = "sk-cp-fixture"
+                    $0.minimaxCookieSource = .off
+                },
+                handler: { request in
+                    if request.url?.host == "api.minimaxi.com" {
+                        throw URLError(.cannotFindHost)
+                    }
+                    return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                })
+            #expect(global401ChinaDNS.alerts == 0)
+            #expect(global401ChinaDNS.usage == nil)
+            #expect(global401ChinaDNS.error != nil)
+
+            // 2. HTTP 200 Coding Plan permission denial with null data -> 0 alerts + remains fallback attempted
+            let planPermissionBody = """
+            {"base_resp":{"status_code":403,\
+            "status_msg":"Unauthorized to access this Coding Plan"},"data":null}
+            """
+            let webQuota200Permission = try await self.runRefresh(
+                provider: .minimax,
+                configureSettings: {
+                    $0.minimaxCookieSource = .manual
+                    $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=valid-no-plan"
+                },
+                handler: { request in
+                    Self.httpResponse(for: request, statusCode: 200, body: Data(planPermissionBody.utf8))
+                })
+            #expect(webQuota200Permission.alerts == 0)
+            #expect(webQuota200Permission.usage == nil)
+            #expect(webQuota200Permission.error != nil)
+            #expect(webQuota200Permission.requests.contains { $0.url?.path.contains("remains") == true })
+
+            // 3. HTTP 403 Coding Plan permission denial -> 0 alerts + permission-specific error
+            let webQuota403Permission = try await self.runRefresh(
+                provider: .minimax,
+                configureSettings: {
+                    $0.minimaxCookieSource = .manual
+                    $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=valid-no-plan"
+                },
+                handler: { request in
+                    Self.httpResponse(
+                        for: request,
+                        statusCode: 403,
+                        body: Data(
+                            #"{"base_resp":{"status_code":403,"status_msg":"Unauthorized to access this Coding Plan"}}"#
+                                .utf8))
+                })
+            #expect(webQuota403Permission.alerts == 0)
+            #expect(webQuota403Permission.usage == nil)
+            #expect(webQuota403Permission.error?.contains("Coding Plan") == true)
+        }
+
+        @Test
         func `StepFun refresh alerts on terminal credential rejections`() async throws {
             defer { CookieHeaderCache.clear(provider: .stepfun) }
 
@@ -906,6 +966,7 @@ private final class CredentialRefreshStubURLProtocol: URLProtocol {
             "api.minimax.io",
             "api.minimaxi.com",
             "platform.minimax.io",
+            "www.minimax.io",
             "platform.stepfun.com",
             "platform.stepfun.ai",
             "api.z.ai",

@@ -189,8 +189,13 @@ struct MiniMaxAPIFetchStrategy: ProviderFetchStrategy {
     }
 
     func shouldFallback(on error: Error, context _: ProviderFetchContext) -> Bool {
-        if let classified = error as? ProviderFetchClassifiedError, classified.kind == .permissionDenied {
-            return true
+        if let classified = error as? ProviderFetchClassifiedError {
+            return switch classified.kind {
+            case .permissionDenied, .networkFailure, .providerUnavailable, .apiFailure, .parseFailure:
+                true
+            case .authenticationExpired, .missingCredential, .rateLimited:
+                false
+            }
         }
         guard let minimaxError = error as? MiniMaxUsageError else { return false }
         switch minimaxError {

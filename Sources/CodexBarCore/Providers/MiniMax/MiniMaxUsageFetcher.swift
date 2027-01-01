@@ -38,6 +38,28 @@ public struct MiniMaxUsageFetcher: Sendable {
         return MiniMaxUsageError.invalidCredentials
     }
 
+    private static func classifiedFallbackError(for error: Error) -> Error {
+        if error is PermissionDeniedError {
+            return self.terminalPermissionDenial(classify: true)
+        }
+        if let minimaxError = error as? MiniMaxUsageError {
+            return switch minimaxError {
+            case .networkError:
+                ProviderFetchClassifiedError(kind: .networkFailure, message: minimaxError.localizedDescription)
+            case .parseFailed:
+                ProviderFetchClassifiedError(kind: .parseFailure, message: minimaxError.localizedDescription)
+            case .apiError:
+                ProviderFetchClassifiedError(kind: .apiFailure, message: minimaxError.localizedDescription)
+            case .invalidCredentials:
+                minimaxError
+            }
+        }
+        if (error as NSError).domain == NSURLErrorDomain {
+            return ProviderFetchClassifiedError(kind: .networkFailure, message: error.localizedDescription)
+        }
+        return ProviderFetchClassifiedError(kind: .apiFailure, message: error.localizedDescription)
+    }
+
     private static func responseConfirmsInvalidCredentials(_ data: Data) -> Bool {
         guard let baseResponse = MiniMaxUsageParser.decodeBaseResponse(data: data) else {
             return false
@@ -185,15 +207,21 @@ public struct MiniMaxUsageFetcher: Sendable {
             } catch {
                 if self.isCancellationError(error) { throw error }
                 try Task.checkCancellation()
+                let chinaConfirmedInvalid = error as? MiniMaxUsageError == .invalidCredentials
+                    || (error as? any ProviderAuthenticationFailure)?.isAuthenticationFailure == true
+                if chinaConfirmedInvalid {
+                    throw error
+                }
                 if firstError is PermissionDeniedError {
-                    if error as? MiniMaxUsageError == .invalidCredentials
-                        || (error as? any ProviderAuthenticationFailure)?.isAuthenticationFailure == true
-                    {
-                        throw error
-                    }
                     // Preserve the original global rejection so the fetch pipeline can fall back to web.
                     Self.log.debug("MiniMax China mainland retry failed, preserving global rejection")
                     throw self.terminalPermissionDenial(classify: classifyPermissionDenial)
+                }
+                if classifyPermissionDenial {
+                    Self.log.debug(
+                        "MiniMax China mainland retry failed without confirmed credential rejection, " +
+                            "preserving web fallback")
+                    throw self.classifiedFallbackError(for: error)
                 }
                 // Preserve the original global rejection so the fetch pipeline can fall back to web.
                 Self.log.debug("MiniMax China mainland retry failed, preserving global rejection")
@@ -841,7 +869,6 @@ enum MiniMaxUsageParser {
             "login again",
             "login required",
             "login expired",
-            "unauthorized",
             "unauthenticated",
         ]
         return explicitCredentialRejectionPhrases.contains(where: lower.contains)
