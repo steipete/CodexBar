@@ -5,9 +5,10 @@ import Testing
 struct CostUsageClaudeVertexPayloadTests {
     /// Claude Code keys these maps by tool-call ID. The IDs are random and can spell a marker.
     private static let markerID = "toolu_01SyntheticGcpExample"
+    private static let timestamp = "2026-09-29T12:00:00Z"
 
     private static func line(root: String = "", content: String = #"{"type":"text","text":"done"}"#) -> String {
-        #"{"type":"assistant","timestamp":"2026-09-29T12:00:00Z","requestId":"req_synthetic",\#(root)"#
+        #"{"type":"assistant","timestamp":"\#(self.timestamp)","requestId":"req_synthetic",\#(root)"#
             + #""message":{"id":"msg_synthetic","model":"claude-sonnet-4-6","content":[\#(content)],"#
             + #""usage":{"input_tokens":10,"output_tokens":2}}}"#
     }
@@ -19,8 +20,11 @@ struct CostUsageClaudeVertexPayloadTests {
     private static func rowCounts(_ line: String) throws -> (claude: Int, vertex: Int) {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
-        let day = try env.makeLocalNoon(year: 2026, month: 9, day: 29)
-        let range = CostUsageScanner.CostUsageDayRange(since: day, until: day, calendar: .current)
+        let day = try #require(ISO8601DateFormatter().date(from: Self.timestamp))
+        let range = CostUsageScanner.CostUsageDayRange(
+            since: day,
+            until: day,
+            calendar: Calendar(identifier: .gregorian))
         let file = try env.writeClaudeProjectFile(relativePath: "payload/session.jsonl", contents: line + "\n")
         func rows(_ filter: CostUsageScanner.ClaudeLogProviderFilter) -> Int {
             CostUsageScanner.parseClaudeFile(
