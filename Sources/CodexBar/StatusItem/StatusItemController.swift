@@ -223,6 +223,8 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
         didSet { self.refreshMenusForLoginStateChange() }
     }
 
+    var accountUsageSnapshot: AccountUsageSnapshot?
+    var expandedUsageProvider: AccountUsageGroup.Provider?
     var creditsPurchaseWindow: OpenAICreditsPurchaseWindowController?
 
     var activeLoginProvider: UsageProvider? {

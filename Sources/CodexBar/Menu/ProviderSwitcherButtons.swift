@@ -1,6 +1,109 @@
 import AppKit
+import CodexBarCore
+
+struct ClaudeSessionBar: Equatable {
+    let session: Double?
+    let weekly: Double?
+
+    static var isEnabled: Bool {
+        UserDefaults.standard.bool(forKey: "claudeSwitcherSessionBars")
+    }
+
+    static func readings(_ snapshots: [TokenAccountUsageSnapshot], now: Date = Date()) -> [UUID: Self] {
+        var result: [UUID: Self] = [:]
+        for row in snapshots where row.error == nil {
+            guard let snapshot = row.snapshot else { continue }
+            result[row.id] = self.reading(in: snapshot, now: now)
+        }
+        return result
+    }
+
+    static func reading(in snapshot: UsageSnapshot, now: Date) -> Self {
+        func valid(_ window: RateWindow?, minutes: Int) -> RateWindow? {
+            guard let window = window?.measured,
+                  window.windowMinutes == minutes, (0...100).contains(window.usedPercent),
+                  window.resetsAt.map({ $0 > now }) ?? true else { return nil }
+            return window
+        }
+        let week = valid(snapshot.secondary, minutes: 7 * 24 * 60)
+        let session = valid(snapshot.primary, minutes: 5 * 60)
+        let remaining = session.map { window in
+            let projection = RateWindow.bindingQuotaProjection(
+                primary: window, bindingLanes: [week].compactMap(\.self), now: now)
+            return 100 - (projection?.usedPercent ?? window.usedPercent)
+        }
+        return Self(session: remaining, weekly: week?.remainingPercent)
+    }
+
+    var description: String {
+        [("5h", self.session), ("7d", self.weekly)].map { label, value in
+            let percent = value.map { L("%@ remaining", UsageFormatter.percentString($0)) } ?? L("Unavailable")
+            return L(label) + " " + percent
+        }.joined(separator: " · ")
+    }
+}
 
 final class PaddedToggleButton: NSButton {
+    var quota: ClaudeSessionBar?
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let quota = self.quota else {
+            super.draw(dirtyRect)
+            return
+        }
+        let rect = self.bounds.insetBy(dx: 0.75, dy: 0.75)
+        guard rect.width > 0, rect.height > 0 else { return }
+        let shape = NSBezierPath(roundedRect: rect, xRadius: 5.5, yRadius: 5.5)
+        NSGraphicsContext.saveGraphicsState()
+        shape.addClip()
+        NSColor.labelColor.withAlphaComponent(0.06).setFill()
+        rect.fill()
+        let upper = self.isFlipped ? rect.minY : rect.midY
+        let lower = self.isFlipped ? rect.midY : rect.minY
+        self.drawLane(quota.session, label: L("5h"), color: .systemBlue, y: upper, rect: rect)
+        self.drawLane(quota.weekly, label: L("7d"), color: .systemPurple, y: lower, rect: rect)
+        let nameWidth = rect.width - (rect.width >= 110 ? 72 : 48)
+        if nameWidth > 12 {
+            let style = NSMutableParagraphStyle()
+            style.lineBreakMode = .byTruncatingMiddle
+            let name = NSAttributedString(string: self.title, attributes: [
+                .font: NSFont.systemFont(ofSize: 11, weight: self.state == .on ? .semibold : .medium),
+                .foregroundColor: NSColor.labelColor,
+                .paragraphStyle: style,
+            ])
+            let height = ceil(name.size().height)
+            name.draw(in: NSRect(x: rect.minX + 8, y: rect.midY - height / 2, width: nameWidth, height: height))
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        if self.state == .on {
+            NSColor.controlAccentColor.setStroke()
+            shape.lineWidth = 1.5
+            shape.stroke()
+        }
+    }
+
+    private func drawLane(_ value: Double?, label: String, color: NSColor, y: CGFloat, rect: NSRect) {
+        let height = rect.height / 2
+        if let value {
+            color.withAlphaComponent(self.state == .on ? 0.32 : 0.22).setFill()
+            NSRect(x: rect.minX, y: y, width: rect.width * value / 100, height: height).fill()
+        }
+        let percent = value.map(UsageFormatter.percentString) ?? "—"
+        let text = NSAttributedString(string: percent, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold),
+            .foregroundColor: NSColor.labelColor,
+        ])
+        let baseline = y + (height - text.size().height) / 2
+        text.draw(at: NSPoint(x: rect.maxX - text.size().width - 7, y: baseline))
+        if rect.width >= 110 {
+            let caption = NSAttributedString(string: label, attributes: [
+                .font: NSFont.systemFont(ofSize: 9, weight: .medium),
+                .foregroundColor: NSColor.secondaryLabelColor,
+            ])
+            caption.draw(at: NSPoint(x: rect.maxX - 54, y: baseline))
+        }
+    }
+
     let contentPadding = NSEdgeInsets(top: 4, left: 7, bottom: 4, right: 7)
 
     override var intrinsicContentSize: NSSize {

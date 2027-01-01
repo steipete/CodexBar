@@ -60,6 +60,7 @@ extension UsageStore {
     func shouldFetchAllTokenAccounts(provider: UsageProvider, accounts: [ProviderTokenAccount]) -> Bool {
         guard TokenAccountSupportCatalog.support(for: provider) != nil else { return false }
         guard self.settings.effectiveSelectedTokenAccount(for: provider) != nil else { return false }
+        if provider == .claude, accounts.count > 1, ClaudeSessionBar.isEnabled { return true }
         return self.settings.accountWidgetsEnabled && !accounts.isEmpty
             || self.settings.multiAccountMenuLayout == .stacked && accounts.count > 1
     }

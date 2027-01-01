@@ -60,6 +60,7 @@ extension StatusItemController {
             // while its submenu is open, and on the Overview tab the resulting structural parent
             // rebuild force-closes the hovered submenu. Each reopen then triggered another rescan,
             // producing an infinite open/close/rebuild flicker loop (#2652).
+            self.refreshAccountUsageSnapshot()
             self.store.noteMenuOpened()
             self.agentSessions.refreshOnMenuOpen()
         }
@@ -600,6 +601,11 @@ extension StatusItemController {
                 selectedPluginID: instanceID)
             return
         }
+        if self.addAccountUsageItems(
+            to: menu, selection: switcherSelection, width: context.menuWidth, captureMenu: captureMenu)
+        {
+            return
+        }
         if switcherSelection == .overview {
             let enabledProviders = self.store.enabledFirstPartyProvidersForDisplay()
             self.addOverviewRows(
@@ -789,6 +795,8 @@ extension StatusItemController {
             accounts: display.accounts,
             selectedIndex: display.activeIndex,
             width: width,
+            sessionBars: display.provider == .claude && ClaudeSessionBar.isEnabled
+                ? ClaudeSessionBar.readings(display.snapshots) : nil,
             onSelect: { [weak self, weak menu] index -> Task<Void, Never>? in
                 guard let self, let menu, display.accounts.indices.contains(index) else { return nil }
                 let selectedAccount = display.accounts[index]

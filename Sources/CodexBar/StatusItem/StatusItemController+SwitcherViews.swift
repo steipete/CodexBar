@@ -842,11 +842,12 @@ extension ProviderSwitcherView {
 
 final class TokenAccountSwitcherView: NSView {
     private let onSelect: (Int) -> Task<Void, Never>?
+    private let sessionBars: [UUID: ClaudeSessionBar]?
     private var selectedIndex: Int
     private var buttons: [NSButton] = []
     private let preferredSize: NSSize
     private let rowSpacing: CGFloat = 4
-    private let rowHeight: CGFloat = 26
+    private let rowHeight: CGFloat
     private let selectedBackground = NSColor.controlAccentColor.cgColor
     private let unselectedBackground = NSColor.clear.cgColor
     private let selectedTextColor = NSColor.white
@@ -856,8 +857,11 @@ final class TokenAccountSwitcherView: NSView {
         accounts: [ProviderTokenAccount],
         selectedIndex: Int,
         width: CGFloat,
+        sessionBars: [UUID: ClaudeSessionBar]? = nil,
         onSelect: @escaping (Int) -> Task<Void, Never>?)
     {
+        self.rowHeight = sessionBars == nil ? 26 : 36
+        self.sessionBars = sessionBars
         self.onSelect = onSelect
         self.selectedIndex = min(max(selectedIndex, 0), max(0, accounts.count - 1))
         let useTwoRows = accounts.count > 3
@@ -908,6 +912,14 @@ final class TokenAccountSwitcherView: NSView {
                     action: #selector(self.handleSelect))
                 button.tag = self.buttons.count
                 button.toolTip = account.displayName
+                if let sessionBars = self.sessionBars {
+                    let quota = sessionBars[account.id] ?? ClaudeSessionBar(session: nil, weekly: nil)
+                    button.quota = quota
+                    button.heightAnchor.constraint(equalToConstant: self.rowHeight - 2).isActive = true
+                    button.toolTip = account.displayName + " · " + quota.description
+                    button.setAccessibilityLabel(account.displayName)
+                    button.setAccessibilityHelp(quota.description)
+                }
                 button.isBordered = false
                 button.setButtonType(.toggle)
                 button.controlSize = .small
@@ -938,6 +950,11 @@ final class TokenAccountSwitcherView: NSView {
         for (index, button) in self.buttons.enumerated() {
             let selected = index == self.selectedIndex
             button.state = selected ? .on : .off
+            if self.sessionBars != nil {
+                button.contentTintColor = .labelColor
+                button.needsDisplay = true
+                continue
+            }
             button.layer?.backgroundColor = selected ? self.selectedBackground : self.unselectedBackground
             button.contentTintColor = selected ? self.selectedTextColor : self.unselectedTextColor
         }

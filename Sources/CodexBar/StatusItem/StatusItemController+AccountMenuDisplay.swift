@@ -49,7 +49,7 @@ extension StatusItemController {
         let displayAccounts = showAll
             ? self.store.limitedTokenAccounts(accounts, selected: self.settings.selectedTokenAccount(for: provider))
             : accounts
-        let snapshots = showAll
+        let snapshots = showAll || (provider == .claude && ClaudeSessionBar.isEnabled)
             ? self.tokenAccountSnapshots(for: provider, matching: displayAccounts)
             : []
         return TokenAccountMenuDisplay(
