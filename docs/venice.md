@@ -9,8 +9,11 @@ read_when:
 Auto and API use the configured Venice API key. They read `https://api.venice.ai/api/v1/billing/balance`,
 which requires an Admin key. When that endpoint rejects the key (HTTP 401 or 403), CodexBar reads the
 key's own balance from `https://api.venice.ai/api/v1/api_keys/rate_limits`, so inference keys work too.
-That endpoint reports USD and DIEM balances but no DIEM epoch allocation, so allocation progress needs an Admin key. Select **Web** to read subscription credits from a signed-in
-Venice browser session. Web imports cookies in the shared browser order; **Manual** accepts a Venice Cookie header.
+The [rate limits endpoint](https://docs.venice.ai/api-reference/endpoint/api_keys/rate_limits) also reports
+`BUNDLED_CREDITS` in USD. CodexBar displays a positive balance as subscription credits (100 per USD),
+not as a percentage of an unknown refill. The Credits row appears alongside the existing
+USD or DIEM balance window. The billing endpoint identifies the active currency and can also report a DIEM allocation.
+Select **Web** for cycle usage, refill and bank cap details from a signed-in Venice browser session. Web imports cookies in the shared browser order; **Manual** accepts a Venice Cookie header.
 **Off** prevents cookie import and web requests, including when a manual header remains saved.
 
 Saved API accounts remain stored but do not own implicit Web requests. Switching back to Auto or API restores

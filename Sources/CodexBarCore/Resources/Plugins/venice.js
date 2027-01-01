@@ -1,3 +1,4 @@
+// not Bend: CodexBar bundled provider scripts implement the upstream JavaScript plugin contract.
 defineProvider({
   id: "venice",
   name: "Venice",
@@ -38,16 +39,18 @@ defineProvider({
       if (!data.balances || typeof data.balances !== "object" || Array.isArray(data.balances)) {
         throw new Error("Failed to parse Venice response: balances must be an object");
       }
-      // rate_limits does not report the consumption currency. Venice spends DIEM
-      // before USD, so the currency is DIEM while DIEM remains and USD otherwise,
-      // including a zero or negative USD balance.
+      // rate_limits omits the active currency. Preserve the DIEM/USD window independently of credits.
       const diem = ctx.finiteNumber(data.balances.DIEM);
       const hasUSD = ctx.finiteNumber(data.balances.USD) !== undefined;
       const consumptionCurrency = diem > 0 ? "DIEM" : hasUSD ? "USD" : null;
       return {
         canConsume: data.accessPermitted,
         consumptionCurrency,
-        balances: { diem: data.balances.DIEM, usd: data.balances.USD },
+        balances: {
+          diem: data.balances.DIEM,
+          usd: data.balances.USD,
+          bundledCredits: data.balances.BUNDLED_CREDITS,
+        },
         diemEpochAllocation: null,
       };
     }
@@ -81,6 +84,24 @@ defineProvider({
     const usd = optionalNumber(payload.balances.usd, "balances.usd");
     const allocation = optionalNumber(payload.diemEpochAllocation, "diemEpochAllocation");
 
+    const bundled = optionalNumber(payload.balances.bundledCredits, "balances.bundledCredits");
+    // The API reports USD-equivalent amounts; Venice's subscription UI counts 100 credits per USD.
+    // No refill or cycle usage is included, so don't synthesize a percentage or a reset date.
+    const details =
+      bundled > 0
+        ? [
+            {
+              title: "Credits",
+              rows: [
+                {
+                  label: "Subscription credits available",
+                  value: ctx.format.number(bundled * 100, { maximumFractionDigits: 2 }),
+                },
+              ],
+            },
+          ]
+        : [];
+
     let usedPercent = 0;
     let resetDescription;
     if (!payload.canConsume) {
@@ -107,6 +128,7 @@ defineProvider({
 
     return {
       primary: { usedPercent, resetDescription },
+      details,
       identity: {},
     };
   },
