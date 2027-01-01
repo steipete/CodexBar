@@ -1,3 +1,4 @@
+// not Bend: Swift Testing exercises both upstream plugin engines.
 #if canImport(JavaScriptCore)
 import Foundation
 import Testing
@@ -171,6 +172,51 @@ struct VenicePluginGoldenTests {
         let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "venice-test"])
         #expect(snapshot.primary?.usedPercent == 0)
         #expect(snapshot.primary?.resetDescription == "$12.50 USD remaining")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `inference keys show bundled subscription credits rather than the spare USD balance`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let transport = ProviderHTTPTransportHandler { request in
+            if request.url?.path == "/api/v1/billing/balance" {
+                return try Self.response(request: request, status: 403, body: "{}")
+            }
+            #expect(request.url?.path == "/api/v1/api_keys/rate_limits")
+            return try Self.response(request: request, body: """
+            {"data":{"accessPermitted":true,"balances":{"USD":0.01,"DIEM":0,"BUNDLED_CREDITS":12.3456}}}
+            """)
+        }
+        let runtime = try BundledPluginTestSupport.runtime("venice", engine: engine, transport: transport)
+        let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "fixture-key"])
+        #expect(snapshot.primary == nil)
+        let row = try #require(snapshot.details.first?.rows.first)
+        #expect(row.label == "Subscription credits available")
+        #expect(row.value == "1,234.56")
+    }
+
+    @Test
+    func `billing uses subscription credits without inventing a window`() async throws {
+        let snapshot = try await Self.fetch("""
+        {"canConsume":true,"consumptionCurrency":"BUNDLED_CREDITS","balances":{"bundledCredits":5,"usd":1}}
+        """)
+        #expect(snapshot.primary == nil)
+        #expect(snapshot.details.first?.rows.first?.value == "500")
+    }
+
+    @Test
+    func `subscription credits do not hide a measured DIEM window or blocked access`() async throws {
+        let measured = try await Self.fetch("""
+        {"canConsume":true,"consumptionCurrency":"DIEM",
+        "balances":{"bundledCredits":5,"diem":3},"diemEpochAllocation":4}
+        """)
+        #expect(measured.primary?.usedPercent == 25)
+        #expect(measured.details.first?.rows.first?.value == "500")
+        let blocked = try await Self.fetch("""
+        {"canConsume":false,"consumptionCurrency":"BUNDLED_CREDITS","balances":{"bundledCredits":5}}
+        """)
+        #expect(blocked.primary?.usedPercent == 100)
+        #expect(blocked.details.first?.rows.first?.value == "500")
     }
 
     @Test
