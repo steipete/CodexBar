@@ -47,7 +47,7 @@ enum CostUsagePricingKey {
             for modelKey in provider.models.keys.sorted() {
                 guard let model = provider.models[modelKey], model.isPriceable else { continue }
                 let cost = model.cost
-                let contextOver200K = cost?.contextOver200K
+                let contextOver200K = cost?.longContextRates
                 parts.append([
                     "provider=\(providerID)",
                     "model=\(modelKey)",
