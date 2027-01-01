@@ -86,9 +86,17 @@ enum AntigravityLocalReader {
         let label: String
     }
 
-    private struct Pricing {
-        let resolver: CostUsagePricing.ClaudeResolver
+    private final class Pricing {
         let custom: CostUsageCustomPricing
+        private let cacheRoot: URL?
+        /// Read at the first priced event, so that an absent history never loads the catalog.
+        private(set) lazy var resolver = CostUsagePricing.ClaudeResolver(
+            catalog: CostUsagePricing.claudeCatalog(cacheRoot: self.cacheRoot))
+
+        init(custom: CostUsageCustomPricing, cacheRoot: URL?) {
+            self.custom = custom
+            self.cacheRoot = cacheRoot
+        }
     }
 
     static func normalizeModelID(_ raw: String) -> String {
@@ -168,9 +176,8 @@ enum AntigravityLocalReader {
         checkCancellation: @escaping () throws -> Void = {}) throws -> DailyReportResult
     {
         let budget = Budget(limits: limits, clock: clock, cancellation: checkCancellation)
-        let pricing = estimateCost ? Pricing(
-            resolver: .init(now: Date(), cacheRoot: pricingCacheRoot),
-            custom: customPricing ?? .load()) : nil
+        let pricing = estimateCost
+            ? Pricing(custom: customPricing ?? .load(), cacheRoot: pricingCacheRoot) : nil
         do {
             let databases = try self.discover(roots: context.databaseRoots, extension: "db", budget: budget)
             // A discovery error is not absence and never authorizes a cache replacement.

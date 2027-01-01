@@ -73,9 +73,7 @@ enum OpenCodexUsageAggregator {
             catalog = ModelsDevCatalog(providers: [:])
             overlay = .empty
         } else {
-            catalog = modelsDevCatalog
-                ?? CostUsagePricing.modelsDevCatalog()
-                ?? ModelsDevCatalog(providers: [:])
+            catalog = modelsDevCatalog?.withClaudeContextTiers() ?? CostUsagePricing.claudeCatalog()
             overlay = customPricingOverlay ?? CostUsagePricing.customPricingOverlay()
         }
 

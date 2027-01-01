@@ -413,7 +413,7 @@ enum PiSessionCostScanner {
     }
 
     private static func pricingContext(now: Date, cacheRoot: URL?) -> PricingContext {
-        let modelsDevArtifact = ModelsDevCache.load(now: now, cacheRoot: cacheRoot).artifact
+        let modelsDevArtifact = ModelsDevCache.load(now: now, cacheRoot: cacheRoot).artifact?.withClaudeContextTiers()
         let catalog = modelsDevArtifact?.catalog ?? ModelsDevCatalog(providers: [:])
         let customPricing = CostUsageCustomPricing.load()
         return PricingContext(
