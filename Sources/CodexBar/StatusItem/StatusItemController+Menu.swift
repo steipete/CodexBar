@@ -60,6 +60,7 @@ extension StatusItemController {
             // while its submenu is open, and on the Overview tab the resulting structural parent
             // rebuild force-closes the hovered submenu. Each reopen then triggered another rescan,
             // producing an infinite open/close/rebuild flicker loop (#2652).
+            self.refreshAccountUsageSnapshot()
             self.store.noteMenuOpened()
             self.agentSessions.refreshOnMenuOpen()
         }
@@ -598,6 +599,11 @@ extension StatusItemController {
                 to: menu,
                 width: context.menuWidth,
                 selectedPluginID: instanceID)
+            return
+        }
+        if self.addAccountUsageItems(
+            to: menu, selection: switcherSelection, width: context.menuWidth, captureMenu: captureMenu)
+        {
             return
         }
         if switcherSelection == .overview {
