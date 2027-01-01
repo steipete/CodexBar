@@ -63,20 +63,24 @@ struct CostUsageClaudeVolumeIdentityTests {
     }
 
     @Test
-    func `single-stat atPath helper preserves numeric device identity for Codex reuse paths`() throws {
+    func `shared readers preserve numeric device identity while persistent readers opt into volume UUID`() throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
         let file = try fixture.write(path: "project/session.jsonl", day: fixture.day(-2), id: "one", input: 10)
-        let persistent = try #require(CostUsageClaudeFileStamp.read(at: file))
-        let numeric = try #require(try CostUsageClaudeFileStamp.readIfPresent(atPath: file.path))
-        let parts = numeric.fileID.split(separator: ":", maxSplits: 1)
+        let persistent = try #require(CostUsageClaudeFileStamp.readPersistent(at: file))
+        let numericURL = try #require(CostUsageClaudeFileStamp.read(at: file))
+        let numericURLThrowing = try #require(try CostUsageClaudeFileStamp.readIfPresent(at: file))
+        let numericPath = try #require(try CostUsageClaudeFileStamp.readIfPresent(atPath: file.path))
+        #expect(numericURL == numericURLThrowing)
+        #expect(numericURL == numericPath)
+        let parts = numericPath.fileID.split(separator: ":", maxSplits: 1)
         #expect(parts.count == 2)
         #expect(Int64(parts[0]) != nil)
         #expect(Int64(parts[1]) != nil)
-        #expect(!numeric.fileID.hasPrefix("vol-"))
-        #expect(persistent.size == numeric.size)
-        #expect(persistent.modifiedSeconds == numeric.modifiedSeconds)
-        #expect(persistent.modifiedNanoseconds == numeric.modifiedNanoseconds)
+        #expect(!numericPath.fileID.hasPrefix("vol-"))
+        #expect(persistent.size == numericPath.size)
+        #expect(persistent.modifiedSeconds == numericPath.modifiedSeconds)
+        #expect(persistent.modifiedNanoseconds == numericPath.modifiedNanoseconds)
     }
 
     @Test
@@ -85,7 +89,7 @@ struct CostUsageClaudeVolumeIdentityTests {
         defer { fixture.env.cleanup() }
         let file = try fixture.write(path: "project/session.jsonl", day: fixture.day(-2), id: "one", input: 10)
         let fallback = try Self.withLegacyIdentity(deviceShift: 0) {
-            try #require(CostUsageClaudeFileStamp.read(at: file))
+            try #require(CostUsageClaudeFileStamp.readPersistent(at: file))
         }
         let parts = fallback.fileID.split(separator: ":", maxSplits: 1)
         #expect(parts.count == 2)
@@ -99,9 +103,11 @@ struct CostUsageClaudeVolumeIdentityTests {
         defer { fixture.env.cleanup() }
         let file = try fixture.write(path: "project/session.jsonl", day: fixture.day(-2), id: "one", input: 10)
         let inventory = try CostUsageClaudeInventory.shared.stamps(in: [fixture.env.claudeProjectsRoot])
-        let direct = try #require(CostUsageClaudeFileStamp.read(at: file))
+        let direct = try #require(CostUsageClaudeFileStamp.readPersistent(at: file))
+        let shared = try #require(CostUsageClaudeFileStamp.read(at: file))
         #expect(inventory.count == 1)
         #expect(inventory.values.first == direct)
+        #expect(!shared.fileID.hasPrefix("vol-"))
 
         // Root/System mounts (/ and /usr) can firmlink into Data with the same st_dev, so hints must be nil.
         var usrInfo = stat()
@@ -121,7 +127,7 @@ struct CostUsageClaudeVolumeIdentityTests {
             #expect(direct.fileID.hasPrefix(hint.volumeID + ":"))
             let shift: @Sendable (dev_t) -> dev_t = { $0 &+ 1 }
             let afterShift = try CostUsageClaudeFileStamp.$deviceOverrideForTesting.withValue(shift) {
-                try #require(CostUsageClaudeFileStamp.read(at: file))
+                try #require(CostUsageClaudeFileStamp.readPersistent(at: file))
             }
             #expect(afterShift == direct)
         }
@@ -344,6 +350,80 @@ struct CostUsageClaudeVolumeIdentityTests {
             try fixture.report()
         }
         #expect(afterWAL.statistics.files == 1)
+    }
+
+    @Test
+    func `pricing refresh sidecar stays numeric while Claude memo survives reboot`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        _ = try fixture.write(path: "project/session.jsonl", day: fixture.day(-2), id: "one", input: 10)
+
+        let now = Date(timeIntervalSince1970: 200_000)
+        let expiredBodyFetchedAt = now.addingTimeInterval(-ModelsDevCache.ttlSeconds - 3600)
+        let freshSidecarFetchedAt = now.addingTimeInterval(-60)
+        let syntheticTag = "\"synthetic-refresh-etag\""
+        let catalog = try ModelsDevIdenticalRefreshTests.catalog()
+
+        // Create a v0.88.3-equivalent catalog whose body timestamp is past TTL and a fresh numeric .refresh sidecar.
+        let seedRoot = fixture.env.cacheRoot.appendingPathComponent("seed", isDirectory: true)
+        Self.withLegacyIdentity(deviceShift: 0) {
+            #expect(ModelsDevCache.save(
+                catalog: catalog,
+                fetchedAt: expiredBodyFetchedAt,
+                entityTag: syntheticTag,
+                cacheRoot: seedRoot))
+            #expect(ModelsDevCache.confirm(
+                entityTag: syntheticTag,
+                fetchedAt: freshSidecarFetchedAt,
+                cacheRoot: seedRoot))
+        }
+
+        // Hard-link catalog + copy .refresh into the test cache root so ModelsDevCache.memo starts cold.
+        let seedCatalogURL = ModelsDevCache.cacheFileURL(cacheRoot: seedRoot)
+        let catalogURL = ModelsDevCache.cacheFileURL(cacheRoot: fixture.env.cacheRoot)
+        try FileManager.default.createDirectory(
+            at: catalogURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
+        try FileManager.default.linkItem(at: seedCatalogURL, to: catalogURL)
+        let refreshURL = catalogURL.appendingPathExtension("refresh")
+        try FileManager.default.copyItem(
+            at: seedCatalogURL.appendingPathExtension("refresh"),
+            to: refreshURL)
+        let sidecarText = try String(contentsOf: refreshURL, encoding: .utf8)
+        #expect(!sidecarText.contains("vol-"))
+
+        let transport = try ModelsDevIdenticalRefreshTests.Transport(catalog: catalog, entityTag: syntheticTag)
+        let client = ModelsDevClient(transport: transport)
+
+        // Under volume-UUID mode, ModelsDevCache keeps numeric stamps, honors the sidecar, and skips refresh.
+        let volumeOverride: @Sendable (String, dev_t) -> String? = { _, _ in Self.syntheticVolA }
+        await CostUsageClaudeFileStamp.$volumeIdentityOverrideForTesting.withValue(volumeOverride) {
+            let loaded = ModelsDevCache.load(now: now, cacheRoot: fixture.env.cacheRoot)
+            #expect(!loaded.isStale)
+            #expect(loaded.artifact?.fetchedAt == freshSidecarFetchedAt)
+            #expect(loaded.artifact?.entityTag == syntheticTag)
+            let refreshed = await ModelsDevPricingPipeline.refreshStaleCache(
+                now: now,
+                cacheRoot: fixture.env.cacheRoot,
+                client: client)
+            #expect(refreshed)
+            #expect(transport.calls == 0)
+        }
+
+        // Claude's report memo persists a volume-UUID pricingArtifactStamp and survives a reboot st_dev shift.
+        let initial = try Self.withSyntheticVolume {
+            try fixture.load(context: .regular, days: 30)
+        }
+        #expect(initial.0.summary?.totalInputTokens == 10)
+        #expect(initial.1.transcriptParses == 1)
+
+        Self.evictCaches(for: fixture, context: .regular)
+        let afterReboot = try Self.withSyntheticVolume(deviceShift: 9) {
+            try fixture.load(context: .regular, days: 30, cold: true)
+        }
+        #expect(afterReboot.0.summary?.totalInputTokens == 10)
+        #expect(afterReboot.1.transcriptParses == 0)
+        #expect(afterReboot.1.cacheDecodes == 0)
     }
 }
 #endif

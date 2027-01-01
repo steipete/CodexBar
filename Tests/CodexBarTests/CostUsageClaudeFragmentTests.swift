@@ -270,7 +270,7 @@ extension CostUsageClaudeFragmentTests {
         #expect(work.persistenceSnapshot().reads == 0)
         #expect(work.persistenceSnapshot().writes == 0)
         #expect(work.snapshot().fragmentEncodes == 0)
-        #expect(CostUsageClaudeFileStamp.read(at: url) == stamp)
+        #expect(CostUsageClaudeFileStamp.readPersistent(at: url) == stamp)
         #expect(try Data(contentsOf: url) == before)
     }
 

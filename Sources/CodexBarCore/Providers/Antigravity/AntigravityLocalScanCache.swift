@@ -7,11 +7,10 @@ extension AntigravityLocalReader {
 
         static func read(at url: URL) -> Self? {
             let resolved = url.resolvingSymlinksInPath()
-            // Preserve numeric st_dev:st_ino stamps so existing bounded scan caches keep warm-start coverage.
-            guard let database = try? CostUsageClaudeFileStamp.readIfPresent(atPath: resolved.path) else { return nil }
+            guard let database = CostUsageClaudeFileStamp.read(at: resolved) else { return nil }
             do {
                 let walURL = URL(fileURLWithPath: resolved.path + "-wal")
-                let wal = try CostUsageClaudeFileStamp.readIfPresent(atPath: walURL.path)
+                let wal = try CostUsageClaudeFileStamp.readIfPresent(at: walURL)
                 guard wal != nil || !FileManager.default.fileExists(atPath: walURL.path) else { return nil }
                 return Self(database: database, wal: wal)
             } catch {

@@ -77,7 +77,7 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
             guard let existingRootPath = try Self.candidates(for: root.path).first(where: Self.exists) else { continue }
             let existingRoot = existingRootPath == root.path ? root : URL(fileURLWithPath: existingRootPath)
             if existingRoot.pathExtension == "jsonl",
-               let stamp = try CostUsageClaudeFileStamp.readIfPresent(at: existingRoot)
+               let stamp = try CostUsageClaudeFileStamp.readPersistentIfPresent(at: existingRoot)
             {
                 walk.stamps[existingRoot.path] = stamp
                 continue
@@ -204,7 +204,7 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
                     folder.folders.append(known[name] ?? Folder(name: name))
                 } else if url.pathExtension.lowercased() == "jsonl",
                           try self.isVisible(url, keys: [.isHiddenKey]),
-                          let stamp = try CostUsageClaudeFileStamp.readIfPresent(at: url), stamp.size > 0
+                          let stamp = try CostUsageClaudeFileStamp.readPersistentIfPresent(at: url), stamp.size > 0
                 {
                     walk.stamps[url.path] = stamp
                 }

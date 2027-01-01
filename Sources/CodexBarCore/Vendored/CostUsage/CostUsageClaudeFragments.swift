@@ -79,7 +79,7 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
     func currentStamp(contentID: UUID, at url: URL) -> CostUsageClaudeFileStamp? {
         self.lock.withLock {
             guard let snapshot = self.entries.last(where: { $0.url == url })?.snapshot,
-                  snapshot.contentID == contentID, snapshot.stamp == CostUsageClaudeFileStamp.read(at: url)
+                  snapshot.contentID == contentID, snapshot.stamp == CostUsageClaudeFileStamp.readPersistent(at: url)
             else { return nil }
             return snapshot.stamp
         }
@@ -93,7 +93,7 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
     {
         try self.lock.withLock {
             if let snapshot = self.entries.last(where: { $0.url == url })?.snapshot,
-               snapshot.stamp == CostUsageClaudeFileStamp.read(at: url),
+               snapshot.stamp == CostUsageClaudeFileStamp.readPersistent(at: url),
                let cachedHeader = snapshot.header, let header = cachedHeader as? Header,
                let values = snapshot.values as? [String: Value]
             {
@@ -131,7 +131,7 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
                         }
                     }
                 }
-                if let stamp = CostUsageClaudeFileStamp.read(at: url) {
+                if let stamp = CostUsageClaudeFileStamp.readPersistent(at: url) {
                     self.remember(
                         url,
                         Snapshot(
@@ -160,7 +160,7 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
                 let encoder = JSONEncoder()
                 encoder.outputFormatting = [.sortedKeys]
                 let previous = self.entries.last { $0.url == url }?.snapshot
-                let current = previous?.stamp == CostUsageClaudeFileStamp.read(at: url) ? previous : nil
+                let current = previous?.stamp == CostUsageClaudeFileStamp.readPersistent(at: url) ? previous : nil
                 let oldValues = current?.values as? [String: Value] ?? [:]
                 var groups: [Data: [String]] = [:]
                 var oldCounts: [Data: Int] = [:]
@@ -215,7 +215,7 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
                     CostUsageScanner.recordClaudeScanWork(.artifactWrite)
                     #endif
                 }
-                guard let stamp = CostUsageClaudeFileStamp.read(at: url) else { return nil }
+                guard let stamp = CostUsageClaudeFileStamp.readPersistent(at: url) else { return nil }
                 self.remember(url, Snapshot(
                     stamp: stamp,
                     manifest: manifest,

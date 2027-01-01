@@ -607,7 +607,7 @@ struct CostUsageClaudeWriteAmplificationTests {
         func stamps(context: CostUsageReportContext) throws -> [CostUsageClaudeFileStamp] {
             let cache = self.cacheURL(context: context)
             return try [cache, CostUsageClaudeReportMemo.reportMemoFileURL(cacheFileURL: cache)].map {
-                try #require(CostUsageClaudeFileStamp.read(at: $0))
+                try #require(CostUsageClaudeFileStamp.readPersistent(at: $0))
             }
         }
 

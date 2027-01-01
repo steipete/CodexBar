@@ -74,7 +74,7 @@ struct CostUsageScannerClaudeMemoTests {
         let artifact = CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: env.cacheRoot)
         let path = try #require(artifact.usage.files.keys.first)
         #expect(artifact.usage.files[path]?.claudeRows == [])
-        #expect(artifact.sourceFileIDs[path] == CostUsageClaudeFileStamp.read(at: file)?.fileID)
+        #expect(artifact.sourceFileIDs[path] == CostUsageClaudeFileStamp.readPersistent(at: file)?.fileID)
         CostUsageScanner.evictClaudeReportMemoForTesting(provider: .claude, cacheRoot: env.cacheRoot)
         #expect(self.recordedLoad(day: day, options: options).1.transcriptParses == 0)
         try FileManager.default.removeItem(at: file)
@@ -96,7 +96,7 @@ struct CostUsageScannerClaudeMemoTests {
         var cache = CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: env.cacheRoot)
         #expect(cache.usage.files.count == 1)
         let path = try #require(cache.usage.files.keys.first)
-        #expect(cache.sourceFileIDs[path] == CostUsageClaudeFileStamp.read(at: file)?.fileID)
+        #expect(cache.sourceFileIDs[path] == CostUsageClaudeFileStamp.readPersistent(at: file)?.fileID)
         cache.sourceFileIDs[path] = nil
         let legacyData = try JSONEncoder().encode(cache.usage)
         try legacyData.write(to: CostUsageClaudeCacheIO.cacheFileURL(provider: .claude, cacheRoot: env.cacheRoot))
@@ -107,7 +107,7 @@ struct CostUsageScannerClaudeMemoTests {
         #expect(work.transcriptParses == 1)
         #expect(work.incrementalTranscriptParses == 0)
         let refreshed = CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: env.cacheRoot)
-        #expect(refreshed.sourceFileIDs[path] == CostUsageClaudeFileStamp.read(at: file)?.fileID)
+        #expect(refreshed.sourceFileIDs[path] == CostUsageClaudeFileStamp.readPersistent(at: file)?.fileID)
         CostUsageScanner.evictClaudeReportMemoForTesting(provider: .claude, cacheRoot: env.cacheRoot)
         #expect(self.recordedLoad(day: day, options: options).1.transcriptParses == 0)
     }

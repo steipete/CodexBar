@@ -44,28 +44,37 @@ struct CostUsageClaudeFileStamp: Equatable, Sendable, Codable {
         self.modifiedSeconds * 1000 + self.modifiedNanoseconds / 1_000_000
     }
 
+    /// Single-`stat` numeric `st_dev:st_ino` stamp with no `getattrlist` lookup.
+    /// Shared callers (Codex history/archive, Antigravity bounded scan cache, and ModelsDev pricing refresh
+    /// sidecars) keep numeric identities to avoid extra syscalls and preserve existing cache contracts.
     static func read(at url: URL) -> Self? {
         try? self.readIfPresent(at: url)
     }
 
     /// Returns nil for a missing path, but throws when an existing source cannot be stat'ed.
-    /// Uses persistent volume-UUID identities on Darwin when available.
+    /// Keeps numeric `st_dev:st_ino` identities; Claude and Vertex AI callers opt into `readPersistent`.
     static func readIfPresent(at url: URL) throws -> Self? {
-        try self.readPersistent(atPath: url.path)
+        try self.readIfPresent(atPath: url.path)
     }
 
     /// Single-`stat` numeric `st_dev:st_ino` stamp with no `getattrlist` lookup.
-    /// Used by hot Codex history/archive paths and Antigravity's bounded scan cache to avoid extra syscalls
-    /// and preserve existing numeric cache keys and digests.
     static func readIfPresent(atPath path: String) throws -> Self? {
         try self.status(of: path).flatMap { Self($0, path: path, usesVolumeUUID: false) }
     }
 
-    private static func readPersistent(atPath path: String) throws -> Self? {
-        try self.status(of: path).flatMap { Self($0, path: path, usesVolumeUUID: true) }
+    /// Uses persistent volume-UUID identities on Darwin when available.
+    /// Opt-in for Claude and Vertex AI transcript caches and report memos so APFS `st_dev` changes across
+    /// reboots do not invalidate saved usage reports.
+    static func readPersistent(at url: URL) -> Self? {
+        try? self.readPersistentIfPresent(at: url)
     }
 
-    /// Like `readIfPresent(at:)`. Files hidden in Finder count as missing.
+    /// Like `readIfPresent(at:)`, opting into persistent volume-UUID identities on Darwin when available.
+    static func readPersistentIfPresent(at url: URL) throws -> Self? {
+        try self.status(of: url.path).flatMap { Self($0, path: url.path, usesVolumeUUID: true) }
+    }
+
+    /// Like `readPersistentIfPresent(at:)`. Files hidden in Finder count as missing.
     static func readVisible(_ path: String, volumeHint: VolumeHint? = nil) throws -> Self? {
         guard let info = try self.status(of: path) else { return nil }
         #if canImport(Darwin)
@@ -444,9 +453,9 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         let shared = self.lock.withLock {
             let prior = self.entries.first(where: { $0.key == key })?.entry
             let reportIsCurrent = prior?.persistedStamp != nil
-                && prior?.persistedStamp == CostUsageClaudeFileStamp.read(at: url)
+                && prior?.persistedStamp == CostUsageClaudeFileStamp.readPersistent(at: url)
             let metadataIsCurrent = prior?.metadataStamp.map {
-                $0 == CostUsageClaudeFileStamp.read(at: metadataURL)
+                $0 == CostUsageClaudeFileStamp.readPersistent(at: metadataURL)
             } ?? true
             if let prior, reportIsCurrent, metadataIsCurrent, !prior.needsMetadataSave,
                prior.sourceInventory == entry.sourceInventory,
@@ -505,7 +514,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
 
     private static func loadPersisted(canonicalCachePath: String) -> Entry? {
         let url = Self.reportMemoFileURL(cacheFileURL: URL(fileURLWithPath: canonicalCachePath))
-        guard let stamp = CostUsageClaudeFileStamp.read(at: url) else { return nil }
+        guard let stamp = CostUsageClaudeFileStamp.readPersistent(at: url) else { return nil }
         // A current refresh record replaces the source list next to the report, so read just one of them.
         let refresh = Self.loadMetadata(reportStamp: stamp, at: url.appendingPathExtension("metadata"))
         guard let loaded = try? CostUsageClaudeFragments.shared.load(
@@ -523,7 +532,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         guard envelope.version == Self.persistedVersion,
               envelope.reportSemanticsVersion == Self.reportSemanticsVersion,
               Self.hasValidIncompleteCounts(envelope.report),
-              stamp == CostUsageClaudeFileStamp.read(at: url)
+              stamp == CostUsageClaudeFileStamp.readPersistent(at: url)
         else { return nil }
         return Entry(
             sourceInventory: refresh?.inventory ?? loaded.1,
@@ -542,12 +551,12 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
     private static func loadMetadata(reportStamp: CostUsageClaudeFileStamp, at url: URL)
         -> (metadata: RefreshMetadata, inventory: [String: CostUsageClaudeFileStamp], stamp: CostUsageClaudeFileStamp)?
     {
-        guard let stamp = CostUsageClaudeFileStamp.read(at: url) else { return nil }
+        guard let stamp = CostUsageClaudeFileStamp.readPersistent(at: url) else { return nil }
         let loaded: (RefreshMetadata, [String: CostUsageClaudeFileStamp])? = try? CostUsageClaudeFragments.shared
             .load(at: url, legacy: { _ in throw CocoaError(.fileReadCorruptFile) })
         guard let (metadata, inventory) = loaded,
               metadata.version == 1, metadata.reportStamp == reportStamp,
-              stamp == CostUsageClaudeFileStamp.read(at: url)
+              stamp == CostUsageClaudeFileStamp.readPersistent(at: url)
         else { return nil }
         return (metadata, inventory, stamp)
     }
