@@ -155,7 +155,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
     /// Bump when bundled pricing, model aliases, daily-report aggregation, or the persisted session/project
     /// breakdown attribution changes without new artifact stamps. Also bump it with the transcript cache
     /// `schemaVersion`: an unchanged inventory serves the memo before the stale cache is loaded and rejected.
-    static let reportSemanticsVersion = 14
+    static let reportSemanticsVersion = 16
 
     private struct PersistedEnvelope: Codable {
         var version: Int
@@ -715,8 +715,9 @@ extension CostUsageScanner.ClaudeUsageRow {
 /// through this JSON I/O boundary; its only persistence authority is `CostUsageStore`.
 enum CostUsageClaudeCacheIO {
     /// v8 retains provider identity and unknown cache-write durations; v9 recounts assistant lines larger than
-    /// 512 KB that earlier parsers skipped. Older artifacts rebuild from transcripts.
-    private static let schemaVersion = 9
+    /// 512 KB that earlier parsers skipped; v10 corrects Claude rows marked as Vertex because of their tool calls.
+    /// Older artifacts rebuild from transcripts.
+    private static let schemaVersion = 10
 
     #if DEBUG
     @TaskLocal static var readForTesting: (@Sendable (URL, Data.ReadingOptions) -> Data?)?

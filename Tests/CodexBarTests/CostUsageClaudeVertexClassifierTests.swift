@@ -12,7 +12,6 @@ struct CostUsageClaudeVertexClassifierTests {
             ["client": ["nested": [["platform": "vertexai"]]]],
             ["message": ["metadata": ["source": "VERTEX"]]],
             ["message": ["request": ["vendor": "vertex"]]],
-            ["message": ["content": [["type": "tool_use", "input": ["gcp_project": false]]]]],
             ["message": ["content": [["type": "text", "text": "vertex"]]]],
             ["metadata": ["provider": false]], ["metadata": ["provider": 1]],
             ["metadata": ["provider": NSNull()]], ["metadata": ["provider": ["vertex"]]],

@@ -500,6 +500,10 @@ extension CostUsageScanner {
         "client",
     ]
 
+    /// What was said, not how it was requested. Tool arguments can have any name, and the `wire` maps are
+    /// keyed by random tool-call IDs that can spell "gcp".
+    private static let claudeConversationKeys: Set<String> = ["content", "wireToolInputs", "wireIngestContext"]
+
     private static let vertexMetadataRawMarkers: [StaticString] = [
         "vertex", "Vertex", "gcp", "Gcp", #"\u004"#, #"\u005"#, #"\u006"#, #"\u007"#,
     ]
@@ -560,7 +564,7 @@ extension CostUsageScanner {
         }
 
         // The recursive walk already includes root and message metadata, requests, context, and client.
-        return scanMetadata && Self.containsVertexAIMetadata(in: obj)
+        return scanMetadata && Self.containsVertexAIMetadata(in: obj, skipping: Self.claudeConversationKeys)
     }
 
     private static func isVertexAIIdentifier(_ identifier: String?) -> Bool {
@@ -572,11 +576,17 @@ extension CostUsageScanner {
         return mayMatch && identifier.contains("_vrtx_")
     }
 
-    private static func containsVertexAIMetadata(in dict: ClaudeJSONObject) -> Bool {
+    private static func containsVertexAIMetadata(
+        in dict: ClaudeJSONObject,
+        skipping skippedKeys: Set<String> = []) -> Bool
+    {
         #if DEBUG
         recordClaudeScanWork(.vertexMetadataWalk)
         #endif
         return dict.contains { key, value in
+            if skippedKeys.contains(key) {
+                return false
+            }
             if self.containsClaudeVertexMarker(key, includeGCP: true) {
                 return true
             }
@@ -587,7 +597,7 @@ extension CostUsageScanner {
                 return true
             }
             if let nested = value.dictionary {
-                return self.containsVertexAIMetadata(in: nested)
+                return self.containsVertexAIMetadata(in: nested, skipping: key == "message" ? skippedKeys : [])
             }
             // Array elements descend into dictionaries only, never into another array.
             return value.arrayContainsDictionary { self.containsVertexAIMetadata(in: $0) }
