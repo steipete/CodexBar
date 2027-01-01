@@ -108,6 +108,7 @@ struct TokenAccountMenuDisplay: Equatable {
             lhs.snapshots.elementsEqual(rhs.snapshots) {
                 $0.id == $1.id && ($0.snapshot != nil) == ($1.snapshot != nil) &&
                     $0.snapshot?.primary == $1.snapshot?.primary &&
+                    $0.snapshot?.secondary == $1.snapshot?.secondary &&
                     $0.error == $1.error && $0.sourceLabel == $1.sourceLabel
             }
     }

@@ -9,12 +9,25 @@ enum ClaudeSessionBar {
     static func readings(_ snapshots: [TokenAccountUsageSnapshot], now: Date = Date()) -> [UUID: Double] {
         var result: [UUID: Double] = [:]
         for row in snapshots where row.error == nil {
-            guard let window = row.snapshot?.primary?.measured,
-                  window.windowMinutes == 300, (0...100).contains(window.usedPercent),
-                  window.resetsAt.map({ $0 > now }) ?? true else { continue }
-            result[row.id] = window.remainingPercent
+            guard let snapshot = row.snapshot else { continue }
+            result[row.id] = self.remaining(in: snapshot, now: now)
         }
         return result
+    }
+
+    static func remaining(in snapshot: UsageSnapshot, now: Date) -> Double? {
+        guard let session = snapshot.primary?.measured,
+              session.windowMinutes == 300, (0...100).contains(session.usedPercent)
+        else { return nil }
+
+        // Match the menu card when the weekly limit blocks a freshly reset session.
+        let projection = RateWindow.bindingQuotaProjection(
+            primary: session,
+            bindingLanes: [snapshot.secondary].compactMap(\.self),
+            now: now)
+        if let projection { return 100 - projection.usedPercent }
+        guard session.resetsAt.map({ $0 > now }) ?? true else { return nil }
+        return session.remainingPercent
     }
 }
 
