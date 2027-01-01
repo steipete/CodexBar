@@ -11,8 +11,8 @@ which requires an Admin key. When that endpoint rejects the key (HTTP 401 or 403
 key's own balance from `https://api.venice.ai/api/v1/api_keys/rate_limits`, so inference keys work too.
 The [rate limits endpoint](https://docs.venice.ai/api-reference/endpoint/api_keys/rate_limits) also reports
 `BUNDLED_CREDITS` in USD. CodexBar displays a positive balance as subscription credits (100 per USD),
-not as a percentage of an unknown refill. Inference keys show that amount in preference to the separate
-prepaid balance. The billing endpoint identifies the active currency and can also report a DIEM allocation.
+not as a percentage of an unknown refill. The Credits row appears alongside the existing
+USD or DIEM balance window. The billing endpoint identifies the active currency and can also report a DIEM allocation.
 Select **Web** for cycle usage, refill and bank cap details from a signed-in Venice browser session. Web imports cookies in the shared browser order; **Manual** accepts a Venice Cookie header.
 **Off** prevents cookie import and web requests, including when a manual header remains saved.
 

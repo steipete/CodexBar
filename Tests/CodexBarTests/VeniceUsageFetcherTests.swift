@@ -175,7 +175,7 @@ struct VenicePluginGoldenTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `inference keys show bundled subscription credits rather than the spare USD balance`(
+    func `inference keys show bundled subscription credits alongside the prepaid USD balance`(
         engine: ProviderPluginEngineKind) async throws
     {
         let transport = ProviderHTTPTransportHandler { request in
@@ -189,25 +189,27 @@ struct VenicePluginGoldenTests {
         }
         let runtime = try BundledPluginTestSupport.runtime("venice", engine: engine, transport: transport)
         let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "fixture-key"])
-        #expect(snapshot.primary == nil)
+        #expect(snapshot.primary?.usedPercent == 0)
+        #expect(snapshot.primary?.resetDescription == "$0.01 USD remaining")
         let row = try #require(snapshot.details.first?.rows.first)
         #expect(row.label == "Subscription credits available")
         #expect(row.value == "1,234.56")
     }
 
     @Test
-    func `billing uses subscription credits without inventing a window`() async throws {
+    func `billing preserves the USD window alongside subscription credits`() async throws {
         let snapshot = try await Self.fetch("""
         {"canConsume":true,"consumptionCurrency":"BUNDLED_CREDITS","balances":{"bundledCredits":5,"usd":1}}
         """)
-        #expect(snapshot.primary == nil)
+        #expect(snapshot.primary?.usedPercent == 0)
+        #expect(snapshot.primary?.resetDescription == "$1.00 USD remaining")
         #expect(snapshot.details.first?.rows.first?.value == "500")
     }
 
     @Test
     func `subscription credits do not hide a measured DIEM window or blocked access`() async throws {
         let measured = try await Self.fetch("""
-        {"canConsume":true,"consumptionCurrency":"DIEM",
+        {"canConsume":true,"consumptionCurrency":"BUNDLED_CREDITS",
         "balances":{"bundledCredits":5,"diem":3},"diemEpochAllocation":4}
         """)
         #expect(measured.primary?.usedPercent == 25)
@@ -259,13 +261,14 @@ struct VenicePluginGoldenTests {
                 return try Self.response(request: request, status: 401, body: "{}")
             }
             return try Self.response(request: request, body: """
-            {"data":{"accessPermitted":false,"balances":{"USD":-0.25,"DIEM":0}}}
+            {"data":{"accessPermitted":false,"balances":{"USD":-0.25,"DIEM":0,"BUNDLED_CREDITS":5}}}
             """)
         }
         let runtime = try ProviderPluginRuntime(bundledPlugin: "venice", transport: transport)
         let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "venice-test"])
         #expect(snapshot.primary?.usedPercent == 100)
         #expect(snapshot.primary?.resetDescription == "-$0.25")
+        #expect(snapshot.details.first?.rows.first?.value == "500")
     }
 
     @Test(arguments: [429, 503])

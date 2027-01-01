@@ -39,14 +39,13 @@ defineProvider({
       if (!data.balances || typeof data.balances !== "object" || Array.isArray(data.balances)) {
         throw new Error("Failed to parse Venice response: balances must be an object");
       }
-      // rate_limits omits the active currency. Keep the existing DIEM/USD fallback
-      // when there is no subscription balance.
+      // rate_limits omits the active currency. Preserve the DIEM/USD window independently of credits.
       const diem = ctx.finiteNumber(data.balances.DIEM);
       const hasUSD = ctx.finiteNumber(data.balances.USD) !== undefined;
       const consumptionCurrency = diem > 0 ? "DIEM" : hasUSD ? "USD" : null;
       return {
         canConsume: data.accessPermitted,
-        consumptionCurrency: data.balances.BUNDLED_CREDITS > 0 ? "BUNDLED_CREDITS" : consumptionCurrency,
+        consumptionCurrency,
         balances: {
           diem: data.balances.DIEM,
           usd: data.balances.USD,
@@ -102,9 +101,6 @@ defineProvider({
             },
           ]
         : [];
-    if (payload.canConsume && details.length && currency === "BUNDLED_CREDITS") {
-      return { details, identity: {} };
-    }
 
     let usedPercent = 0;
     let resetDescription;
