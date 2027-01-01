@@ -1,6 +1,54 @@
 import AppKit
+import CodexBarCore
+
+enum ClaudeSessionBar {
+    static var isEnabled: Bool {
+        UserDefaults.standard.bool(forKey: "claudeSwitcherSessionBars")
+    }
+
+    static func readings(_ snapshots: [TokenAccountUsageSnapshot], now: Date = Date()) -> [UUID: Double] {
+        var result: [UUID: Double] = [:]
+        for row in snapshots where row.error == nil {
+            guard let window = row.snapshot?.primary?.measured,
+                  window.windowMinutes == 300, (0...100).contains(window.usedPercent),
+                  window.resetsAt.map({ $0 > now }) ?? true else { continue }
+            result[row.id] = window.remainingPercent
+        }
+        return result
+    }
+}
 
 final class PaddedToggleButton: NSButton {
+    var drawsSessionBar = false
+    var sessionRemaining: Double?
+
+    override func draw(_ dirtyRect: NSRect) {
+        if self.drawsSessionBar { self.drawSessionBar() }
+        super.draw(dirtyRect)
+    }
+
+    private func drawSessionBar() {
+        let rect = self.bounds.insetBy(dx: 0.75, dy: 0.75)
+        guard rect.width > 0, rect.height > 0 else { return }
+        let shape = NSBezierPath(roundedRect: rect, xRadius: 5.5, yRadius: 5.5)
+        let selected = self.state == .on
+        NSGraphicsContext.saveGraphicsState()
+        shape.addClip()
+        NSColor.labelColor.withAlphaComponent(self.sessionRemaining == nil ? 0.035 : 0.085).setFill()
+        rect.fill()
+        if let remaining = self.sessionRemaining {
+            let color: NSColor = remaining <= 10 ? .systemRed : remaining <= 25 ? .systemOrange : .controlAccentColor
+            color.withAlphaComponent(selected ? 0.53 : 0.28).setFill()
+            NSRect(x: rect.minX, y: rect.minY, width: rect.width * remaining / 100, height: rect.height).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        if selected {
+            NSColor.controlAccentColor.setStroke()
+            shape.lineWidth = 1.5
+            shape.stroke()
+        }
+    }
+
     let contentPadding = NSEdgeInsets(top: 4, left: 7, bottom: 4, right: 7)
 
     override var intrinsicContentSize: NSSize {

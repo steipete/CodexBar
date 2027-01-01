@@ -842,6 +842,7 @@ extension ProviderSwitcherView {
 
 final class TokenAccountSwitcherView: NSView {
     private let onSelect: (Int) -> Task<Void, Never>?
+    private let sessionBars: [UUID: Double]?
     private var selectedIndex: Int
     private var buttons: [NSButton] = []
     private let preferredSize: NSSize
@@ -856,8 +857,10 @@ final class TokenAccountSwitcherView: NSView {
         accounts: [ProviderTokenAccount],
         selectedIndex: Int,
         width: CGFloat,
+        sessionBars: [UUID: Double]? = nil,
         onSelect: @escaping (Int) -> Task<Void, Never>?)
     {
+        self.sessionBars = sessionBars
         self.onSelect = onSelect
         self.selectedIndex = min(max(selectedIndex, 0), max(0, accounts.count - 1))
         let useTwoRows = accounts.count > 3
@@ -908,6 +911,15 @@ final class TokenAccountSwitcherView: NSView {
                     action: #selector(self.handleSelect))
                 button.tag = self.buttons.count
                 button.toolTip = account.displayName
+                if let sessionBars = self.sessionBars {
+                    button.drawsSessionBar = true
+                    button.sessionRemaining = sessionBars[account.id]
+                    let value = button.sessionRemaining.map { L("%@ remaining", UsageFormatter.percentString($0)) }
+                        ?? L("Unavailable")
+                    let hint = "5h · " + value
+                    button.toolTip = account.displayName + " · " + hint
+                    button.setAccessibilityHelp(hint)
+                }
                 button.isBordered = false
                 button.setButtonType(.toggle)
                 button.controlSize = .small
@@ -938,6 +950,11 @@ final class TokenAccountSwitcherView: NSView {
         for (index, button) in self.buttons.enumerated() {
             let selected = index == self.selectedIndex
             button.state = selected ? .on : .off
+            if self.sessionBars != nil {
+                button.contentTintColor = .labelColor
+                button.needsDisplay = true
+                continue
+            }
             button.layer?.backgroundColor = selected ? self.selectedBackground : self.unselectedBackground
             button.contentTintColor = selected ? self.selectedTextColor : self.unselectedTextColor
         }

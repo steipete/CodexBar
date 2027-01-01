@@ -795,6 +795,8 @@ extension StatusItemController {
             accounts: display.accounts,
             selectedIndex: display.activeIndex,
             width: width,
+            sessionBars: display.provider == .claude && ClaudeSessionBar.isEnabled
+                ? ClaudeSessionBar.readings(display.snapshots) : nil,
             onSelect: { [weak self, weak menu] index -> Task<Void, Never>? in
                 guard let self, let menu, display.accounts.indices.contains(index) else { return nil }
                 let selectedAccount = display.accounts[index]
