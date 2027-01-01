@@ -96,6 +96,8 @@ enum PiSessionCostScanner {
         let range: CostUsageScanner.CostUsageDayRange
         /// Files that may hold replies from this day on are read again even if they did not change.
         let rereadSince: Date?
+        let ignoreUnfinishedOnReread: Bool
+        let unfinishedFiles: [String: PiSessionFileUsage]
         let keepsPartialScan: Bool
         let pricingContext: PricingContext
         let checkCancellation: CostUsageScanner.CancellationCheck?
@@ -202,17 +204,32 @@ enum PiSessionCostScanner {
         var scanIsComplete = roots.allSatisfy(\.resolutionIsComplete)
 
         var scanRange = self.keepingLongestPeriod(range, cache: cache)
+        var readFiles: [String: PiSessionFileUsage] = [:]
+        var invalidatedPaths: Set<String> = []
 
         if shouldRefresh {
+            let unfinishedFiles = PiSessionCostCacheIO.loadUnfinishedFiles(
+                pricingKey: pricingContext.pricingKey,
+                cacheRoot: options.cacheRoot,
+                calendar: range.calendar)
             func refreshCache() throws -> Bool {
                 cache = cacheBeforeScan
-                return try self.scan(roots: roots, cache: &cache, context: ScanContext(
-                    range: scanRange,
-                    rereadSince: cachedReports == nil ? .distantPast : options.forceRescan ? self.start(range) : nil,
-                    // Never mix roots or catalog versions after a failure.
-                    keepsPartialScan: !sessionRootsChanged && !pricingChanged,
-                    pricingContext: pricingContext,
-                    checkCancellation: checkCancellation))
+                return try self.scan(
+                    roots: roots,
+                    cache: &cache,
+                    readFiles: &readFiles,
+                    invalidatedPaths: &invalidatedPaths,
+                    context: ScanContext(
+                        range: scanRange,
+                        rereadSince: cachedReports == nil
+                            ? .distantPast
+                            : options.forceRescan ? self.start(range) : nil,
+                        ignoreUnfinishedOnReread: options.forceRescan,
+                        unfinishedFiles: unfinishedFiles,
+                        // Never mix roots or catalog versions after a failure.
+                        keepsPartialScan: !sessionRootsChanged && !pricingChanged,
+                        pricingContext: pricingContext,
+                        checkCancellation: checkCancellation))
             }
             let rootsAreComplete = scanIsComplete
             scanIsComplete = try refreshCache()
@@ -231,22 +248,37 @@ enum PiSessionCostScanner {
             scanIsComplete = false
             reports = self.checkedReports(cache: cache, range: range)
         }
-        guard let reports else {
-            return DailyReportResult(
-                report: CostUsageDailyReport(data: [], summary: nil),
-                isComplete: false,
-                lastScanAt: nil,
-                scopeFingerprint: nil)
-        }
-        // Validate all model/day/range sums before committing the candidate or advancing its age.
-        if shouldRefresh, scanIsComplete {
+        var completeFilesForUnfinished: [String: PiSessionFileUsage]?
+        if shouldRefresh, scanIsComplete, reports != nil {
             cache.scanSinceKey = scanRange.scanSinceKey
             cache.scanUntilKey = scanRange.scanUntilKey
             cache.pricingKey = pricingContext.pricingKey
             cache.sessionRootsFingerprint = sessionRootsFingerprint
             cache.lastScanUnixMs = nowMs
             try checkCancellation?()
-            PiSessionCostCacheIO.save(cache: cache, cacheRoot: options.cacheRoot, calendar: range.calendar)
+            if PiSessionCostCacheIO.save(cache: cache, cacheRoot: options.cacheRoot, calendar: range.calendar) {
+                completeFilesForUnfinished = cache.files
+            }
+        }
+        if shouldRefresh {
+            try checkCancellation?()
+            PiSessionCostCacheIO.updateUnfinishedFiles(
+                newlyParsed: readFiles,
+                invalidatedPaths: invalidatedPaths,
+                completeFiles: completeFilesForUnfinished,
+                pricingKey: pricingContext.pricingKey,
+                cacheRoot: options.cacheRoot,
+                calendar: range.calendar,
+                fileMatchesCurrentDisk: { path, usage in
+                    self.sessionFileMetadata(at: URL(fileURLWithPath: path))?.matches(usage) == true
+                })
+        }
+        guard let reports else {
+            return DailyReportResult(
+                report: CostUsageDailyReport(data: [], summary: nil),
+                isComplete: false,
+                lastScanAt: nil,
+                scopeFingerprint: nil)
         }
         // Provider-specific by design: Pi aggregates native vendor mirrors and standalone backend sessions.
         let lastScanAt = cache.lastScanUnixMs > 0
@@ -298,6 +330,8 @@ enum PiSessionCostScanner {
     private static func scan(
         roots: [SessionRoot],
         cache: inout PiSessionCostCache,
+        readFiles: inout [String: PiSessionFileUsage],
+        invalidatedPaths: inout Set<String>,
         context: ScanContext) throws -> Bool
     {
         try context.checkCancellation?()
@@ -318,7 +352,12 @@ enum PiSessionCostScanner {
             files.append(contentsOf: candidates.sorted { $0.path < $1.path })
         }
         for file in files {
-            let wasRead = try self.scanPiSessionFile(fileURL: file, cache: &cache, context: context)
+            let wasRead = try self.scanPiSessionFile(
+                fileURL: file,
+                cache: &cache,
+                readFiles: &readFiles,
+                invalidatedPaths: &invalidatedPaths,
+                context: context)
             isComplete = isComplete && wasRead
         }
         try context.checkCancellation?()
@@ -694,12 +733,19 @@ enum PiSessionCostScanner {
     private static func scanPiSessionFile(
         fileURL: URL,
         cache: inout PiSessionCostCache,
+        readFiles: inout [String: PiSessionFileUsage],
+        invalidatedPaths: inout Set<String>,
         context: ScanContext)
         throws -> Bool
     {
         try context.checkCancellation?()
         let path = fileURL.path
-        guard let metadata = self.sessionFileMetadata(at: fileURL) else { return false }
+        guard let metadata = self.sessionFileMetadata(at: fileURL) else {
+            if context.ignoreUnfinishedOnReread {
+                invalidatedPaths.insert(path)
+            }
+            return false
+        }
         let isReread = context.rereadSince.map {
             self.mayHoldReplies(
                 since: $0,
@@ -707,28 +753,42 @@ enum PiSessionCostScanner {
                 modifiedAt: Date(timeIntervalSince1970: TimeInterval(metadata.mtimeUnixMs) / 1000),
                 calendar: context.range.calendar)
         } == true
-        var cached = isReread ? nil : cache.files[path]
-        if cached?.skippedDays.isReached(by: context.range) == true { cached = nil }
-        if let cached, metadata.matches(cached) { return true }
+        let complete = isReread ? nil : cache.files[path]
+        let unfinished = context.ignoreUnfinishedOnReread && isReread ? nil : context.unfinishedFiles[path]
+        let exactCandidates = [readFiles[path], complete, unfinished]
+            .compactMap(\.self)
+            .filter { !$0.skippedDays.isReached(by: context.range) }
+        if let current = exactCandidates.first(where: metadata.matches) {
+            cache.files[path] = current
+            return true
+        }
 
         let unread = PiSessionFileUsage(
             mtimeUnixMs: metadata.mtimeUnixMs,
             size: metadata.size,
             parsedBytes: 0,
             fileIdentity: metadata.fileIdentity)
-        let growing = cached.flatMap { usage -> PiSessionFileUsage? in
-            guard usage.fileIdentity == metadata.fileIdentity,
-                  !usage.requiresFullReparseOnChange,
-                  metadata.size > usage.size,
-                  usage.parsedBytes > 0, usage.parsedBytes <= metadata.size
-            else { return nil }
-            return usage
+        let growingCandidates = [readFiles[path], complete]
+            .compactMap(\.self)
+            .filter { !$0.skippedDays.isReached(by: context.range) }
+        let growing = growingCandidates.first { usage in
+            usage.fileIdentity == metadata.fileIdentity &&
+                !usage.requiresFullReparseOnChange &&
+                metadata.size > usage.size &&
+                usage.parsedBytes > 0 && usage.parsedBytes <= metadata.size
         }
         guard let parsed = try self.parsePiSessionFile(
             fileURL: fileURL, fileMetadata: metadata, continuing: growing ?? unread, context: context),
             self.sessionFileMetadata(at: fileURL) == metadata
-        else { return false }
+        else {
+            if isReread, context.ignoreUnfinishedOnReread {
+                invalidatedPaths.insert(path)
+            }
+            return false
+        }
         cache.files[path] = parsed
+        readFiles[path] = parsed
+        invalidatedPaths.remove(path)
         return true
     }
 
@@ -928,8 +988,11 @@ enum PiSessionCostScanner {
                 ?? usage.mtimeUnixMs
             // Sessions receive exactly the deltas the totals receive, so they partition `days`.
             func apply(_ contributions: [String: [String: [String: PiPackedUsage]]]) -> Bool {
-                self.applyContributions(daysByProvider: &days, contributions: contributions)
-                    && self.applyContributions(daysByProvider: &session.contributions, contributions: contributions)
+                self.applyContributions(daysByProvider: &days, contributions: contributions, including: range.scans)
+                    && self.applyContributions(
+                        daysByProvider: &session.contributions,
+                        contributions: contributions,
+                        including: range.scans)
             }
             defer { sessions[sessionKey] = session }
             guard let sessionID = usage.sessionID, filesPerSession[sessionID] != 1 else {

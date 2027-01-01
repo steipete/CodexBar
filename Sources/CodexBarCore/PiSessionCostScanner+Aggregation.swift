@@ -86,10 +86,11 @@ extension PiSessionCostScanner {
 
     static func applyContributions(
         daysByProvider: inout [String: [String: [String: PiPackedUsage]]],
-        contributions: [String: [String: [String: PiPackedUsage]]]) -> Bool
+        contributions: [String: [String: [String: PiPackedUsage]]],
+        including: (String) -> Bool = { _ in true }) -> Bool
     {
         for (provider, days) in contributions {
-            for (day, models) in days {
+            for (day, models) in days where including(day) {
                 for (model, packed) in models {
                     guard let sum = self.addPacked(
                         a: daysByProvider[provider]?[day]?[model] ?? PiPackedUsage(), b: packed)

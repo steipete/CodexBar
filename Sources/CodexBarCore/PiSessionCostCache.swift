@@ -44,20 +44,168 @@ enum PiSessionCostCacheIO {
         return cache
     }
 
+    @discardableResult
     static func save(
         cache: PiSessionCostCache,
         cacheRoot: URL? = nil,
-        calendar: Calendar = .current)
+        calendar: Calendar = .current) -> Bool
     {
-        let url = self.cacheFileURL(cacheRoot: cacheRoot)
-        let dir = url.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-
         var cache = cache
         cache.timeZoneIdentifier = calendar.timeZone.identifier
-        guard let data = try? JSONEncoder().encode(cache) else { return }
-        // Write at the final path: FileManager replacement can lose the destination on Linux.
-        try? data.write(to: url, options: [.atomic])
+        return self.write(cache, to: self.cacheFileURL(cacheRoot: cacheRoot))
+    }
+
+    /// Files parsed by scans that did not finish (for example because a retained session folder is missing or a
+    /// transcript is damaged). The main cache holds only complete scans, so these live beside it and remain valid
+    /// only for one pricing key and time zone.
+    private struct UnfinishedScan: Codable {
+        var version: Int
+        var pricingKey: String
+        var timeZoneIdentifier: String
+        var files: [String: PiSessionFileUsage]
+    }
+
+    static func unfinishedScanURL(cacheRoot: URL? = nil) -> URL {
+        self.cacheFileURL(cacheRoot: cacheRoot)
+            .deletingLastPathComponent()
+            .appendingPathComponent("pi-sessions-v\(self.artifactVersion)-unfinished.json", isDirectory: false)
+    }
+
+    static func loadUnfinishedFiles(
+        pricingKey: String,
+        cacheRoot: URL? = nil,
+        calendar: Calendar = .current) -> [String: PiSessionFileUsage]
+    {
+        self.decodeUnfinishedFiles(
+            from: self.unfinishedScanURL(cacheRoot: cacheRoot),
+            pricingKey: pricingKey,
+            timeZoneIdentifier: calendar.timeZone.identifier)
+    }
+
+    static func updateUnfinishedFiles(
+        newlyParsed: [String: PiSessionFileUsage],
+        invalidatedPaths: Set<String> = [],
+        completeFiles: [String: PiSessionFileUsage]?,
+        pricingKey: String,
+        cacheRoot: URL? = nil,
+        calendar: Calendar = .current,
+        fileMatchesCurrentDisk: (String, PiSessionFileUsage) -> Bool = { path, _ in
+            FileManager.default.fileExists(atPath: path)
+        })
+    {
+        let url = self.unfinishedScanURL(cacheRoot: cacheRoot)
+        let auxiliaryExists = FileManager.default.fileExists(atPath: url.path)
+        let validIncoming: [String: PiSessionFileUsage]
+        if completeFiles != nil {
+            guard auxiliaryExists else { return }
+            validIncoming = [:]
+        } else {
+            validIncoming = newlyParsed.filter(\.value.isFullyParsed)
+            guard !validIncoming.isEmpty || (!invalidatedPaths.isEmpty && auxiliaryExists) else { return }
+        }
+
+        let timeZoneIdentifier = calendar.timeZone.identifier
+        // Serialize read-merge-write and prune across both in-process tasks and separate processes
+        // so concurrent Claude/Codex refreshes cannot overwrite each other's reusable entries.
+        try? PrivateFileWriteLock.withLock(for: url) {
+            let existingScan = self.decodeUnfinishedScan(from: url)
+            let hasMatchingHeader = existingScan.map {
+                $0.version == Self.artifactVersion
+                    && $0.pricingKey == pricingKey
+                    && $0.timeZoneIdentifier == timeZoneIdentifier
+            } ?? false
+            var merged = hasMatchingHeader
+                ? (existingScan?.files.filter(\.value.isFullyParsed) ?? [:])
+                : [:]
+
+            for path in invalidatedPaths {
+                merged.removeValue(forKey: path)
+            }
+
+            for (path, incoming) in validIncoming {
+                guard fileMatchesCurrentDisk(path, incoming) else {
+                    if let existing = merged[path], !fileMatchesCurrentDisk(path, existing) {
+                        merged.removeValue(forKey: path)
+                    }
+                    continue
+                }
+                if let existing = merged[path],
+                   existing.matchesSnapshot(of: incoming),
+                   existing.skippedDays.covers(incoming.skippedDays),
+                   !incoming.skippedDays.covers(existing.skippedDays)
+                {
+                    continue
+                }
+                merged[path] = incoming
+            }
+
+            if let completeFiles {
+                merged = merged.filter { path, entry in
+                    if let completed = completeFiles[path],
+                       completed.matchesSnapshot(of: entry),
+                       completed.skippedDays.covers(entry.skippedDays)
+                    {
+                        return false
+                    }
+                    return fileMatchesCurrentDisk(path, entry)
+                }
+            } else {
+                merged = merged.filter { path, entry in
+                    fileMatchesCurrentDisk(path, entry)
+                }
+            }
+
+            if merged.isEmpty {
+                if existingScan != nil || FileManager.default.fileExists(atPath: url.path) {
+                    try? FileManager.default.removeItem(at: url)
+                }
+                return
+            }
+            if hasMatchingHeader, merged == existingScan?.files {
+                return
+            }
+            self.write(
+                UnfinishedScan(
+                    version: Self.artifactVersion,
+                    pricingKey: pricingKey,
+                    timeZoneIdentifier: timeZoneIdentifier,
+                    files: merged),
+                to: url)
+        }
+    }
+
+    private static func decodeUnfinishedScan(from url: URL) -> UnfinishedScan? {
+        guard let data = try? Data(contentsOf: url),
+              let scan = try? JSONDecoder().decode(UnfinishedScan.self, from: data)
+        else { return nil }
+        return scan
+    }
+
+    private static func decodeUnfinishedFiles(
+        from url: URL,
+        pricingKey: String,
+        timeZoneIdentifier: String) -> [String: PiSessionFileUsage]
+    {
+        guard let scan = self.decodeUnfinishedScan(from: url),
+              scan.version == Self.artifactVersion,
+              scan.pricingKey == pricingKey,
+              scan.timeZoneIdentifier == timeZoneIdentifier
+        else { return [:] }
+        return scan.files.filter(\.value.isFullyParsed)
+    }
+
+    @discardableResult
+    private static func write(_ artifact: some Encodable, to url: URL) -> Bool {
+        let dir = url.deletingLastPathComponent()
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(artifact)
+            // Write at the final path: FileManager replacement can lose the destination on Linux.
+            try data.write(to: url, options: [.atomic])
+            return true
+        } catch {
+            return false
+        }
     }
 }
 
@@ -107,9 +255,24 @@ struct PiSkippedDays: Codable, Equatable {
         if let firstAfter, firstAfter <= range.scanUntilKey { return true }
         return false
     }
+
+    /// Returns whether every day covered by `other` is also covered by `self`.
+    func covers(_ other: PiSkippedDays) -> Bool {
+        let coversBefore = switch (self.lastBefore, other.lastBefore) {
+        case (nil, _): true
+        case let (lhs?, rhs?): lhs <= rhs
+        case (_?, nil): false
+        }
+        let coversAfter = switch (self.firstAfter, other.firstAfter) {
+        case (nil, _): true
+        case let (lhs?, rhs?): lhs >= rhs
+        case (_?, nil): false
+        }
+        return coversBefore && coversAfter
+    }
 }
 
-struct PiSessionFileUsage: Codable {
+struct PiSessionFileUsage: Codable, Equatable {
     var mtimeUnixMs: Int64
     var size: Int64
     var parsedBytes: Int64
@@ -128,6 +291,16 @@ struct PiSessionFileUsage: Codable {
     var unsupportedAssistantDayKeys: Set<String> = []
     var hasUndatedUnsupportedAssistant = false
     var skippedDays = PiSkippedDays()
+
+    var isFullyParsed: Bool {
+        self.parsedBytes == self.size
+    }
+
+    func matchesSnapshot(of other: PiSessionFileUsage) -> Bool {
+        self.fileIdentity == other.fileIdentity
+            && self.mtimeUnixMs == other.mtimeUnixMs
+            && self.size == other.size
+    }
 
     var requiresFullReparseOnChange: Bool {
         self.hasUndatedUnsupportedAssistant || !self.unsupportedAssistantDayKeys.isEmpty ||
