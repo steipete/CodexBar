@@ -104,8 +104,8 @@ arbitrary multi-tier pricing. Older catalogs without that metadata use the bundl
 or 200,000 tokens when no provider-specific contract is known. Other providers never inherit OpenAI thresholds.
 
 models.dev leaves `cost.context_over_200k` out when the higher price starts below 200,000 tokens, as with Claude Haiku 5.5
-at 100,000. CodexBar then uses the `context` tier, provided there is exactly one. Models with several context tiers keep
-their base rates.
+at 100,000. For Claude models CodexBar then uses the `context` tier, provided it is the only tier. For
+other models a tier alone does not add a long-context price.
 
 OpenAI's [pricing table](https://developers.openai.com/api/docs/pricing) defines short context as **at most 272,000
 input tokens**, and long context as **more than 272,000**, including cached input. This applies to GPT-6, 6.2 and 6.3 Astra,

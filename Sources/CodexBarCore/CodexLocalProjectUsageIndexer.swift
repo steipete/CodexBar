@@ -76,7 +76,9 @@ enum CodexLocalProjectUsageIndexer {
             throw IndexError.cacheScopeMismatch
         }
         let modelsDevLoad = ModelsDevCache.load(now: now, cacheRoot: scannerOptions.cacheRoot)
-        cache.codexPricingKey = CostUsageScanner.codexPricingKey(modelsDevArtifact: modelsDevLoad.artifact)
+        // Sessions routed through OpenCode can run Claude models.
+        cache.codexPricingKey = CostUsageScanner.codexPricingKey(
+            modelsDevArtifact: modelsDevLoad.artifact?.withClaudeContextTiers())
         let catalogResult = CodexThreadCatalogReader.loadResult(options: scannerOptions)
         let catalog = catalogResult.catalog
         let sourceStatus = CodexLocalProjectUsageSourceStatus(catalog: catalogResult.completeness)
@@ -144,9 +146,11 @@ enum CodexLocalProjectUsageIndexer {
             home: CodexHomeCostStoreScope.key(options: options),
             calendar: options.calendar)
         let catalog = catalogOverride ?? CodexThreadCatalogReader.load(options: options)
+        let modelsDevCatalog = modelsDevCatalogOverride
+            ?? CostUsagePricing.modelsDevCatalog(now: now, cacheRoot: options.cacheRoot)
         let pricing = PricingContext(
-            modelsDevCatalog: modelsDevCatalogOverride
-                ?? CostUsagePricing.modelsDevCatalog(now: now, cacheRoot: options.cacheRoot),
+            modelsDevCatalog: modelsDevCatalog?.withClaudeContextTiers(),
+            dayTotalsCatalog: modelsDevCatalog,
             cacheRoot: options.cacheRoot)
         let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options)
         let scopeSignature = self.stableScopeSignature(options: options)
@@ -249,6 +253,8 @@ enum CodexLocalProjectUsageIndexer {
 extension CodexLocalProjectUsageIndexer {
     fileprivate struct PricingContext {
         let modelsDevCatalog: ModelsDevCatalog?
+        /// For sessions without request rows: several small requests must not add up to a Claude long-context price.
+        let dayTotalsCatalog: ModelsDevCatalog?
         let cacheRoot: URL?
     }
 
@@ -507,6 +513,7 @@ extension CodexLocalProjectUsageIndexer {
         pricing: PricingContext) -> [String: [String: ReadTimePricingTotals]]
     {
         var totals: [String: [String: ReadTimePricingTotals]] = [:]
+        let hasRequestRows = usage.codexRequests?.requiredRows.isEmpty == false
         for row in CostUsageScanner.codexRowsForReadTimePricing(usage) where CostUsageScanner.CostUsageDayRange
             .isInRange(dayKey: row.day, since: range.sinceKey, until: range.untilKey)
         {
@@ -516,7 +523,7 @@ extension CodexLocalProjectUsageIndexer {
             value.hasAuthoritativeCost = value.hasAuthoritativeCost || row.knownCostNanos != nil
             let resolvedCost = CostUsageScanner.codexResolvedCostNanos(
                 for: row,
-                modelsDevCatalog: pricing.modelsDevCatalog,
+                modelsDevCatalog: hasRequestRows ? pricing.modelsDevCatalog : pricing.dayTotalsCatalog,
                 modelsDevCacheRoot: pricing.cacheRoot)
             if let resolvedCost {
                 value.costNanos = self.addCost(value.costNanos, resolvedCost)

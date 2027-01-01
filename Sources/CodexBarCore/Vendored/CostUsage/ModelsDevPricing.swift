@@ -248,7 +248,7 @@ final class ModelsDevModel: Codable, Equatable, Sendable {
         // models.dev publishes USD per 1M tokens. CodexBar cost math uses USD per token.
         let unit = 1_000_000.0
         let normalizedProviderID = ModelsDevProvider.normalizeProviderID(providerID)
-        let contextOver200K = self.cost?.longContextRates
+        let contextOver200K = self.cost?.contextOver200K
         // The legacy lane name is not the threshold. Match its rates to an explicit context tier.
         let contextThreshold = self.cost?.tiers?.first {
             var rates = $0
@@ -285,16 +285,6 @@ struct ModelsDevCost: Codable, Equatable {
     var cacheWrite: Double?
     var contextOver200K: ModelsDevContextOver200KCost?
     var tiers: [ModelsDevContextOver200KCost]?
-
-    /// models.dev omits the legacy lane for thresholds below 200K, such as Claude Haiku 5.5 at 100K.
-    /// A single context tier then supplies the rates; several tiers stay unsupported.
-    var longContextRates: ModelsDevContextOver200KCost? {
-        if let contextOver200K { return contextOver200K }
-        let context = (self.tiers ?? []).filter { $0.tier?.type == "context" && ($0.tier?.size ?? 0) > 0 }
-        guard context.count == 1, var rates = context.first else { return nil }
-        rates.tier = nil
-        return rates
-    }
 
     private enum CodingKeys: String, CodingKey {
         case input

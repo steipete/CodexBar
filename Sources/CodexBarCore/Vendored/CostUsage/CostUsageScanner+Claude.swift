@@ -854,7 +854,11 @@ extension CostUsageScanner {
             cacheArtifactChanged
             || (priorMemo == nil && (
                 refreshMs == 0 || cache.lastScanUnixMs == 0 || nowMs - cache.lastScanUnixMs > refreshMs))
-        let pricingResolver = CostUsagePricing.ClaudeResolver(now: now, cacheRoot: options.cacheRoot)
+        // Without transcripts and saved rows there is nothing to price, so the catalog stays unread.
+        let hasRowsToPrice = !sourceInventory.isEmpty || !cache.files.isEmpty
+        let pricingResolver = CostUsagePricing.ClaudeResolver(catalog: hasRowsToPrice
+            ? CostUsagePricing.claudeCatalog(now: now, cacheRoot: options.cacheRoot)
+            : ModelsDevCatalog(providers: [:]))
         var hasUnreadFile = false
 
         if shouldMutateCache {

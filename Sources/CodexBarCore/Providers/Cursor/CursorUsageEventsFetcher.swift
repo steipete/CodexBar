@@ -498,8 +498,7 @@ struct CursorUsageEventsFetcher: Sendable {
             var estimatedCents: Double?
             if usage.cost == .omitted {
                 // Resolve lazily once; an explicit empty catalog prevents per-lookup cache reads.
-                let catalog = resolvedCatalog ?? ModelsDevCache.load(cacheRoot: cacheRoot).artifact?.catalog
-                    ?? ModelsDevCatalog(providers: [:])
+                let catalog = resolvedCatalog ?? CostUsagePricing.claudeCatalog(cacheRoot: cacheRoot)
                 resolvedCatalog = catalog
                 estimatedCents = Self.estimatedListPriceCents(
                     for: usage, eventDate: date, model: model, modelsDevCatalog: catalog)
