@@ -318,7 +318,7 @@ extension CredentialNotificationTests {
     @Suite(.serialized)
     @MainActor
     struct RefreshIntegrationTests {
-        fileprivate struct RefreshOutcome {
+        struct RefreshOutcome {
             let alerts: Int
             let usage: UsageSnapshot?
             let error: String?
@@ -1024,7 +1024,7 @@ extension CredentialNotificationTests {
             }
         }
 
-        fileprivate func withIsolatedCookieCache<T>(_ operation: (URL) async throws -> T) async rethrows -> T {
+        func withIsolatedCookieCache<T>(_ operation: (URL) async throws -> T) async rethrows -> T {
             try await KeychainCacheStore.withServiceOverrideForTesting(
                 "credential-refresh-integration-tests-\(UUID().uuidString)",
                 operation: {
@@ -1038,13 +1038,13 @@ extension CredentialNotificationTests {
                 })
         }
 
-        fileprivate func withIsolatedCookieCache<T>(_ operation: () async throws -> T) async rethrows -> T {
+        func withIsolatedCookieCache<T>(_ operation: () async throws -> T) async rethrows -> T {
             try await self.withIsolatedCookieCache { _ in
                 try await operation()
             }
         }
 
-        fileprivate func runRefresh(
+        func runRefresh(
             provider: UsageProvider,
             env: [String: String] = [:],
             configureSettings: (SettingsStore) -> Void = { _ in },
@@ -1101,7 +1101,7 @@ extension CredentialNotificationTests {
                 requests: CredentialRefreshStubURLProtocol.recordedRequests())
         }
 
-        fileprivate nonisolated static func httpResponse(
+        nonisolated static func httpResponse(
             for request: URLRequest,
             statusCode: Int,
             body: Data,
@@ -1115,7 +1115,7 @@ extension CredentialNotificationTests {
             return (response, body)
         }
 
-        fileprivate nonisolated static let miniMaxQuotaJSON = """
+        nonisolated static let miniMaxQuotaJSON = """
         {
           "base_resp": { "status_code": 0 },
           "current_subscribe_title": "Pro",

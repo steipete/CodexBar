@@ -6,27 +6,19 @@ extension MiniMaxUsageFetcher {
         case planEnvelope(MiniMaxUsageError)
     }
 
-    struct TokenPlanPermissionFallbackError: Error {
-        let error: MiniMaxUsageError
-    }
-
     struct PreservedLegacyOutageError: Error {
         let underlying: Error
     }
 
     static func isPlanPermissionBaseResponse(_ data: Data) -> Bool {
         guard let baseResponse = MiniMaxUsageParser.decodeBaseResponse(data: data),
-              baseResponse.statusCode == 403,
+              let status = baseResponse.statusCode,
+              status != 0,
               !MiniMaxUsageParser.isExplicitCredentialRejection(baseResponse)
         else { return false }
-        return true
-    }
-
-    static func isLegacyFallbackEligibleBaseResponse(_ data: Data) -> Bool {
-        guard let baseResponse = MiniMaxUsageParser.decodeBaseResponse(data: data),
-              let status = baseResponse.statusCode,
-              status != 0
-        else { return false }
+        if status == 403 {
+            return true
+        }
         let lower = (baseResponse.statusMessage ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return lower.contains("cookie") || lower.contains("log in") || lower.contains("login")
     }
@@ -78,9 +70,6 @@ extension MiniMaxUsageFetcher {
     static func classifiedFallbackError(for error: Error) -> Error {
         if let permissionError = error as? PermissionDeniedError {
             return self.terminalPermissionDenial(permissionError, classify: true)
-        }
-        if let tokenPlanError = error as? TokenPlanPermissionFallbackError {
-            return self.classifiedFallbackError(for: tokenPlanError.error)
         }
         if let minimaxError = error as? MiniMaxUsageError {
             return switch minimaxError {
