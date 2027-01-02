@@ -157,6 +157,7 @@ enum PrivateFileWriteLock {
         for fileURL: URL,
         fileManager: FileManager = .default,
         wait: Bool = true,
+        timeout: TimeInterval? = nil,
         checkCancellation: (() throws -> Void)? = nil,
         _ body: () throws -> Void) throws
     {
@@ -175,7 +176,8 @@ enum PrivateFileWriteLock {
         guard fstat(descriptor, &metadata) == 0,
               metadata.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), metadata.st_uid == geteuid()
         else { throw POSIXError(.EINVAL) }
-        let useNonBlocking = !wait || checkCancellation != nil
+        let useNonBlocking = !wait || checkCancellation != nil || timeout != nil
+        let deadline = timeout.map { ProcessInfo.processInfo.systemUptime + max(0, $0) }
         while flock(descriptor, LOCK_EX | (useNonBlocking ? LOCK_NB : 0)) != 0 {
             if errno == EINTR {
                 try checkCancellation?()
@@ -183,6 +185,13 @@ enum PrivateFileWriteLock {
             }
             if errno == EWOULDBLOCK || errno == EAGAIN {
                 if !wait { return }
+                if let deadline {
+                    try checkCancellation?()
+                    let remaining = deadline - ProcessInfo.processInfo.systemUptime
+                    guard remaining > 0 else { throw POSIXError(.ETIMEDOUT) }
+                    Thread.sleep(forTimeInterval: min(0.01, remaining))
+                    continue
+                }
                 if let checkCancellation {
                     try checkCancellation()
                     Thread.sleep(forTimeInterval: 0.01)

@@ -66,7 +66,10 @@ enum PiSessionCostCacheIO {
         cache.timeZoneIdentifier = calendar.timeZone.identifier
         let completeURL = self.cacheFileURL(cacheRoot: cacheRoot)
         var saved = false
-        try? PrivateFileWriteLock.withLock(for: self.unfinishedScanURL(cacheRoot: cacheRoot)) {
+        try? PrivateFileWriteLock.withLock(
+            for: self.unfinishedScanURL(cacheRoot: cacheRoot),
+            timeout: self.lockTimeout)
+        {
             saved = self.write(cache, to: completeURL)
         }
         return saved
@@ -83,8 +86,16 @@ enum PiSessionCostCacheIO {
         case saved
         case revalidationFailed(rejectedPaths: Set<String>)
         case validationUnavailable
+        case lockTimedOut
         case cancelled
         case writeFailed
+    }
+
+    static let defaultLockTimeout: TimeInterval = 2.0
+    @TaskLocal static var lockTimeoutForTesting: TimeInterval?
+
+    private static var lockTimeout: TimeInterval {
+        self.lockTimeoutForTesting ?? self.defaultLockTimeout
     }
 
     @TaskLocal static var beforeCompleteSaveLockForTesting: (@Sendable () -> Void)?
@@ -226,7 +237,7 @@ enum PiSessionCostCacheIO {
     {
         guard let completed = completeCache.files[path],
               completed.matchesSnapshot(of: entry.usage),
-              completed.skippedDays.covers(entry.usage.skippedDays)
+              completed.coversParsedContent(of: entry.usage)
         else { return false }
         if entry.hasCrossDayDuplicateEntryID {
             return completeCache.scanSinceKey == entry.scannedSinceKey
@@ -319,7 +330,11 @@ enum PiSessionCostCacheIO {
         let unfinishedURL = self.unfinishedScanURL(cacheRoot: cacheRoot)
         var outcome: RevalidationOutcome = .validationUnavailable
         do {
-            try PrivateFileWriteLock.withLock(for: unfinishedURL, checkCancellation: checkCancellation) {
+            try PrivateFileWriteLock.withLock(
+                for: unfinishedURL,
+                timeout: self.lockTimeout,
+                checkCancellation: checkCancellation)
+            {
                 let existingScan = self.decodeUnfinishedScan(from: unfinishedURL)
                 let hasMatchingHeader = existingScan.map {
                     $0.version == Self.artifactVersion
@@ -371,7 +386,11 @@ enum PiSessionCostCacheIO {
 
         var outcome: CompleteSaveOutcome = .writeFailed
         do {
-            try PrivateFileWriteLock.withLock(for: unfinishedURL, checkCancellation: checkCancellation) {
+            try PrivateFileWriteLock.withLock(
+                for: unfinishedURL,
+                timeout: self.lockTimeout,
+                checkCancellation: checkCancellation)
+            {
                 let existingScan = self.decodeUnfinishedScan(from: unfinishedURL)
                 let hasDifferentContext = existingScan.map {
                     $0.version == Self.artifactVersion
@@ -415,7 +434,20 @@ enum PiSessionCostCacheIO {
                             if self.completeCacheCovers(cache, path: path, entry: entry) {
                                 return false
                             }
-                            return fileMatchesCurrentDisk(path, entry.usage)
+                            guard fileMatchesCurrentDisk(path, entry.usage) else { return false }
+                            // On same-metadata disagreement, prune the unfinished entry only when
+                            // current disk bytes prove it stale; keep it on cancel or read failure.
+                            if let completed = cache.files[path],
+                               completed.matchesSnapshot(of: entry.usage),
+                               completed.skippedDays.covers(entry.usage.skippedDays)
+                            {
+                                let diskDigest = (try? currentDiskContentSHA256(path, checkCancellation))
+                                    .flatMap(\.self)
+                                if let diskDigest, diskDigest != entry.contentSHA256 {
+                                    return false
+                                }
+                            }
+                            return true
                         }
                         if pruned.isEmpty {
                             self.removeAuxiliaryFileOnly(at: unfinishedURL)
@@ -437,6 +469,8 @@ enum PiSessionCostCacheIO {
             }
         } catch is CancellationError {
             return .cancelled
+        } catch let error as POSIXError where error.code == .ETIMEDOUT {
+            return .lockTimedOut
         } catch {
             return reusedUnfinished.isEmpty ? .writeFailed : .validationUnavailable
         }
@@ -466,7 +500,11 @@ enum PiSessionCostCacheIO {
         // Serialize read-merge-write across both in-process tasks and separate processes
         // so concurrent Claude/Codex refreshes cannot overwrite each other's reusable entries.
         do {
-            try PrivateFileWriteLock.withLock(for: url, checkCancellation: checkCancellation) {
+            try PrivateFileWriteLock.withLock(
+                for: url,
+                timeout: self.lockTimeout,
+                checkCancellation: checkCancellation)
+            {
                 let existingScan = self.decodeUnfinishedScan(from: url)
                 let hasDifferentContext = existingScan.map {
                     $0.version == Self.artifactVersion
@@ -670,6 +708,11 @@ struct PiSkippedDays: Codable, Equatable {
         return false
     }
 
+    func excludes(_ day: String) -> Bool {
+        (self.lastBefore.map { day <= $0 } ?? false)
+            || (self.firstAfter.map { day >= $0 } ?? false)
+    }
+
     /// Returns whether every day covered by `other` is also covered by `self`.
     func covers(_ other: PiSkippedDays) -> Bool {
         let coversBefore = switch (self.lastBefore, other.lastBefore) {
@@ -714,6 +757,65 @@ struct PiSessionFileUsage: Codable, Equatable {
         self.fileIdentity == other.fileIdentity
             && self.mtimeUnixMs == other.mtimeUnixMs
             && self.size == other.size
+    }
+
+    func hasMatchingParsedContent(with other: PiSessionFileUsage) -> Bool {
+        self.parsedBytes == other.parsedBytes
+            && self.sessionID == other.sessionID
+            && self.projectPath == other.projectPath
+            && self.title == other.title
+            && self.lastModelContext == other.lastModelContext
+            && self.lastAssistantUnixMs == other.lastAssistantUnixMs
+            && self.contributions == other.contributions
+            && self.unkeyedContributions == other.unkeyedContributions
+            && self.replies == other.replies
+            && self.unsupportedAssistantDayKeys == other.unsupportedAssistantDayKeys
+            && self.hasUndatedUnsupportedAssistant == other.hasUndatedUnsupportedAssistant
+            && self.skippedDays == other.skippedDays
+    }
+
+    /// Returns whether `self` covers `other`'s scan window and agrees on all parsed
+    /// content within the days not excluded by `other.skippedDays`.
+    func coversParsedContent(of other: PiSessionFileUsage) -> Bool {
+        guard self.skippedDays.covers(other.skippedDays) else { return false }
+        if self.skippedDays == other.skippedDays {
+            return self.hasMatchingParsedContent(with: other)
+        }
+        guard self.parsedBytes == other.parsedBytes,
+              self.sessionID == other.sessionID,
+              self.projectPath == other.projectPath,
+              self.title == other.title,
+              self.hasUndatedUnsupportedAssistant == other.hasUndatedUnsupportedAssistant
+        else { return false }
+        if other.skippedDays.firstAfter == nil,
+           self.lastAssistantUnixMs != other.lastAssistantUnixMs
+           || self.lastModelContext != other.lastModelContext
+        {
+            return false
+        }
+        guard Self.filterContributions(self.contributions, excluding: other.skippedDays) == other.contributions,
+              Self.filterContributions(self.unkeyedContributions, excluding: other.skippedDays)
+              == other.unkeyedContributions,
+              self.unsupportedAssistantDayKeys.filter({ !other.skippedDays.excludes($0) })
+              == other.unsupportedAssistantDayKeys,
+              let selfReplies = self.replies.byEntryID(),
+              let otherReplies = other.replies.byEntryID()
+        else { return false }
+        return selfReplies.filter { !other.skippedDays.excludes($0.value.dayKey) } == otherReplies
+    }
+
+    private static func filterContributions(
+        _ contributions: [String: [String: [String: PiPackedUsage]]],
+        excluding skippedDays: PiSkippedDays) -> [String: [String: [String: PiPackedUsage]]]
+    {
+        var filtered: [String: [String: [String: PiPackedUsage]]] = [:]
+        for (provider, days) in contributions {
+            let kept = days.filter { !skippedDays.excludes($0.key) }
+            if !kept.isEmpty {
+                filtered[provider] = kept
+            }
+        }
+        return filtered
     }
 
     var requiresFullReparseOnChange: Bool {

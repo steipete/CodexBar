@@ -336,6 +336,51 @@ enum PiSessionCostScanner {
         let disableUnfinishedBorrowing: Bool
     }
 
+    private static func revalidatePartial(
+        reusedUnfinished: [String: PiSessionCostCacheIO.UnfinishedFileEntry],
+        pricingKey: String,
+        cacheRoot: URL?,
+        calendar: Calendar,
+        checkCancellation: CostUsageScanner.CancellationCheck?) throws -> PiSessionCostCacheIO.RevalidationOutcome
+    {
+        let revalidation = PiSessionCostCacheIO.revalidateReusedUnfinished(
+            reusedUnfinished: reusedUnfinished,
+            pricingKey: pricingKey,
+            cacheRoot: cacheRoot,
+            calendar: calendar,
+            fileMatchesCurrentDisk: { path, usage in
+                self.sessionFileMetadata(at: URL(fileURLWithPath: path))?.matches(usage) == true
+            },
+            checkCancellation: checkCancellation)
+        if revalidation == .cancelled {
+            throw CancellationError()
+        }
+        return revalidation
+    }
+
+    private static func saveComplete(
+        cache: PiSessionCostCache,
+        reusedUnfinished: [String: PiSessionCostCacheIO.UnfinishedFileEntry],
+        options: Options,
+        calendar: Calendar,
+        checkCancellation: CostUsageScanner.CancellationCheck?) throws -> PiSessionCostCacheIO.CompleteSaveOutcome
+    {
+        let saveOutcome = PiSessionCostCacheIO.saveCompleteAndPruneUnfinished(
+            cache: cache,
+            reusedUnfinished: reusedUnfinished,
+            pricingKey: cache.pricingKey ?? "",
+            cacheRoot: options.cacheRoot,
+            calendar: calendar,
+            fileMatchesCurrentDisk: { path, usage in
+                self.sessionFileMetadata(at: URL(fileURLWithPath: path))?.matches(usage) == true
+            },
+            checkCancellation: checkCancellation)
+        if saveOutcome == .cancelled {
+            throw CancellationError()
+        }
+        return saveOutcome
+    }
+
     // swiftlint:disable:next function_parameter_count
     private static func refreshAndPersist(
         roots: [SessionRoot],
@@ -360,6 +405,7 @@ enum PiSessionCostScanner {
             calendar: range.calendar)
         var forcedReparsePaths = Set<String>()
         var disableUnfinishedBorrowing = false
+        var skipLockOnRetry = false
         let maxValidationRetries = 2
 
         func refreshCache() throws -> Bool {
@@ -412,6 +458,7 @@ enum PiSessionCostScanner {
             attempt += 1
             forcedReparsePaths.formUnion(updates.reusedUnfinished.keys)
             disableUnfinishedBorrowing = true
+            skipLockOnRetry = true
             unfinishedFiles.removeAll()
             return nil
         }
@@ -431,17 +478,14 @@ enum PiSessionCostScanner {
                    !sessionRootsChanged,
                    !pricingChanged
                 {
-                    let revalidation = PiSessionCostCacheIO.revalidateReusedUnfinished(
+                    let revalidation = try self.revalidatePartial(
                         reusedUnfinished: updates.reusedUnfinished,
                         pricingKey: pricingContext.pricingKey,
                         cacheRoot: options.cacheRoot,
                         calendar: range.calendar,
-                        fileMatchesCurrentDisk: { path, usage in
-                            self.sessionFileMetadata(at: URL(fileURLWithPath: path))?.matches(usage) == true
-                        },
                         checkCancellation: checkCancellation)
                     switch revalidation {
-                    case .valid:
+                    case .valid, .cancelled:
                         break
                     case let .revalidationFailed(rejectedPaths):
                         if let fallback = handleRevalidationFailure(rejectedPaths) { return fallback }
@@ -449,8 +493,6 @@ enum PiSessionCostScanner {
                     case .validationUnavailable:
                         if let fallback = handleValidationUnavailable() { return fallback }
                         continue
-                    case .cancelled:
-                        throw CancellationError()
                     }
                 }
                 return RefreshOutcome(
@@ -473,18 +515,21 @@ enum PiSessionCostScanner {
             cache.sessionRootsFingerprint = sessionRootsFingerprint
             cache.lastScanUnixMs = nowMs
             try checkCancellation?()
-            let saveOutcome = PiSessionCostCacheIO.saveCompleteAndPruneUnfinished(
+            if skipLockOnRetry {
+                return RefreshOutcome(
+                    isComplete: true,
+                    reports: reports,
+                    savedCompleteCache: false,
+                    disableUnfinishedBorrowing: true)
+            }
+            let saveOutcome = try self.saveComplete(
                 cache: cache,
                 reusedUnfinished: updates.reusedUnfinished,
-                pricingKey: pricingContext.pricingKey,
-                cacheRoot: options.cacheRoot,
+                options: options,
                 calendar: range.calendar,
-                fileMatchesCurrentDisk: { path, usage in
-                    self.sessionFileMetadata(at: URL(fileURLWithPath: path))?.matches(usage) == true
-                },
                 checkCancellation: checkCancellation)
             switch saveOutcome {
-            case .saved:
+            case .saved, .cancelled:
                 return RefreshOutcome(
                     isComplete: true,
                     reports: reports,
@@ -494,8 +539,13 @@ enum PiSessionCostScanner {
                 if let fallback = handleRevalidationFailure(rejectedPaths) { return fallback }
             case .validationUnavailable:
                 if let fallback = handleValidationUnavailable() { return fallback }
-            case .cancelled:
-                throw CancellationError()
+            case .lockTimedOut:
+                if !updates.reusedUnfinished.isEmpty {
+                    if let fallback = handleValidationUnavailable() { return fallback }
+                    continue
+                }
+                return RefreshOutcome(
+                    isComplete: true, reports: reports, savedCompleteCache: false, disableUnfinishedBorrowing: true)
             case .writeFailed:
                 return RefreshOutcome(
                     isComplete: true,
@@ -972,10 +1022,30 @@ enum PiSessionCostScanner {
             self.canReuseUnfinishedEntry($0, for: context.range) ? $0 : nil
         }
 
-        if let current = [readCandidate, completeCandidate].compactMap(\.self).first(where: metadata.matches) {
+        if let current = readCandidate, metadata.matches(current) {
             cache.files[path] = current
             updates.reusedUnfinished.removeValue(forKey: path)
             return true
+        }
+        if let current = completeCandidate, metadata.matches(current) {
+            let entry = unfinishedEntry.flatMap { metadata.matches($0.usage) ? $0 : nil }
+            let agrees = entry.map {
+                current.hasMatchingParsedContent(with: $0.usage)
+                    || (!$0.hasCrossDayDuplicateEntryID
+                        && (current.coversParsedContent(of: $0.usage)
+                            || $0.usage.coversParsedContent(of: current)))
+            } ?? true
+            if agrees {
+                cache.files[path] = current
+                updates.reusedUnfinished.removeValue(forKey: path)
+                return true
+            }
+            if let borrowed = unfinishedCandidate, metadata.matches(borrowed.usage) {
+                cache.files[path] = borrowed.usage
+                updates.reusedUnfinished[path] = borrowed
+                return true
+            }
+            // Same-metadata conflict with an unusable unfinished entry: fall through to fresh disk parse.
         }
         if let borrowed = unfinishedCandidate, metadata.matches(borrowed.usage) {
             cache.files[path] = borrowed.usage
