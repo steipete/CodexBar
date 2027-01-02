@@ -130,6 +130,66 @@ struct ZaiPluginBalanceTests {
         #expect(overridden?.absoluteString == "https://balance-proxy.test/report")
     }
 
+    @Test(
+        arguments: [
+            Data(),
+            Data("Unauthorized".utf8),
+            Data(#"{"code":401,"msg":"expired"}"#.utf8),
+            Data([0xFF, 0xFE, 0x80]),
+        ],
+        ProviderPluginTransportTests.engines)
+    func `quota HTTP 401 classifies as authentication expired regardless of body`(
+        body: Data,
+        engine: ProviderPluginEngineKind) async throws
+    {
+        do {
+            _ = try await Self.fetch(
+                region: "global",
+                balanceBody: "{}",
+                quotaBodyData: body,
+                quotaStatus: 401,
+                engine: engine)
+            Issue.record("Expected z.ai quota HTTP 401 to throw")
+        } catch let error as ProviderFetchClassifiedError {
+            #expect(error.kind == .authenticationExpired)
+            #expect(error.isAuthenticationFailure)
+            #expect(error.message == "z.ai quota API error: HTTP 401")
+        } catch {
+            Issue.record("Expected ProviderFetchClassifiedError, got \(error)")
+        }
+    }
+
+    @Test(arguments: ProviderPluginTransportTests.engines)
+    func `quota HTTP 200 with UTF-16 JSON decodes cleanly`(engine: ProviderPluginEngineKind) async throws {
+        let utf16Data = try #require(Self.quotaFixture.data(using: .utf16))
+        let snapshot = try await Self.fetch(
+            region: "global",
+            balanceBody: "{}",
+            quotaBodyData: utf16Data,
+            quotaStatus: 200,
+            engine: engine)
+        #expect(snapshot.primary?.usedPercent == 42)
+    }
+
+    @Test(arguments: [403, 500], ProviderPluginTransportTests.engines)
+    func `quota HTTP 403 and 500 remain non authentication failures`(
+        status: Int,
+        engine: ProviderPluginEngineKind) async throws
+    {
+        do {
+            _ = try await Self.fetch(
+                region: "global",
+                balanceBody: "{}",
+                quotaBody: "",
+                quotaStatus: status,
+                engine: engine)
+            Issue.record("Expected z.ai quota HTTP \(status) to throw")
+        } catch {
+            #expect((error as? any ProviderAuthenticationFailure)?.isAuthenticationFailure != true)
+            #expect(error.localizedDescription.contains("z.ai quota API error: HTTP \(status)"))
+        }
+    }
+
     // MARK: - Fixtures
 
     private static func fetch(
@@ -137,16 +197,21 @@ struct ZaiPluginBalanceTests {
         balanceBody: String,
         balanceStatus: Int = 200,
         quotaBody: String = Self.quotaFixture,
+        quotaBodyData: Data? = nil,
+        quotaStatus: Int = 200,
+        engine: ProviderPluginEngineKind = .automatic,
         recorder: BalanceRequestRecorder? = nil) async throws -> UsageSnapshot
     {
-        let runtime = try ProviderPluginRuntime(
-            bundledPlugin: "zai",
+        let runtime = try BundledPluginTestSupport.runtime(
+            "zai",
+            engine: engine,
             transport: ProviderHTTPTransportHandler { request in
                 if let recorder {
                     await recorder.append(request)
                 }
-                let body = request.url?.host == "www.bigmodel.cn" ? balanceBody : quotaBody
-                let status = request.url?.host == "www.bigmodel.cn" ? balanceStatus : 200
+                let isBalance = request.url?.host == "www.bigmodel.cn"
+                let body = isBalance ? Data(balanceBody.utf8) : (quotaBodyData ?? Data(quotaBody.utf8))
+                let status = isBalance ? balanceStatus : quotaStatus
                 return try Self.response(request: request, body: body, status: status)
             })
         return try await runtime.fetchUsage(
@@ -172,13 +237,13 @@ struct ZaiPluginBalanceTests {
     }
     """
 
-    private static func response(request: URLRequest, body: String, status: Int) throws -> (Data, HTTPURLResponse) {
+    private static func response(request: URLRequest, body: Data, status: Int) throws -> (Data, HTTPURLResponse) {
         let response = try #require(HTTPURLResponse(
             url: request.url!,
             statusCode: status,
             httpVersion: nil,
             headerFields: ["Content-Type": "application/json"]))
-        return (Data(body.utf8), response)
+        return (body, response)
     }
 }
 

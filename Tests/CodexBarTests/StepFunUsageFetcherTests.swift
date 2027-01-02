@@ -1164,13 +1164,73 @@ struct StepFunTokenRefreshTests {
             do {
                 _ = try await StepFunWebFetchStrategy().fetch(context)
                 Issue.record("Expected manual token auth failure")
-            } catch let StepFunUsageError.apiError(message) {
-                #expect(message.contains("Refresh the Oasis-Token"))
+            } catch let error as ProviderFetchClassifiedError {
+                #expect(error.kind == .authenticationExpired)
+                #expect(error.message.contains("Refresh the Oasis-Token"))
+                #expect(ProviderCredentialFailure.isAuthenticationFailure(error))
             } catch {
-                Issue.record("Expected StepFunUsageError.apiError, got \(error)")
+                Issue.record("Expected ProviderFetchClassifiedError, got \(error)")
             }
 
             #expect(recorder.usageCallCount == 1)
+            #expect(recorder.refreshCallCount == 1)
+        }
+    }
+
+    @Test
+    func `post fresh login auth rejection reports invalid credentials`() async throws {
+        defer { CookieHeaderCache.clear(provider: .stepfun) }
+
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.isEmpty || path == "/" {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: "{}",
+                        headers: ["Set-Cookie": "INGRESSCOOKIE=ingress-cookie; Path=/"])
+                }
+                if path.contains("RegisterDevice") {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"accessToken":{"raw":"anon-access"},"refreshToken":{"raw":"anon-refresh"}}"#)
+                }
+                if path.contains("SignInByPassword") {
+                    return Self.jsonResponse(
+                        for: request,
+                        body: #"{"accessToken":{"raw":"login-access"},"refreshToken":{"raw":"login-refresh"}}"#)
+                }
+                if path.contains("RefreshToken") {
+                    recorder.recordRefreshCall()
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"expired"}"#)
+                }
+                if path.contains("QueryStepPlanRateLimit") {
+                    _ = recorder.recordUsageCall()
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"unauthorized"}"#)
+                }
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let context = self.makeContext(
+                settings: .make(stepfun: .init(cookieSource: .auto)),
+                env: [
+                    "STEPFUN_TOKEN": "env-access...env-refresh",
+                    "STEPFUN_USERNAME": "user@example.invalid",
+                    "STEPFUN_PASSWORD": "fixture-password",
+                ])
+
+            do {
+                _ = try await StepFunWebFetchStrategy().fetch(context)
+                Issue.record("Expected terminal StepFun auth failure")
+            } catch let error as ProviderFetchClassifiedError {
+                #expect(error.kind == .authenticationExpired)
+                #expect(error.message.contains("HTTP 401"))
+                #expect(ProviderCredentialFailure.isAuthenticationFailure(error))
+            } catch {
+                Issue.record("Expected ProviderFetchClassifiedError, got \(error)")
+            }
+
+            #expect(recorder.usageCallCount == 2)
             #expect(recorder.refreshCallCount == 1)
         }
     }
@@ -1298,7 +1358,7 @@ struct StepFunTokenRefreshTests {
         }
     }
 
-    private func makeContext(
+    func makeContext(
         settings: ProviderSettingsSnapshot?,
         env: [String: String] = [:],
         selectedTokenAccountID: UUID? = nil,
@@ -1316,7 +1376,7 @@ struct StepFunTokenRefreshTests {
             providerManualTokenUpdater: manualTokenUpdater)
     }
 
-    private func withStubProtocol(
+    func withStubProtocol(
         _ body: (StepFunRequestRecorder) async throws -> Void) async throws
     {
         let recorder = StepFunRequestRecorder()
@@ -1355,7 +1415,7 @@ struct StepFunTokenRefreshTests {
         return "header.\(encodedPayload).signature"
     }
 
-    private static func jsonResponse(
+    static func jsonResponse(
         for request: URLRequest,
         statusCode: Int = 200,
         body: String,
@@ -1382,7 +1442,7 @@ private actor StepFunTokenUpdateRecorder {
     }
 }
 
-private final class StepFunRequestRecorder: @unchecked Sendable {
+final class StepFunRequestRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var usageCalls = 0
     private var refreshCalls = 0
@@ -1413,7 +1473,7 @@ private final class StepFunRequestRecorder: @unchecked Sendable {
     }
 }
 
-private final class StepFunStubURLProtocol: URLProtocol {
+final class StepFunStubURLProtocol: URLProtocol {
     private static let _handlerBox = LockIsolated<(@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))?>(nil)
     static var handler: (@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))? {
         get { Self._handlerBox.value }

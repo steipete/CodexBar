@@ -179,13 +179,24 @@ struct MiniMaxAPIFetchStrategy: ProviderFetchStrategy {
             throw MiniMaxAPISettingsError.missingToken
         }
         let region = context.settings?.minimax?.apiRegion ?? .global
-        let usage = try await MiniMaxUsageFetcher.fetchUsage(apiToken: apiToken, region: region)
+        let usage = try await MiniMaxUsageFetcher.fetchUsage(
+            apiToken: apiToken,
+            region: region,
+            classifyPermissionDenial: true)
         return self.makeResult(
             usage: usage.toUsageSnapshot(),
             sourceLabel: "api")
     }
 
     func shouldFallback(on error: Error, context _: ProviderFetchContext) -> Bool {
+        if let classified = error as? ProviderFetchClassifiedError {
+            return switch classified.kind {
+            case .permissionDenied, .networkFailure, .providerUnavailable, .apiFailure, .parseFailure:
+                true
+            case .authenticationExpired, .missingCredential, .rateLimited:
+                false
+            }
+        }
         guard let minimaxError = error as? MiniMaxUsageError else { return false }
         switch minimaxError {
         case .invalidCredentials:
@@ -202,6 +213,20 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
     let id: String = "minimax.web"
     let kind: ProviderFetchKind = .web
     private static let log = CodexBarLog.logger(LogCategories.provider(.minimax, scope: "web"))
+    #if os(macOS)
+    private let sessionCandidatesLoader: @Sendable (BrowserDetection) -> AnySequence<MiniMaxCookieImporter.SessionInfo>
+
+    init(
+        sessionCandidatesLoader: @escaping @Sendable (BrowserDetection) -> AnySequence<
+            MiniMaxCookieImporter.SessionInfo,
+        > = { browserDetection in
+            (try? MiniMaxCookieImporter.sessionCandidates(
+                browserDetection: browserDetection)) ?? AnySequence([])
+        })
+    {
+        self.sessionCandidatesLoader = sessionCandidatesLoader
+    }
+    #endif
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         if MiniMaxProviderDescriptor
@@ -235,13 +260,22 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
             settings: context.settings?.minimax)
         {
             Self.log.debug("Using MiniMax cookie header from settings/env")
-            let snapshot = try await MiniMaxUsageFetcher.fetchUsage(
-                cookieHeader: override.cookieHeader,
-                authorizationToken: override.authorizationToken,
-                groupID: override.groupID,
-                region: fetchContext.region,
-                environment: fetchContext.environment,
-                includeBillingHistory: context.includeOptionalUsage)
+            let snapshot: MiniMaxUsageSnapshot
+            do {
+                snapshot = try await MiniMaxUsageFetcher.fetchUsage(
+                    cookieHeader: override.cookieHeader,
+                    authorizationToken: override.authorizationToken,
+                    groupID: override.groupID,
+                    region: fetchContext.region,
+                    environment: fetchContext.environment,
+                    includeBillingHistory: context.includeOptionalUsage,
+                    classifyPermissionDenial: true)
+            } catch let billingRejected as MiniMaxBillingRejectedError {
+                Self.log.debug(
+                    "MiniMax billing history rejected bearer (HTTP \(billingRejected.statusCode)), " +
+                        "keeping coding plan quota")
+                snapshot = billingRejected.snapshot
+            }
             return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "web")
         }
 
@@ -263,6 +297,11 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
                     logLabel: "cached",
                     fetchContext: fetchContext)
                 return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "web")
+            } catch let billingRejected as MiniMaxBillingRejectedError {
+                Self.log.debug(
+                    "MiniMax billing rejected bearer for cached \(cached.sourceLabel) " +
+                        "(HTTP \(billingRejected.statusCode)), keeping coding plan quota")
+                return self.makeResult(usage: billingRejected.snapshot.toUsageSnapshot(), sourceLabel: "web")
             } catch {
                 guard Self.shouldTryNextBrowser(for: error) else { throw error }
                 lastError = error
@@ -270,9 +309,10 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
             }
         }
 
-        guard Self.allowsBrowserCookieImport(context: context) else { throw lastError }
-        let sessions = (try? MiniMaxCookieImporter.sessionCandidates(
-            browserDetection: context.browserDetection)) ?? AnySequence([])
+        guard Self.allowsBrowserCookieImport(context: context) else {
+            throw lastError
+        }
+        let sessions = self.sessionCandidatesLoader(context.browserDetection)
 
         for session in sessions {
             do {
@@ -287,7 +327,17 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
                     cookieHeader: session.cookieHeader,
                     sourceLabel: session.sourceLabel)
                 return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "web")
+            } catch let billingRejected as MiniMaxBillingRejectedError {
+                Self.log.debug(
+                    "MiniMax billing rejected bearer from \(session.sourceLabel) " +
+                        "(HTTP \(billingRejected.statusCode)), keeping coding plan quota")
+                CookieHeaderCache.store(
+                    provider: .minimax,
+                    cookieHeader: session.cookieHeader,
+                    sourceLabel: session.sourceLabel)
+                return self.makeResult(usage: billingRejected.snapshot.toUsageSnapshot(), sourceLabel: "web")
             } catch {
+                if Self.isCancellationError(error) { throw error }
                 guard Self.shouldTryNextBrowser(for: error) else { throw error }
                 lastError = error
                 Self.log.debug("MiniMax cookies invalid from \(session.sourceLabel), trying next browser")
@@ -373,6 +423,7 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
 
         let prefix = logLabel.isEmpty ? "" : "\(logLabel) "
         var lastError: Error = MiniMaxSettingsError.missingCookie
+        var billingFallback: MiniMaxBillingRejectedError?
         for token in attempts {
             let tokenLabel: String = {
                 guard let token else { return "" }
@@ -389,13 +440,28 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
                     groupID: groupID,
                     region: fetchContext.region,
                     environment: fetchContext.environment,
-                    includeBillingHistory: fetchContext.includeBillingHistory)
+                    includeBillingHistory: fetchContext.includeBillingHistory,
+                    classifyPermissionDenial: true)
                 Self.log.debug("MiniMax \(prefix)cookies valid from \(sourceLabel)")
                 return snapshot
+            } catch let billingRejected as MiniMaxBillingRejectedError {
+                if billingFallback == nil {
+                    billingFallback = billingRejected
+                }
+                lastError = billingRejected
             } catch {
-                guard Self.shouldTryNextBrowser(for: error) else { throw error }
+                if Self.isCancellationError(error) { throw error }
+                guard Self.shouldTryNextBrowser(for: error) else {
+                    if billingFallback != nil {
+                        break
+                    }
+                    throw error
+                }
                 lastError = error
             }
+        }
+        if let billingFallback {
+            throw billingFallback
         }
         throw lastError
     }
@@ -410,10 +476,21 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
         return nil
     }
 
+    private static func isCancellationError(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if (error as? URLError)?.code == .cancelled { return true }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
+    }
+
     private static func shouldTryNextBrowser(for error: Error) -> Bool {
         switch error {
-        case MiniMaxUsageError.invalidCredentials, MiniMaxUsageError.parseFailed: true
-        default: false
+        case MiniMaxUsageError.invalidCredentials, MiniMaxUsageError.parseFailed:
+            true
+        case let error as ProviderFetchClassifiedError where error.kind == .permissionDenied:
+            true
+        default:
+            false
         }
     }
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-public enum MiniMaxUsageError: LocalizedError, Sendable, Equatable {
+public enum MiniMaxUsageError: LocalizedError, Sendable, Equatable, ProviderAuthenticationFailure {
     case invalidCredentials
     case networkError(String)
     case apiError(String)
@@ -16,6 +16,13 @@ public enum MiniMaxUsageError: LocalizedError, Sendable, Equatable {
             "MiniMax API error: \(message)"
         case let .parseFailed(message):
             "Failed to parse MiniMax coding plan: \(message)"
+        }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        switch self {
+        case .invalidCredentials: true
+        case .networkError, .apiError, .parseFailed: false
         }
     }
 }
