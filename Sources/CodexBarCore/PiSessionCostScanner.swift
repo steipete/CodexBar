@@ -383,6 +383,39 @@ enum PiSessionCostScanner {
                     checkCancellation: checkCancellation))
         }
 
+        func handleRevalidationFailure(_ rejectedPaths: Set<String>) -> RefreshOutcome? {
+            guard attempt < maxValidationRetries else {
+                cache = cacheBeforeScan
+                return RefreshOutcome(
+                    isComplete: false,
+                    reports: self.checkedReports(cache: cache, range: range),
+                    savedCompleteCache: false,
+                    disableUnfinishedBorrowing: disableUnfinishedBorrowing)
+            }
+            attempt += 1
+            forcedReparsePaths.formUnion(rejectedPaths)
+            for path in rejectedPaths {
+                unfinishedFiles.removeValue(forKey: path)
+            }
+            return nil
+        }
+
+        func handleValidationUnavailable() -> RefreshOutcome? {
+            guard attempt < maxValidationRetries else {
+                cache = cacheBeforeScan
+                return RefreshOutcome(
+                    isComplete: false,
+                    reports: self.checkedReports(cache: cache, range: range),
+                    savedCompleteCache: false,
+                    disableUnfinishedBorrowing: disableUnfinishedBorrowing)
+            }
+            attempt += 1
+            forcedReparsePaths.formUnion(updates.reusedUnfinished.keys)
+            disableUnfinishedBorrowing = true
+            unfinishedFiles.removeAll()
+            return nil
+        }
+
         var attempt = 0
         while true {
             var isComplete = try refreshCache()
@@ -392,7 +425,41 @@ enum PiSessionCostScanner {
                 isComplete = try refreshCache()
             }
             let reports = self.checkedReports(cache: cache, range: range)
-            guard isComplete, reports != nil else {
+            if !isComplete {
+                if reports != nil,
+                   !updates.reusedUnfinished.isEmpty,
+                   !sessionRootsChanged,
+                   !pricingChanged
+                {
+                    let revalidation = PiSessionCostCacheIO.revalidateReusedUnfinished(
+                        reusedUnfinished: updates.reusedUnfinished,
+                        pricingKey: pricingContext.pricingKey,
+                        cacheRoot: options.cacheRoot,
+                        calendar: range.calendar,
+                        fileMatchesCurrentDisk: { path, usage in
+                            self.sessionFileMetadata(at: URL(fileURLWithPath: path))?.matches(usage) == true
+                        },
+                        checkCancellation: checkCancellation)
+                    switch revalidation {
+                    case .valid:
+                        break
+                    case let .revalidationFailed(rejectedPaths):
+                        if let fallback = handleRevalidationFailure(rejectedPaths) { return fallback }
+                        continue
+                    case .validationUnavailable:
+                        if let fallback = handleValidationUnavailable() { return fallback }
+                        continue
+                    case .cancelled:
+                        throw CancellationError()
+                    }
+                }
+                return RefreshOutcome(
+                    isComplete: false,
+                    reports: reports,
+                    savedCompleteCache: false,
+                    disableUnfinishedBorrowing: disableUnfinishedBorrowing)
+            }
+            guard reports != nil else {
                 return RefreshOutcome(
                     isComplete: isComplete,
                     reports: reports,
@@ -424,32 +491,9 @@ enum PiSessionCostScanner {
                     savedCompleteCache: true,
                     disableUnfinishedBorrowing: disableUnfinishedBorrowing)
             case let .revalidationFailed(rejectedPaths):
-                guard attempt < maxValidationRetries else {
-                    cache = cacheBeforeScan
-                    return RefreshOutcome(
-                        isComplete: false,
-                        reports: self.checkedReports(cache: cache, range: range),
-                        savedCompleteCache: false,
-                        disableUnfinishedBorrowing: disableUnfinishedBorrowing)
-                }
-                attempt += 1
-                forcedReparsePaths.formUnion(rejectedPaths)
-                for path in rejectedPaths {
-                    unfinishedFiles.removeValue(forKey: path)
-                }
+                if let fallback = handleRevalidationFailure(rejectedPaths) { return fallback }
             case .validationUnavailable:
-                guard attempt < maxValidationRetries else {
-                    cache = cacheBeforeScan
-                    return RefreshOutcome(
-                        isComplete: false,
-                        reports: self.checkedReports(cache: cache, range: range),
-                        savedCompleteCache: false,
-                        disableUnfinishedBorrowing: disableUnfinishedBorrowing)
-                }
-                attempt += 1
-                forcedReparsePaths.formUnion(updates.reusedUnfinished.keys)
-                disableUnfinishedBorrowing = true
-                unfinishedFiles.removeAll()
+                if let fallback = handleValidationUnavailable() { return fallback }
             case .cancelled:
                 throw CancellationError()
             case .writeFailed:

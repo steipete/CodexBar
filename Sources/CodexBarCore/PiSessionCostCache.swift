@@ -4,6 +4,13 @@ import CryptoKit
 #else
 import Crypto
 #endif
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 
 enum PiSessionCostCacheIO {
     /// Artifact schema version. Pricing changes are tracked separately by `pricingKey`.
@@ -63,6 +70,13 @@ enum PiSessionCostCacheIO {
             saved = self.write(cache, to: completeURL)
         }
         return saved
+    }
+
+    enum RevalidationOutcome: Equatable {
+        case valid
+        case revalidationFailed(rejectedPaths: Set<String>)
+        case validationUnavailable
+        case cancelled
     }
 
     enum CompleteSaveOutcome: Equatable {
@@ -144,8 +158,10 @@ enum PiSessionCostCacheIO {
 
     static func fileContentSHA256(
         atPath path: String,
-        maxLineBytes: Int = PiSessionCostScanner.maxLineBytes) -> String?
+        maxLineBytes: Int = PiSessionCostScanner.maxLineBytes,
+        checkCancellation: CostUsageScanner.CancellationCheck? = nil) throws -> String?
     {
+        try checkCancellation?()
         self.contentSHA256ObserverForTesting?(path)
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
               let expectedSize = (attrs[.size] as? NSNumber)?.int64Value,
@@ -153,21 +169,27 @@ enum PiSessionCostCacheIO {
         else { return nil }
         var hasher = ParsedContentHasher()
         var sawTruncatedLine = false
-        guard let committedOffset = try? CostUsageJsonl.scan(
-            fileURL: URL(fileURLWithPath: path),
-            offset: 0,
-            maxLineBytes: maxLineBytes,
-            prefixBytes: maxLineBytes,
-            onLine: { line in
-                if line.wasTruncated {
-                    sawTruncatedLine = true
-                    return
-                }
-                hasher.update(line: line)
-            }),
-            !sawTruncatedLine,
-            committedOffset == expectedSize
-        else { return nil }
+        let committedOffset: Int64
+        do {
+            committedOffset = try CostUsageJsonl.scan(
+                fileURL: URL(fileURLWithPath: path),
+                offset: 0,
+                maxLineBytes: maxLineBytes,
+                prefixBytes: maxLineBytes,
+                checkCancellation: checkCancellation,
+                onLine: { line in
+                    if line.wasTruncated {
+                        sawTruncatedLine = true
+                        return
+                    }
+                    hasher.update(line: line)
+                })
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return nil
+        }
+        guard !sawTruncatedLine, committedOffset == expectedSize else { return nil }
         return hasher.finalizeHex()
     }
 
@@ -213,6 +235,118 @@ enum PiSessionCostCacheIO {
         return true
     }
 
+    // swiftlint:disable:next function_parameter_count
+    private static func revalidateReusedUnfinishedLocked(
+        reusedUnfinished: [String: UnfinishedFileEntry],
+        existingScan: UnfinishedScan?,
+        hasMatchingHeader: Bool,
+        pricingKey: String,
+        cacheRoot: URL?,
+        timeZoneIdentifier: String,
+        unfinishedURL: URL,
+        fileMatchesCurrentDisk: (String, PiSessionFileUsage) -> Bool,
+        currentDiskContentSHA256: (String, CostUsageScanner.CancellationCheck?) throws -> String?,
+        checkCancellation: CostUsageScanner.CancellationCheck?) throws -> Set<String>
+    {
+        let diskUnfinishedFiles = hasMatchingHeader ? (existingScan?.files ?? [:]) : [:]
+        let diskComplete = self.loadCompatibleCompleteCache(
+            cacheRoot: cacheRoot,
+            pricingKey: pricingKey,
+            timeZoneIdentifier: timeZoneIdentifier)
+        var rejected: [String: UnfinishedFileEntry] = [:]
+        for (path, borrowed) in reusedUnfinished {
+            try checkCancellation?()
+            let backedByUnfinished = diskUnfinishedFiles[path].map {
+                $0.contentSHA256 == borrowed.contentSHA256
+                    && $0.usage.matchesSnapshot(of: borrowed.usage)
+            } ?? false
+            let backedByComplete = diskComplete.map {
+                self.completeCacheCovers($0, path: path, entry: borrowed)
+            } ?? false
+            guard backedByUnfinished || backedByComplete,
+                  fileMatchesCurrentDisk(path, borrowed.usage),
+                  try currentDiskContentSHA256(path, checkCancellation) == borrowed.contentSHA256
+            else {
+                rejected[path] = borrowed
+                continue
+            }
+        }
+        guard !rejected.isEmpty else { return [] }
+        try checkCancellation?()
+        if hasMatchingHeader, let existingFiles = existingScan?.files {
+            var cleaned = existingFiles
+            var removedAny = false
+            for (path, borrowed) in rejected {
+                guard let diskEntry = cleaned[path],
+                      diskEntry.contentSHA256 == borrowed.contentSHA256,
+                      diskEntry.usage.matchesSnapshot(of: borrowed.usage)
+                else { continue }
+                cleaned.removeValue(forKey: path)
+                removedAny = true
+            }
+            if removedAny {
+                if cleaned.isEmpty {
+                    self.removeAuxiliaryFileOnly(at: unfinishedURL)
+                } else {
+                    self.write(
+                        UnfinishedScan(
+                            version: Self.artifactVersion,
+                            pricingKey: pricingKey,
+                            timeZoneIdentifier: timeZoneIdentifier,
+                            files: cleaned),
+                        to: unfinishedURL)
+                }
+            }
+        }
+        return Set(rejected.keys)
+    }
+
+    static func revalidateReusedUnfinished(
+        reusedUnfinished: [String: UnfinishedFileEntry],
+        pricingKey: String,
+        cacheRoot: URL? = nil,
+        calendar: Calendar = .current,
+        fileMatchesCurrentDisk: (String, PiSessionFileUsage) -> Bool = { path, _ in
+            FileManager.default.fileExists(atPath: path)
+        },
+        currentDiskContentSHA256: (String, CostUsageScanner.CancellationCheck?) throws -> String? = {
+            try Self.fileContentSHA256(atPath: $0, checkCancellation: $1)
+        },
+        checkCancellation: CostUsageScanner.CancellationCheck? = nil) -> RevalidationOutcome
+    {
+        guard !reusedUnfinished.isEmpty else { return .valid }
+        let timeZoneIdentifier = calendar.timeZone.identifier
+        let unfinishedURL = self.unfinishedScanURL(cacheRoot: cacheRoot)
+        var outcome: RevalidationOutcome = .validationUnavailable
+        do {
+            try PrivateFileWriteLock.withLock(for: unfinishedURL, checkCancellation: checkCancellation) {
+                let existingScan = self.decodeUnfinishedScan(from: unfinishedURL)
+                let hasMatchingHeader = existingScan.map {
+                    $0.version == Self.artifactVersion
+                        && $0.pricingKey == pricingKey
+                        && $0.timeZoneIdentifier == timeZoneIdentifier
+                } ?? false
+                let rejected = try self.revalidateReusedUnfinishedLocked(
+                    reusedUnfinished: reusedUnfinished,
+                    existingScan: existingScan,
+                    hasMatchingHeader: hasMatchingHeader,
+                    pricingKey: pricingKey,
+                    cacheRoot: cacheRoot,
+                    timeZoneIdentifier: timeZoneIdentifier,
+                    unfinishedURL: unfinishedURL,
+                    fileMatchesCurrentDisk: fileMatchesCurrentDisk,
+                    currentDiskContentSHA256: currentDiskContentSHA256,
+                    checkCancellation: checkCancellation)
+                outcome = rejected.isEmpty ? .valid : .revalidationFailed(rejectedPaths: rejected)
+            }
+        } catch is CancellationError {
+            return .cancelled
+        } catch {
+            return .validationUnavailable
+        }
+        return outcome
+    }
+
     static func saveCompleteAndPruneUnfinished(
         cache: PiSessionCostCache,
         reusedUnfinished: [String: UnfinishedFileEntry],
@@ -222,7 +356,9 @@ enum PiSessionCostCacheIO {
         fileMatchesCurrentDisk: (String, PiSessionFileUsage) -> Bool = { path, _ in
             FileManager.default.fileExists(atPath: path)
         },
-        currentDiskContentSHA256: (String) -> String? = { Self.fileContentSHA256(atPath: $0) },
+        currentDiskContentSHA256: (String, CostUsageScanner.CancellationCheck?) throws -> String? = {
+            try Self.fileContentSHA256(atPath: $0, checkCancellation: $1)
+        },
         checkCancellation: CostUsageScanner.CancellationCheck? = nil) -> CompleteSaveOutcome
     {
         var cache = cache
@@ -248,57 +384,19 @@ enum PiSessionCostCacheIO {
                 } ?? false
 
                 if !reusedUnfinished.isEmpty {
-                    let diskUnfinishedFiles = hasMatchingHeader ? (existingScan?.files ?? [:]) : [:]
-                    let diskComplete = self.loadCompatibleCompleteCache(
-                        cacheRoot: cacheRoot,
+                    let rejected = try self.revalidateReusedUnfinishedLocked(
+                        reusedUnfinished: reusedUnfinished,
+                        existingScan: existingScan,
+                        hasMatchingHeader: hasMatchingHeader,
                         pricingKey: pricingKey,
-                        timeZoneIdentifier: timeZoneIdentifier)
-                    var rejected: [String: UnfinishedFileEntry] = [:]
-                    for (path, borrowed) in reusedUnfinished {
-                        try checkCancellation?()
-                        let backedByUnfinished = diskUnfinishedFiles[path].map {
-                            $0.contentSHA256 == borrowed.contentSHA256
-                                && $0.usage.matchesSnapshot(of: borrowed.usage)
-                        } ?? false
-                        let backedByComplete = diskComplete.map {
-                            self.completeCacheCovers($0, path: path, entry: borrowed)
-                        } ?? false
-                        guard backedByUnfinished || backedByComplete,
-                              fileMatchesCurrentDisk(path, borrowed.usage),
-                              currentDiskContentSHA256(path) == borrowed.contentSHA256
-                        else {
-                            rejected[path] = borrowed
-                            continue
-                        }
-                    }
+                        cacheRoot: cacheRoot,
+                        timeZoneIdentifier: timeZoneIdentifier,
+                        unfinishedURL: unfinishedURL,
+                        fileMatchesCurrentDisk: fileMatchesCurrentDisk,
+                        currentDiskContentSHA256: currentDiskContentSHA256,
+                        checkCancellation: checkCancellation)
                     if !rejected.isEmpty {
-                        try checkCancellation?()
-                        if hasMatchingHeader, let existingFiles = existingScan?.files {
-                            var cleaned = existingFiles
-                            var removedAny = false
-                            for (path, borrowed) in rejected {
-                                guard let diskEntry = cleaned[path],
-                                      diskEntry.contentSHA256 == borrowed.contentSHA256,
-                                      diskEntry.usage.matchesSnapshot(of: borrowed.usage)
-                                else { continue }
-                                cleaned.removeValue(forKey: path)
-                                removedAny = true
-                            }
-                            if removedAny {
-                                if cleaned.isEmpty {
-                                    try? FileManager.default.removeItem(at: unfinishedURL)
-                                } else {
-                                    self.write(
-                                        UnfinishedScan(
-                                            version: Self.artifactVersion,
-                                            pricingKey: pricingKey,
-                                            timeZoneIdentifier: timeZoneIdentifier,
-                                            files: cleaned),
-                                        to: unfinishedURL)
-                                }
-                            }
-                        }
-                        outcome = .revalidationFailed(rejectedPaths: Set(rejected.keys))
+                        outcome = .revalidationFailed(rejectedPaths: rejected)
                         return
                     }
                 }
@@ -320,7 +418,7 @@ enum PiSessionCostCacheIO {
                             return fileMatchesCurrentDisk(path, entry.usage)
                         }
                         if pruned.isEmpty {
-                            try? FileManager.default.removeItem(at: unfinishedURL)
+                            self.removeAuxiliaryFileOnly(at: unfinishedURL)
                         } else if pruned != existingFiles {
                             self.write(
                                 UnfinishedScan(
@@ -331,7 +429,7 @@ enum PiSessionCostCacheIO {
                                 to: unfinishedURL)
                         }
                     } else {
-                        try? FileManager.default.removeItem(at: unfinishedURL)
+                        self.removeAuxiliaryFileOnly(at: unfinishedURL)
                     }
                 }
 
@@ -354,7 +452,9 @@ enum PiSessionCostCacheIO {
         fileMatchesCurrentDisk: (String, PiSessionFileUsage) -> Bool = { path, _ in
             FileManager.default.fileExists(atPath: path)
         },
-        currentDiskContentSHA256: (String) -> String? = { Self.fileContentSHA256(atPath: $0) },
+        currentDiskContentSHA256: (String, CostUsageScanner.CancellationCheck?) throws -> String? = {
+            try Self.fileContentSHA256(atPath: $0, checkCancellation: $1)
+        },
         checkCancellation: CostUsageScanner.CancellationCheck? = nil) throws
     {
         let url = self.unfinishedScanURL(cacheRoot: cacheRoot)
@@ -392,7 +492,7 @@ enum PiSessionCostCacheIO {
                         return cached
                     }
                     try checkCancellation?()
-                    let digest = currentDiskContentSHA256(path)
+                    let digest = try currentDiskContentSHA256(path, checkCancellation)
                     diskSHA256ByPath[path] = digest
                     return digest
                 }
@@ -402,7 +502,11 @@ enum PiSessionCostCacheIO {
                 }
 
                 for path in invalidatedPaths {
-                    merged.removeValue(forKey: path)
+                    try checkCancellation?()
+                    guard let existing = merged[path] else { continue }
+                    if try !entryMatchesCurrentDisk(path, existing) {
+                        merged.removeValue(forKey: path)
+                    }
                 }
 
                 for (path, incoming) in validIncoming {
@@ -436,7 +540,7 @@ enum PiSessionCostCacheIO {
                     if !hasDifferentContext,
                        existingScan != nil || FileManager.default.fileExists(atPath: url.path)
                     {
-                        try? FileManager.default.removeItem(at: url)
+                        self.removeAuxiliaryFileOnly(at: url)
                     }
                     return
                 }
@@ -473,8 +577,18 @@ enum PiSessionCostCacheIO {
         return cache
     }
 
+    private static func isDirectory(at url: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    private static func removeAuxiliaryFileOnly(at url: URL) {
+        _ = unlink(url.path)
+    }
+
     private static func decodeUnfinishedScan(from url: URL) -> UnfinishedScan? {
-        guard let data = try? Data(contentsOf: url),
+        guard !self.isDirectory(at: url),
+              let data = try? Data(contentsOf: url),
               let scan = try? JSONDecoder().decode(UnfinishedScan.self, from: data)
         else { return nil }
         return scan
@@ -498,6 +612,7 @@ enum PiSessionCostCacheIO {
         let dir = url.deletingLastPathComponent()
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            guard !self.isDirectory(at: url) else { return false }
             let data = try JSONEncoder().encode(artifact)
             // Write at the final path: FileManager replacement can lose the destination on Linux.
             try data.write(to: url, options: [.atomic])

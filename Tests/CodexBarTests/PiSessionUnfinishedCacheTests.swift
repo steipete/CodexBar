@@ -331,7 +331,7 @@ struct PiSessionUnfinishedCacheTests {
         await withTaskGroup(of: Void.self) { group in
             for (index, path) in paths.enumerated() {
                 let cacheRoot = env.cacheRoot
-                let digest = PiSessionCostCacheIO.fileContentSHA256(atPath: path) ?? ""
+                let digest = (try? PiSessionCostCacheIO.fileContentSHA256(atPath: path)) ?? ""
                 group.addTask {
                     let usage = PiSessionFileUsage(
                         mtimeUnixMs: Int64(1000 + index),
@@ -356,7 +356,7 @@ struct PiSessionUnfinishedCacheTests {
 
         // Verify wider coverage is never downgraded by a narrower concurrent write.
         let targetPath = paths[0]
-        let targetDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: targetPath))
+        let targetDigest = try #require(try PiSessionCostCacheIO.fileContentSHA256(atPath: targetPath))
         let wide = PiSessionFileUsage(
             mtimeUnixMs: 1000,
             size: 3,
@@ -421,7 +421,7 @@ struct PiSessionUnfinishedCacheTests {
         let pricingKey = "prune-deleted-v1"
         let url = try env.writePiSessionFile(relativePath: "ephemeral.jsonl", contents: "{}\n")
         let path = url.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
-        let digest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: path))
+        let digest = try #require(try PiSessionCostCacheIO.fileContentSHA256(atPath: path))
         let usage = PiSessionFileUsage(mtimeUnixMs: 1000, size: 3, parsedBytes: 3, fileIdentity: "1:1")
         try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [path: .init(usage: usage, contentSHA256: digest)],
@@ -444,7 +444,7 @@ struct PiSessionUnfinishedCacheTests {
         // Next update that runs (e.g. a sibling file parsed) prunes the deleted entry.
         let siblingURL = try env.writePiSessionFile(relativePath: "sibling.jsonl", contents: "{}\n")
         let siblingPath = siblingURL.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
-        let siblingDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: siblingPath))
+        let siblingDigest = try #require(try PiSessionCostCacheIO.fileContentSHA256(atPath: siblingPath))
         let siblingUsage = PiSessionFileUsage(mtimeUnixMs: 1001, size: 3, parsedBytes: 3, fileIdentity: "1:2")
         try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [siblingPath: .init(usage: siblingUsage, contentSHA256: siblingDigest)],
@@ -670,7 +670,7 @@ struct PiSessionUnfinishedCacheTests {
                 && entry.parsedBytes == size
         }
 
-        let digest2 = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: canonical))
+        let digest2 = try #require(try PiSessionCostCacheIO.fileContentSHA256(atPath: canonical))
         try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [canonical: .init(usage: snapshot2, contentSHA256: digest2)],
             pricingKey: pricingKey,
@@ -761,7 +761,7 @@ struct PiSessionUnfinishedCacheTests {
         let canonical = readableURL.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
         let existing = try #require(PiSessionCostCacheIO.loadUnfinishedFiles(
             pricingKey: pricingKey, cacheRoot: env.cacheRoot, calendar: calendar)[canonical])
-        let existingDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: canonical))
+        let existingDigest = try #require(try PiSessionCostCacheIO.fileContentSHA256(atPath: canonical))
         Thread.sleep(forTimeInterval: 0.05)
         try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [canonical: .init(usage: existing, contentSHA256: existingDigest)],
@@ -917,8 +917,8 @@ extension PiSessionUnfinishedCacheTests {
         let recentUsage = PiSessionFileUsage(mtimeUnixMs: 1000, size: 8, parsedBytes: 8, fileIdentity: "1:1")
         let oldUsage = PiSessionFileUsage(mtimeUnixMs: 900, size: 8, parsedBytes: 8, fileIdentity: "1:2")
 
-        let recentDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: recentPath))
-        let oldDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: oldPath))
+        let recentDigest = try #require(try PiSessionCostCacheIO.fileContentSHA256(atPath: recentPath))
+        let oldDigest = try #require(try PiSessionCostCacheIO.fileContentSHA256(atPath: oldPath))
 
         // Seed unfinished cache with both recent and old rows.
         try PiSessionCostCacheIO.updateUnfinishedFiles(
@@ -955,7 +955,7 @@ extension PiSessionUnfinishedCacheTests {
         let newPricingKey = "pricing-p2"
         let url = try env.writePiSessionFile(relativePath: "session.jsonl", contents: "{\"a\":1}\n")
         let path = url.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
-        let digest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: path))
+        let digest = try #require(try PiSessionCostCacheIO.fileContentSHA256(atPath: path))
         let usage = PiSessionFileUsage(mtimeUnixMs: 1000, size: 8, parsedBytes: 8, fileIdentity: "1:1")
 
         // Repriced incomplete scan (P2) persists unfinished cache.
@@ -1261,12 +1261,12 @@ extension PiSessionUnfinishedCacheTests {
         let newPricingKey = "pricing-p2"
         let url = try env.writePiSessionFile(relativePath: "session.jsonl", contents: "{\"a\":1}\n")
         let path = url.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
-        let staleDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: path))
+        let staleDigest = try #require(try PiSessionCostCacheIO.fileContentSHA256(atPath: path))
         let staleUsage = PiSessionFileUsage(mtimeUnixMs: 1000, size: 8, parsedBytes: 8, fileIdentity: "1:1")
 
         // File changes on disk and newer pricing P2 persists a valid unfinished entry.
         try "{\"a\":2}\n".write(to: url, atomically: false, encoding: .utf8)
-        let currentDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: path))
+        let currentDigest = try #require(try PiSessionCostCacheIO.fileContentSHA256(atPath: path))
         let currentUsage = PiSessionFileUsage(mtimeUnixMs: 2000, size: 8, parsedBytes: 8, fileIdentity: "1:1")
         try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [path: .init(usage: currentUsage, contentSHA256: currentDigest)],

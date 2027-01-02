@@ -317,7 +317,7 @@ extension PiSessionUnfinishedCacheTests {
         let pricingKey = "concurrent-newer-snapshot-v1"
         let url = try env.writePiSessionFile(relativePath: "a.jsonl", contents: "{\"v\":2}\n")
         let path = url.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
-        let newerDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: path))
+        let newerDigest = try #require(try PiSessionCostCacheIO.fileContentSHA256(atPath: path))
         let usage = PiSessionFileUsage(mtimeUnixMs: 1000, size: 8, parsedBytes: 8, fileIdentity: "1:1")
         let staleEntry = PiSessionCostCacheIO.UnfinishedFileEntry(usage: usage, contentSHA256: "stale-sha")
         let newerEntry = PiSessionCostCacheIO.UnfinishedFileEntry(usage: usage, contentSHA256: newerDigest)
@@ -341,5 +341,344 @@ extension PiSessionUnfinishedCacheTests {
         let remaining = PiSessionCostCacheIO.loadUnfinishedEntries(
             pricingKey: pricingKey, cacheRoot: env.cacheRoot, calendar: calendar)
         #expect(remaining[path] == newerEntry)
+    }
+
+    @Test
+    func `directory at unfinished cache path and sentinel survive complete and empty update`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let calendar = try Self.utcCalendar()
+        let day = try #require(ISO8601DateFormatter().date(from: "2026-09-19T12:00:00Z"))
+        _ = try Self.writeMessage(env: env, name: "a-readable.jsonl", day: day, input: 10, output: 5)
+        let options = try Self.fixedRootOptions(env: env, calendar: calendar)
+
+        let unfinishedURL = PiSessionCostCacheIO.unfinishedScanURL(cacheRoot: env.cacheRoot)
+        let sentinelURL = unfinishedURL.appendingPathComponent("sentinel.txt", isDirectory: false)
+        try FileManager.default.createDirectory(at: unfinishedURL, withIntermediateDirectories: true)
+        try Data("keep".utf8).write(to: sentinelURL)
+
+        let result = try Self.countedScan(provider: .pi, since: day, until: day, now: day, options: options)
+        #expect(result.result.isComplete)
+        #expect(result.result.report.summary?.totalTokens == 15)
+        #expect(FileManager.default.fileExists(
+            atPath: PiSessionCostCacheIO.cacheFileURL(cacheRoot: env.cacheRoot).path))
+        var isDir: ObjCBool = false
+        #expect(FileManager.default.fileExists(atPath: unfinishedURL.path, isDirectory: &isDir))
+        #expect(isDir.boolValue)
+        #expect(try Data(contentsOf: sentinelURL) == Data("keep".utf8))
+
+        let pricingKey = Self.currentPricingKey(now: day, cacheRoot: env.cacheRoot)
+        try PiSessionCostCacheIO.updateUnfinishedFiles(
+            newlyParsed: [:],
+            invalidatedPaths: ["/nonexistent.jsonl"],
+            pricingKey: pricingKey,
+            cacheRoot: env.cacheRoot,
+            calendar: calendar)
+        isDir = false
+        #expect(FileManager.default.fileExists(atPath: unfinishedURL.path, isDirectory: &isDir))
+        #expect(isDir.boolValue)
+        #expect(try Data(contentsOf: sentinelURL) == Data("keep".utf8))
+    }
+
+    @Test
+    func `partial report validates borrowed row on same-stat rewrite while peer stays truncated`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let calendar = try Self.utcCalendar()
+        let day = try #require(ISO8601DateFormatter().date(from: "2026-09-19T12:00:00Z"))
+        let stableMtime = Date(timeIntervalSince1970: floor(day.timeIntervalSince1970))
+        _ = try Self.writeMessage(env: env, name: "0-base.jsonl", day: day, input: 10, output: 0)
+        let options = try Self.fixedRootOptions(env: env, calendar: calendar)
+
+        // Seed a usable complete cache (10 tokens).
+        let base = try Self.countedScan(provider: .pi, since: day, until: day, now: day, options: options)
+        #expect(base.result.isComplete)
+        #expect(base.result.report.summary?.totalTokens == 10)
+
+        let originalA = try env.jsonl([Self.entry(env: env, day: day, id: "turn-a", input: 10, output: 10)])
+        let rewrittenA = try env.jsonl([Self.entry(env: env, day: day, id: "turn-a", input: 15, output: 10)])
+        #expect(originalA.utf8.count == rewrittenA.utf8.count)
+        let fileA = try env.writePiSessionFile(relativePath: "a-valid.jsonl", contents: originalA)
+        _ = try env.writePiSessionFile(relativePath: "b-damaged.jsonl", contents: "{\"partial\":")
+        try FileManager.default.setAttributes([.modificationDate: stableMtime], ofItemAtPath: fileA.path)
+        let attrsBefore = try FileManager.default.attributesOfItem(atPath: fileA.path)
+
+        // First incomplete refresh stores A (20) in unfinished cache and returns partial 30.
+        let warm = try Self.countedScan(
+            provider: .pi, since: day, until: day, now: day.addingTimeInterval(1), options: options)
+        #expect(!warm.result.isComplete)
+        #expect(warm.result.report.summary?.totalTokens == 30)
+
+        // Rewrite A from 20 -> 25 preserving exact inode, size, and mtime; leave B truncated.
+        let handle = try FileHandle(forWritingTo: fileA)
+        try handle.seek(toOffset: 0)
+        try handle.write(contentsOf: Data(rewrittenA.utf8))
+        try handle.close()
+        try FileManager.default.setAttributes([.modificationDate: stableMtime], ofItemAtPath: fileA.path)
+        let attrsAfter = try FileManager.default.attributesOfItem(atPath: fileA.path)
+        #expect(attrsAfter[.systemFileNumber] as? NSNumber == attrsBefore[.systemFileNumber] as? NSNumber)
+        #expect(attrsAfter[.size] as? NSNumber == attrsBefore[.size] as? NSNumber)
+        #expect(attrsAfter[.modificationDate] as? Date == attrsBefore[.modificationDate] as? Date)
+
+        let next = try Self.countedScan(
+            provider: .pi, since: day, until: day, now: day.addingTimeInterval(2), options: options)
+        #expect(!next.result.isComplete)
+        #expect(next.result.report.summary?.totalTokens == 35)
+    }
+
+    @Test
+    func `partial report rejects same-stat malformed borrowed row while peer stays truncated`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let calendar = try Self.utcCalendar()
+        let day = try #require(ISO8601DateFormatter().date(from: "2026-09-19T12:00:00Z"))
+        let stableMtime = Date(timeIntervalSince1970: floor(day.timeIntervalSince1970))
+        _ = try Self.writeMessage(env: env, name: "0-base.jsonl", day: day, input: 10, output: 0)
+        let options = try Self.fixedRootOptions(env: env, calendar: calendar)
+
+        let base = try Self.countedScan(provider: .pi, since: day, until: day, now: day, options: options)
+        #expect(base.result.isComplete)
+        #expect(base.result.report.summary?.totalTokens == 10)
+
+        let originalA = try env.jsonl([Self.entry(env: env, day: day, id: "turn-a", input: 10, output: 10)])
+        let malformedPrefix = "{\"type\":\"message\",\"broken\":\""
+        let malformedA = malformedPrefix
+            + String(repeating: "x", count: originalA.utf8.count - malformedPrefix.utf8.count - 1) + "\n"
+        #expect(originalA.utf8.count == malformedA.utf8.count)
+        let fileA = try env.writePiSessionFile(relativePath: "a-valid.jsonl", contents: originalA)
+        _ = try env.writePiSessionFile(relativePath: "b-damaged.jsonl", contents: "{\"partial\":")
+        try FileManager.default.setAttributes([.modificationDate: stableMtime], ofItemAtPath: fileA.path)
+
+        let warm = try Self.countedScan(
+            provider: .pi, since: day, until: day, now: day.addingTimeInterval(1), options: options)
+        #expect(!warm.result.isComplete)
+        #expect(warm.result.report.summary?.totalTokens == 30)
+
+        let handle = try FileHandle(forWritingTo: fileA)
+        try handle.seek(toOffset: 0)
+        try handle.write(contentsOf: Data(malformedA.utf8))
+        try handle.close()
+        try FileManager.default.setAttributes([.modificationDate: stableMtime], ofItemAtPath: fileA.path)
+
+        let next = try Self.countedScan(
+            provider: .pi, since: day, until: day, now: day.addingTimeInterval(2), options: options)
+        #expect(!next.result.isComplete)
+        #expect(next.result.report.summary?.totalTokens == 10)
+        let canonicalA = fileA.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
+        let pricingKey = Self.currentPricingKey(now: day.addingTimeInterval(2), cacheRoot: env.cacheRoot)
+        #expect(PiSessionCostCacheIO.loadUnfinishedEntries(
+            pricingKey: pricingKey, cacheRoot: env.cacheRoot, calendar: calendar)[canonicalA] == nil)
+    }
+
+    @Test
+    func `stale forced invalidation does not delete newer valid unfinished row saved after repair`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let calendar = try Self.utcCalendar()
+        let day = try #require(ISO8601DateFormatter().date(from: "2026-09-19T12:00:00Z"))
+        let stableMtime = Date(timeIntervalSince1970: floor(day.timeIntervalSince1970))
+        let originalA = try env.jsonl([Self.entry(env: env, day: day, id: "turn-a", input: 10, output: 10)])
+        let malformedPrefix = "{\"type\":\"message\",\"broken\":\""
+        let malformedA = malformedPrefix
+            + String(repeating: "x", count: originalA.utf8.count - malformedPrefix.utf8.count - 1) + "\n"
+        #expect(originalA.utf8.count == malformedA.utf8.count)
+        let repairedA = try env.jsonl([Self.entry(env: env, day: day, id: "turn-a", input: 20, output: 5)])
+
+        let fileA = try env.writePiSessionFile(relativePath: "a-target.jsonl", contents: originalA)
+        _ = try Self.writeMessage(env: env, name: "b-pause.jsonl", day: day, input: 5, output: 0)
+        _ = try env.writePiSessionFile(relativePath: "c-damaged.jsonl", contents: "{\"partial\":")
+        try FileManager.default.setAttributes([.modificationDate: stableMtime], ofItemAtPath: fileA.path)
+        let canonicalA = fileA.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
+        let options = try Self.fixedRootOptions(env: env, calendar: calendar)
+
+        // Warm unfinished cache with valid A (20), valid B (5), and truncated C.
+        let warm = try Self.countedScan(
+            provider: .pi, since: day, until: day, now: day.addingTimeInterval(1), options: options)
+        #expect(!warm.result.isComplete)
+        #expect(warm.parses == 3)
+
+        // Corrupt A in place with identical inode, size, and mtime.
+        let handle = try FileHandle(forWritingTo: fileA)
+        try handle.seek(toOffset: 0)
+        try handle.write(contentsOf: Data(malformedA.utf8))
+        try handle.close()
+        try FileManager.default.setAttributes([.modificationDate: stableMtime], ofItemAtPath: fileA.path)
+
+        let pausedOnB = DispatchSemaphore(value: 0)
+        let allowResume = DispatchSemaphore(value: 0)
+        let forcedDone = DispatchSemaphore(value: 0)
+        let parseCounter = PiBreakdownParseCounter()
+        var mutableForced = options
+        mutableForced.forceRescan = true
+        let forcedOptions = mutableForced
+
+        // Forced refresh rejects damaged A, then pauses while parsing B before updateUnfinishedFiles.
+        DispatchQueue.global().async {
+            let observer: @Sendable () -> Void = {
+                parseCounter.increment()
+                if parseCounter.value == 2 {
+                    pausedOnB.signal()
+                    allowResume.wait()
+                }
+            }
+            _ = try? PiSessionCostScanner.$sessionParseObserverForTesting.withValue(observer) {
+                try PiSessionCostScanner.loadDailyReportResultCancellable(
+                    provider: .pi,
+                    since: day,
+                    until: day,
+                    now: day.addingTimeInterval(2),
+                    options: forcedOptions,
+                    checkCancellation: nil)
+            }
+            forcedDone.signal()
+        }
+
+        #expect(pausedOnB.wait(timeout: .now() + 10) == .success)
+
+        // Repair A and let a second incomplete refresh save its valid row (25 tokens).
+        try repairedA.write(to: fileA, atomically: true, encoding: .utf8)
+        let second = try Self.countedScan(
+            provider: .pi, since: day, until: day, now: day.addingTimeInterval(3), options: options)
+        #expect(!second.result.isComplete)
+        let pricingKey = Self.currentPricingKey(now: day.addingTimeInterval(3), cacheRoot: env.cacheRoot)
+        let savedAfterRepair = try #require(PiSessionCostCacheIO.loadUnfinishedEntries(
+            pricingKey: pricingKey, cacheRoot: env.cacheRoot, calendar: calendar)[canonicalA])
+
+        // Resume older forced refresh: its stale invalidation must NOT delete the newer valid row.
+        allowResume.signal()
+        #expect(forcedDone.wait(timeout: .now() + 10) == .success)
+
+        let afterResume = PiSessionCostCacheIO.loadUnfinishedEntries(
+            pricingKey: pricingKey, cacheRoot: env.cacheRoot, calendar: calendar)[canonicalA]
+        #expect(afterResume == savedAfterRepair)
+
+        // Next ordinary refresh reuses repaired A without reparsing it (only C is parsed).
+        let followUp = try Self.countedScan(
+            provider: .pi, since: day, until: day, now: day.addingTimeInterval(4), options: options)
+        #expect(!followUp.result.isComplete)
+        #expect(followUp.parses == 1)
+    }
+
+    @Test
+    func `cancellation mid transcript verification aborts promptly and releases lock`() throws {
+        final class HashCancelState: @unchecked Sendable {
+            private let lock = NSLock()
+            private var insideHash = false
+            private var checksInsideHash = 0
+
+            func enterHash() {
+                self.lock.withLock { self.insideHash = true }
+            }
+
+            func check() throws {
+                let shouldCancel: Bool = self.lock.withLock {
+                    guard self.insideHash else { return false }
+                    self.checksInsideHash += 1
+                    return self.checksInsideHash >= 3
+                }
+                if shouldCancel { throw CancellationError() }
+            }
+
+            var count: Int {
+                self.lock.withLock { self.checksInsideHash }
+            }
+        }
+        final class ErrorBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var error: Error?
+            func set(_ error: Error?) { self.lock.withLock { self.error = error } }
+            func get() -> Error? { self.lock.withLock { self.error } }
+        }
+
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let calendar = try Self.utcCalendar()
+        let day = try #require(ISO8601DateFormatter().date(from: "2026-09-19T12:00:00Z"))
+        // Write a ~1.5 MiB multi-line transcript so CostUsageJsonl.scan reads multiple 256 KiB chunks.
+        let sampleLine = try env.jsonl([Self.entry(env: env, day: day, id: "turn-1", input: 1, output: 0)])
+        let repeats = max(1, (1536 * 1024) / sampleLine.utf8.count)
+        let lines = (0..<repeats).map { index in
+            sampleLine.replacingOccurrences(of: "\"turn-1\"", with: "\"turn-\(index)\"")
+        }.joined()
+        let fileA = try env.writePiSessionFile(relativePath: "a-large.jsonl", contents: lines)
+        let fileB = try env.writePiSessionFile(relativePath: "b-damaged.jsonl", contents: "{\"partial\":")
+        let canonicalA = fileA.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
+        let options = try Self.fixedRootOptions(env: env, calendar: calendar)
+
+        let warm = try Self.countedScan(
+            provider: .pi, since: day, until: day, now: day.addingTimeInterval(1), options: options)
+        #expect(!warm.result.isComplete)
+        try env.jsonl([Self.entry(env: env, day: day, id: "turn-b", input: 5, output: 0)])
+            .write(to: fileB, atomically: true, encoding: .utf8)
+
+        let state = HashCancelState()
+        let errorBox = ErrorBox()
+        let observer: @Sendable (String) -> Void = { path in
+            if path == canonicalA { state.enterHash() }
+        }
+        do {
+            _ = try PiSessionCostCacheIO.$contentSHA256ObserverForTesting.withValue(observer) {
+                try PiSessionCostScanner.loadDailyReportResultCancellable(
+                    provider: .pi,
+                    since: day,
+                    until: day,
+                    now: day.addingTimeInterval(2),
+                    options: options,
+                    checkCancellation: { try state.check() })
+            }
+            errorBox.set(nil)
+        } catch {
+            errorBox.set(error)
+        }
+
+        #expect(errorBox.get() is CancellationError)
+        #expect(state.count == 3)
+        #expect(!FileManager.default.fileExists(
+            atPath: PiSessionCostCacheIO.cacheFileURL(cacheRoot: env.cacheRoot).path))
+
+        // Lock must be released immediately after abort.
+        let unfinishedURL = PiSessionCostCacheIO.unfinishedScanURL(cacheRoot: env.cacheRoot)
+        var acquiredLock = false
+        try PrivateFileWriteLock.withLock(for: unfinishedURL, wait: false) {
+            acquiredLock = true
+        }
+        #expect(acquiredLock)
+
+        // Also verify updateUnfinishedFiles propagates CancellationError mid-file and releases the lock.
+        let updateState = HashCancelState()
+        let pricingKey = Self.currentPricingKey(now: day.addingTimeInterval(2), cacheRoot: env.cacheRoot)
+        let attrs = try FileManager.default.attributesOfItem(atPath: canonicalA)
+        let size = try #require((attrs[.size] as? NSNumber)?.int64Value)
+        let mtime = try Int64(#require(attrs[.modificationDate] as? Date).timeIntervalSince1970 * 1000)
+        let dev = try #require(attrs[.systemNumber] as? NSNumber)
+        let inode = try #require(attrs[.systemFileNumber] as? NSNumber)
+        let usage = PiSessionFileUsage(
+            mtimeUnixMs: mtime,
+            size: size,
+            parsedBytes: size,
+            fileIdentity: "\(dev):\(inode)")
+        let updateObserver: @Sendable (String) -> Void = { path in
+            if path == canonicalA { updateState.enterHash() }
+        }
+        var updateError: Error?
+        do {
+            try PiSessionCostCacheIO.$contentSHA256ObserverForTesting.withValue(updateObserver) {
+                try PiSessionCostCacheIO.updateUnfinishedFiles(
+                    newlyParsed: [canonicalA: .init(usage: usage, contentSHA256: "dummy")],
+                    pricingKey: pricingKey,
+                    cacheRoot: env.cacheRoot,
+                    calendar: calendar,
+                    checkCancellation: { try updateState.check() })
+            }
+        } catch {
+            updateError = error
+        }
+        #expect(updateError is CancellationError)
+        #expect(updateState.count == 3)
+        var reacquiredLock = false
+        try PrivateFileWriteLock.withLock(for: unfinishedURL, wait: false) {
+            reacquiredLock = true
+        }
+        #expect(reacquiredLock)
     }
 }
