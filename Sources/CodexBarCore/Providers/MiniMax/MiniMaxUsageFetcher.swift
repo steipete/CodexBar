@@ -33,6 +33,7 @@ public struct MiniMaxUsageFetcher: Sendable {
     }
 
     private struct NullDataCredentialRejectionError: Error {}
+    private struct PreservedLegacyOutageError: Error { let underlying: Error }
 
     private static func isLegacyFallbackEligibleBaseResponse(_ data: Data) -> Bool {
         guard let baseResponse = MiniMaxUsageParser.decodeBaseResponse(data: data),
@@ -199,7 +200,8 @@ public struct MiniMaxUsageFetcher: Sendable {
         guard page.services?.isEmpty != false else { return page }
         Self.log.debug("MiniMax coding plan HTML lacks service quota data, trying remains API")
         do {
-            return try await self.fetchCodingPlanRemains(context: context, groupID: groupID, now: now)
+            return try await self.fetchCodingPlanRemains(
+                context: context, groupID: groupID, now: now, classifyNullDataRejection: false)
                 .withPlanNameIfMissing(page.planName)
         } catch {
             if self.isCancellationError(error) ||
@@ -243,47 +245,48 @@ public struct MiniMaxUsageFetcher: Sendable {
         // Historically, MiniMax API token fetching used a China endpoint by default in some configurations. If the
         // user has no persisted region and we default to `.global`, retry the China endpoint when the global host
         // rejects the token so upgrades don't regress existing setups.
-        do {
-            return try await self.fetchUsageOnce(
+        let fetchRegion: (MiniMaxAPIRegion) async throws -> MiniMaxUsageSnapshot = { targetRegion in
+            try await self.fetchUsageOnce(
                 apiToken: cleaned,
-                region: region,
+                region: targetRegion,
                 now: now,
                 transport: transport,
-                preserveLegacyOutage: classifyPermissionDenial && region != .global)
-        } catch let firstError where region == .global &&
-            (firstError as? MiniMaxUsageError == .invalidCredentials || firstError is PermissionDeniedError)
+                preserveLegacyOutage: classifyPermissionDenial)
+        }
+        do {
+            return try await fetchRegion(region)
+        } catch let firstError where region == .global && (
+            firstError as? MiniMaxUsageError == .invalidCredentials ||
+                firstError is PermissionDeniedError ||
+                firstError is PreservedLegacyOutageError)
         {
             Self.log.debug("MiniMax API token rejected for global host, retrying China mainland host")
             do {
-                return try await self.fetchUsageOnce(
-                    apiToken: cleaned,
-                    region: .chinaMainland,
-                    now: now,
-                    transport: transport,
-                    preserveLegacyOutage: classifyPermissionDenial)
+                return try await fetchRegion(.chinaMainland)
             } catch {
                 if self.isCancellationError(error) { throw error }
                 try Task.checkCancellation()
-                let chinaConfirmedInvalid = error as? MiniMaxUsageError == .invalidCredentials
-                    || (error as? any ProviderAuthenticationFailure)?.isAuthenticationFailure == true
-                if chinaConfirmedInvalid {
-                    throw error
+                if let globalLegacyOutage = firstError as? PreservedLegacyOutageError {
+                    Self.log.debug("MiniMax China retry failed after global legacy outage, preserving global outage")
+                    throw self.classifiedFallbackError(for: globalLegacyOutage.underlying)
                 }
+                let chinaError = (error as? PreservedLegacyOutageError)?.underlying ?? error
+                let chinaConfirmedInvalid = chinaError as? MiniMaxUsageError == .invalidCredentials
+                    || (chinaError as? any ProviderAuthenticationFailure)?.isAuthenticationFailure == true
+                if chinaConfirmedInvalid { throw chinaError }
                 if firstError is PermissionDeniedError {
-                    // Preserve the original global rejection so the fetch pipeline can fall back to web.
                     Self.log.debug("MiniMax China mainland retry failed, preserving global rejection")
                     throw self.terminalPermissionDenial(classify: classifyPermissionDenial)
                 }
                 if classifyPermissionDenial {
-                    Self.log.debug(
-                        "MiniMax China mainland retry failed without confirmed credential rejection, " +
-                            "preserving web fallback")
-                    throw self.classifiedFallbackError(for: error)
+                    Self.log.debug("MiniMax China retry failed without credential rejection, preserving web fallback")
+                    throw self.classifiedFallbackError(for: chinaError)
                 }
-                // Preserve the original global rejection so the fetch pipeline can fall back to web.
                 Self.log.debug("MiniMax China mainland retry failed, preserving global rejection")
                 throw MiniMaxUsageError.invalidCredentials
             }
+        } catch let legacyOutage as PreservedLegacyOutageError {
+            throw self.classifiedFallbackError(for: legacyOutage.underlying)
         } catch is PermissionDeniedError {
             throw self.terminalPermissionDenial(classify: classifyPermissionDenial)
         }
@@ -324,7 +327,7 @@ public struct MiniMaxUsageFetcher: Sendable {
                         throw error
                     }
                     if preserveLegacyOutage, self.isLegacyEndpointOutage(error) {
-                        throw error
+                        throw PreservedLegacyOutageError(underlying: error)
                     }
                     throw firstError
                 }
@@ -518,7 +521,8 @@ public struct MiniMaxUsageFetcher: Sendable {
         context: WebFetchContext,
         groupID: String?,
         now: Date,
-        priorCredentialRejection: Bool = false) async throws -> MiniMaxUsageSnapshot
+        priorCredentialRejection: Bool = false,
+        classifyNullDataRejection: Bool = true) async throws -> MiniMaxUsageSnapshot
     {
         var lastError: Error?
         var lastOutageError: Error?
@@ -536,19 +540,19 @@ public struct MiniMaxUsageFetcher: Sendable {
                     "MiniMax remains API returned null-data credential rejection for " +
                         "\(baseRemainsURL.host ?? "unknown host"), trying next")
             } catch {
-                if self.isCancellationError(error) {
-                    throw error
-                }
-                if self.isLegacyEndpointOutage(error) {
-                    lastOutageError = error
-                }
+                if self.isCancellationError(error) { throw error }
+                if self.isLegacyEndpointOutage(error) { lastOutageError = error }
                 lastError = error
-                guard self.shouldTryNextEndpoint(after: error) else { throw error }
+                guard self.shouldTryNextEndpoint(after: error) else { throw lastOutageError ?? error }
                 Self.log.debug("MiniMax remains API failed for \(baseRemainsURL.host ?? "unknown host"), trying next")
             }
         }
         if let lastOutageError { throw lastOutageError }
-        if sawCredentialRejection { throw MiniMaxUsageError.invalidCredentials }
+        if sawCredentialRejection {
+            throw classifyNullDataRejection
+                ? MiniMaxUsageError.invalidCredentials
+                : (lastError ?? NullDataCredentialRejectionError())
+        }
         if let lastError { throw lastError }
         throw MiniMaxUsageError.parseFailed("Missing MiniMax remains URL.")
     }

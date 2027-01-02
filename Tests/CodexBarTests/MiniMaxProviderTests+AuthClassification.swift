@@ -1254,6 +1254,211 @@ extension MiniMaxProviderTests {
                 session: transport)
         }
     }
+
+    @Test
+    func `coding plan HTML quota is kept when remains enrichment returns null-data 1004 and 404`() async throws {
+        let htmlWithQuota = """
+        <script id="__NEXT_DATA__">{"modelRemains":[{"current_interval_total_count":100,\
+        "current_interval_usage_count":25}],"currentSubscribeTitle":"Max"}</script>
+        """
+        let nullData1004 = #"{"base_resp":{"status_code":1004},"data":null}"#
+
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                if url.path.contains("/coding-plan") || url.path == "/console/usage" {
+                    let response = HTTPURLResponse(
+                        url: url,
+                        statusCode: 200,
+                        httpVersion: nil,
+                        headerFields: ["Content-Type": "text/html"])!
+                    return (response, Data(htmlWithQuota.utf8))
+                }
+                if url.path == "/backend/account/token_plan/remains_percent" {
+                    return Self.response(url: url, body: nullData1004, statusCode: 200)
+                }
+                if url.path.contains("remains") {
+                    return Self.response(url: url, body: "{}", statusCode: 404)
+                }
+                return Self.response(
+                    url: url,
+                    body: #"{"base_resp":{"status_code":0},"total_cnt":0,"charge_records":[]}"#,
+                    statusCode: 200)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                minimax: .init(
+                    cookieSource: .manual,
+                    manualCookieHeader: "Cookie: HERTZ-SESSION=valid-html",
+                    apiRegion: .chinaMainland))
+            let context = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .web,
+                env: [:],
+                settings: settings,
+                fetcher: UsageFetcher(environment: [:]))
+
+            let result = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
+            #expect(result.usage.primary?.usedPercent == 75)
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func `china auto mode falls back to web after API token-plan 401 and legacy outage`(
+        useServerError: Bool) async throws
+    {
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                if url.host == "api.minimaxi.com" {
+                    if url.path == "/v1/token_plan/remains" {
+                        return Self.response(url: url, body: "{}", statusCode: 401)
+                    }
+                    if useServerError {
+                        return Self.response(url: url, body: "{}", statusCode: 503)
+                    }
+                    throw URLError(.cannotFindHost)
+                }
+                return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+            }
+
+            let apiOnlySettings = ProviderSettingsSnapshot.make(
+                minimax: .init(cookieSource: .off, manualCookieHeader: "", apiRegion: .chinaMainland))
+            let apiContext = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .api,
+                env: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"],
+                settings: apiOnlySettings,
+                fetcher: UsageFetcher(environment: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"]))
+
+            let strategy = MiniMaxAPIFetchStrategy()
+            do {
+                _ = try await strategy.fetch(apiContext)
+                Issue.record("Expected China legacy outage to throw")
+            } catch {
+                #expect((error as? any ProviderAuthenticationFailure)?.isAuthenticationFailure != true)
+                #expect(strategy.shouldFallback(on: error, context: apiContext))
+            }
+
+            let autoSettings = ProviderSettingsSnapshot.make(
+                minimax: .init(
+                    cookieSource: .manual,
+                    manualCookieHeader: "Cookie: HERTZ-SESSION=valid-web",
+                    apiRegion: .chinaMainland))
+            let autoContext = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .auto,
+                env: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"],
+                settings: autoSettings,
+                fetcher: UsageFetcher(environment: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"]))
+
+            let outcome = await MiniMaxProviderDescriptor.descriptor.fetchPlan.fetchOutcome(
+                context: autoContext,
+                provider: .minimax)
+            let result = try outcome.result.get()
+            #expect(result.sourceLabel == "web")
+            #expect(result.usage.primary != nil)
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func `global legacy outage survives China 401 retry while still allowing China recovery`(
+        useServerError: Bool) async throws
+    {
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                if url.host == "api.minimax.io",
+                   url.path == "/v1/api/openplatform/coding_plan/remains"
+                {
+                    if useServerError {
+                        return Self.response(url: url, body: "{}", statusCode: 503)
+                    }
+                    throw URLError(.cannotFindHost)
+                }
+                return Self.response(url: url, body: "{}", statusCode: 401)
+            }
+
+            let apiOnlySettings = ProviderSettingsSnapshot.make(
+                minimax: .init(cookieSource: .off, manualCookieHeader: "", apiRegion: .global))
+            let apiContext = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .api,
+                env: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"],
+                settings: apiOnlySettings,
+                fetcher: UsageFetcher(environment: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"]))
+
+            let strategy = MiniMaxAPIFetchStrategy()
+            do {
+                _ = try await strategy.fetch(apiContext)
+                Issue.record("Expected unresolved Global legacy outage to throw")
+            } catch {
+                #expect((error as? any ProviderAuthenticationFailure)?.isAuthenticationFailure != true)
+                #expect(strategy.shouldFallback(on: error, context: apiContext))
+            }
+
+            // If China succeeds after a Global legacy outage, China quota is still returned.
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                if url.host == "api.minimax.io" {
+                    if url.path == "/v1/token_plan/remains" {
+                        return Self.response(url: url, body: "{}", statusCode: 401)
+                    }
+                    if useServerError {
+                        return Self.response(url: url, body: "{}", statusCode: 503)
+                    }
+                    throw URLError(.cannotFindHost)
+                }
+                return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+            }
+
+            let recovered = try await strategy.fetch(apiContext)
+            #expect(recovered.usage.primary != nil)
+        }
+    }
+
+    @Test
+    func `china web remains keeps earlier timeout outage when legacy endpoint returns 401`() async throws {
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                if url.path == "/console/usage" {
+                    let response = HTTPURLResponse(
+                        url: url,
+                        statusCode: 200,
+                        httpVersion: nil,
+                        headerFields: ["Content-Type": "text/html"])!
+                    return (response, Data("<html></html>".utf8))
+                }
+                if url.path == "/backend/account/token_plan/remains_percent" {
+                    throw URLError(.timedOut)
+                }
+                return Self.response(url: url, body: "{}", statusCode: 401)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                minimax: .init(
+                    cookieSource: .manual,
+                    manualCookieHeader: "Cookie: HERTZ-SESSION=valid-session",
+                    apiRegion: .chinaMainland))
+            let context = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .web,
+                env: [:],
+                settings: settings,
+                fetcher: UsageFetcher(environment: [:]))
+
+            do {
+                _ = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
+                Issue.record("Expected timeout outage to throw instead of invalidCredentials")
+            } catch {
+                #expect((error as? any ProviderAuthenticationFailure)?.isAuthenticationFailure != true)
+                let nsError = error as NSError
+                #expect(nsError.domain == NSURLErrorDomain)
+                #expect(nsError.code == NSURLErrorTimedOut)
+            }
+        }
+    }
 }
 
 private final class MiniMaxStrategyStubURLProtocol: URLProtocol {

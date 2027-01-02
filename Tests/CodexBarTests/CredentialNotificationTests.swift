@@ -318,7 +318,7 @@ extension CredentialNotificationTests {
     @Suite(.serialized)
     @MainActor
     struct RefreshIntegrationTests {
-        private struct RefreshOutcome {
+        fileprivate struct RefreshOutcome {
             let alerts: Int
             let usage: UsageSnapshot?
             let error: String?
@@ -1024,7 +1024,7 @@ extension CredentialNotificationTests {
             }
         }
 
-        private func withIsolatedCookieCache<T>(_ operation: (URL) async throws -> T) async rethrows -> T {
+        fileprivate func withIsolatedCookieCache<T>(_ operation: (URL) async throws -> T) async rethrows -> T {
             try await KeychainCacheStore.withServiceOverrideForTesting(
                 "credential-refresh-integration-tests-\(UUID().uuidString)",
                 operation: {
@@ -1038,18 +1038,33 @@ extension CredentialNotificationTests {
                 })
         }
 
-        private func withIsolatedCookieCache<T>(_ operation: () async throws -> T) async rethrows -> T {
+        fileprivate func withIsolatedCookieCache<T>(_ operation: () async throws -> T) async rethrows -> T {
             try await self.withIsolatedCookieCache { _ in
                 try await operation()
             }
         }
 
-        private func runRefresh(
+        fileprivate func runRefresh(
             provider: UsageProvider,
             env: [String: String] = [:],
             configureSettings: (SettingsStore) -> Void = { _ in },
             handler: @escaping @Sendable (URLRequest) throws -> (HTTPURLResponse, Data)) async throws -> RefreshOutcome
         {
+            var previousEnv: [String: String?] = [:]
+            for (key, value) in env {
+                previousEnv[key] = getenv(key).map { String(cString: $0) }
+                setenv(key, value, 1)
+            }
+            defer {
+                for (key, previous) in previousEnv {
+                    if let previous {
+                        setenv(key, previous, 1)
+                    } else {
+                        unsetenv(key)
+                    }
+                }
+            }
+
             let settings = testSettingsStore(
                 suiteName: "credential-e2e-\(provider.rawValue)-\(UUID().uuidString)",
                 userDefaults: InMemoryUserDefaults())
@@ -1086,7 +1101,7 @@ extension CredentialNotificationTests {
                 requests: CredentialRefreshStubURLProtocol.recordedRequests())
         }
 
-        private nonisolated static func httpResponse(
+        fileprivate nonisolated static func httpResponse(
             for request: URLRequest,
             statusCode: Int,
             body: Data,
@@ -1100,7 +1115,7 @@ extension CredentialNotificationTests {
             return (response, body)
         }
 
-        private nonisolated static let miniMaxQuotaJSON = """
+        fileprivate nonisolated static let miniMaxQuotaJSON = """
         {
           "base_resp": { "status_code": 0 },
           "current_subscribe_title": "Pro",
@@ -1138,6 +1153,196 @@ extension CredentialNotificationTests {
           }
         }
         """
+    }
+}
+
+@MainActor
+extension CredentialNotificationTests.RefreshIntegrationTests {
+    @Test
+    func `MiniMax refresh keeps page quota on enrichment failure and preserves outage fallbacks`() async throws {
+        try await self.withIsolatedCookieCache {
+            defer { CookieHeaderCache.clear(provider: .minimax) }
+
+            let nullData1004 = Data(#"{"base_resp":{"status_code":1004},"data":null}"#.utf8)
+
+            // 1. Coding Plan HTML yields usable 75% quota + remains primary 1004 null-data + remaining 404 ->
+            // keeps 75% page snapshot with 0 alerts
+            let html75 = """
+            <script id="__NEXT_DATA__">{"modelRemains":[{"current_interval_total_count":100,\
+            "current_interval_usage_count":25}],"currentSubscribeTitle":"Max"}</script>
+            """
+            let htmlKeptOnEnrichment = try await self.runRefresh(
+                provider: .minimax,
+                configureSettings: {
+                    $0.minimaxAPIRegion = .chinaMainland
+                    $0.minimaxCookieSource = .manual
+                    $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=valid-html"
+                },
+                handler: { request in
+                    let path = request.url?.path ?? ""
+                    if path == "/console/usage" {
+                        return Self.httpResponse(
+                            for: request,
+                            statusCode: 200,
+                            body: Data(html75.utf8),
+                            headers: ["Content-Type": "text/html"])
+                    }
+                    if path == "/backend/account/token_plan/remains_percent" {
+                        return Self.httpResponse(for: request, statusCode: 200, body: nullData1004)
+                    }
+                    if path.contains("remains") {
+                        return Self.httpResponse(for: request, statusCode: 404, body: Data("{}".utf8))
+                    }
+                    return Self.httpResponse(
+                        for: request,
+                        statusCode: 200,
+                        body: Data(#"{"base_resp":{"status_code":0},"total_cnt":0,"charge_records":[]}"#.utf8))
+                })
+            #expect(htmlKeptOnEnrichment.alerts == 0)
+            #expect(htmlKeptOnEnrichment.usage?.primary?.usedPercent == 75)
+            #expect(htmlKeptOnEnrichment.error == nil)
+
+            // 2. Auto mode China API token-plan 401 + legacy 503/DNS + working web session -> web quota, 0 alerts
+            for useServerError in [true, false] {
+                let chinaAutoFallback = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: {
+                        $0.minimaxAPIRegion = .chinaMainland
+                        $0.minimaxAPIToken = "sk-cp-fixture"
+                        $0.minimaxCookieSource = .manual
+                        $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=valid-web"
+                    },
+                    handler: { request in
+                        if request.url?.host == "api.minimaxi.com" {
+                            if request.url?.path == "/v1/token_plan/remains" {
+                                return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                            }
+                            if useServerError {
+                                return Self.httpResponse(for: request, statusCode: 503, body: Data("{}".utf8))
+                            }
+                            throw URLError(.cannotFindHost)
+                        }
+                        return Self.httpResponse(
+                            for: request,
+                            statusCode: 200,
+                            body: Data(Self.miniMaxQuotaJSON.utf8))
+                    })
+                #expect(chinaAutoFallback.alerts == 0)
+                #expect(chinaAutoFallback.usage?.primary != nil)
+                #expect(chinaAutoFallback.error == nil)
+            }
+
+            // 3. Global token-plan 401 + Global legacy 503 + China 401/401 (browser fallback OFF) -> 0 alerts
+            let globalLegacyOutageChina401 = try await self.runRefresh(
+                provider: .minimax,
+                configureSettings: {
+                    $0.minimaxAPIRegion = .global
+                    $0.minimaxAPIToken = "sk-cp-fixture"
+                    $0.minimaxCookieSource = .off
+                },
+                handler: { request in
+                    if request.url?.host == "api.minimax.io",
+                       request.url?.path == "/v1/api/openplatform/coding_plan/remains"
+                    {
+                        return Self.httpResponse(for: request, statusCode: 503, body: Data("{}".utf8))
+                    }
+                    return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                })
+            #expect(globalLegacyOutageChina401.alerts == 0)
+            #expect(globalLegacyOutageChina401.usage == nil)
+            #expect(globalLegacyOutageChina401.error?.contains("HTTP 503") == true)
+
+            // 4. China web quota primary timeout + legacy 401 -> 0 alerts
+            let chinaWebTimeoutThen401 = try await self.runRefresh(
+                provider: .minimax,
+                configureSettings: {
+                    $0.minimaxAPIRegion = .chinaMainland
+                    $0.minimaxCookieSource = .manual
+                    $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=valid-session"
+                },
+                handler: { request in
+                    let path = request.url?.path ?? ""
+                    if path == "/console/usage" {
+                        return Self.httpResponse(
+                            for: request,
+                            statusCode: 200,
+                            body: Data("<html></html>".utf8),
+                            headers: ["Content-Type": "text/html"])
+                    }
+                    if path == "/backend/account/token_plan/remains_percent" {
+                        throw URLError(.timedOut)
+                    }
+                    return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                })
+            #expect(chinaWebTimeoutThen401.alerts == 0)
+            #expect(chinaWebTimeoutThen401.usage == nil)
+            #expect(chinaWebTimeoutThen401.error != nil)
+        }
+    }
+
+    @Test
+    func `StepFun refresh preserves refresh outage after env backup token 401`() async throws {
+        try await self.withIsolatedCookieCache {
+            // 1. Cached quota 401 -> RefreshToken timeout -> backup quota 401 -> 0 alerts
+            var backupTimeoutScope: CookieHeaderCache.Scope?
+            let backupTimeout = try await self.runRefresh(
+                provider: .stepfun,
+                env: ["STEPFUN_TOKEN": "backup-access...backup-refresh"],
+                configureSettings: {
+                    $0.stepfunCookieSource = .auto
+                    let scope = $0.stepfunSettingsSnapshot(tokenOverride: nil).cacheScope
+                    backupTimeoutScope = scope
+                    CookieHeaderCache.store(
+                        provider: .stepfun,
+                        scope: scope,
+                        cookieHeader: "cached-access...cached-refresh",
+                        sourceLabel: "test")
+                },
+                handler: { request in
+                    let path = request.url?.path ?? ""
+                    if path.contains("RefreshToken") {
+                        throw URLError(.timedOut)
+                    }
+                    return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                })
+            if let backupTimeoutScope { CookieHeaderCache.clear(provider: .stepfun, scope: backupTimeoutScope) }
+            #expect(backupTimeout.alerts == 0)
+            #expect(backupTimeout.usage == nil)
+            #expect(backupTimeout.error != nil)
+            #expect(backupTimeout.requests.map { $0.url?.lastPathComponent ?? "" } == [
+                "QueryStepPlanRateLimit",
+                "RefreshToken",
+                "QueryStepPlanRateLimit",
+            ])
+
+            // 2. Cached quota 401 -> RefreshToken confirmed 401 -> backup quota 401 -> 1 alert
+            var backupConfirmedScope: CookieHeaderCache.Scope?
+            let backupConfirmed401 = try await self.runRefresh(
+                provider: .stepfun,
+                env: ["STEPFUN_TOKEN": "backup-access...backup-refresh"],
+                configureSettings: {
+                    $0.stepfunCookieSource = .auto
+                    let scope = $0.stepfunSettingsSnapshot(tokenOverride: nil).cacheScope
+                    backupConfirmedScope = scope
+                    CookieHeaderCache.store(
+                        provider: .stepfun,
+                        scope: scope,
+                        cookieHeader: "cached-access...cached-refresh",
+                        sourceLabel: "test")
+                },
+                handler: { request in
+                    Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                })
+            if let backupConfirmedScope { CookieHeaderCache.clear(provider: .stepfun, scope: backupConfirmedScope) }
+            #expect(backupConfirmed401.alerts == 1)
+            #expect(backupConfirmed401.usage == nil)
+            #expect(backupConfirmed401.error != nil)
+            #expect(backupConfirmed401.requests.map { $0.url?.lastPathComponent ?? "" } == [
+                "QueryStepPlanRateLimit",
+                "RefreshToken",
+                "QueryStepPlanRateLimit",
+            ])
+        }
     }
 }
 

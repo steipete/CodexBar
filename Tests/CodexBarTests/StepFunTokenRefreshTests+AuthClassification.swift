@@ -352,6 +352,107 @@ extension StepFunTokenRefreshTests {
         }
     }
 
+    @Test
+    func `cached token refresh timeout survives backup env token 401 while confirmed refresh 401 stays auth`()
+        async throws
+    {
+        try await KeychainCacheStore.withServiceOverrideForTesting(
+            "stepfun-refresh-backup-tests-\(UUID().uuidString)",
+            operation: {
+                let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                defer { try? FileManager.default.removeItem(at: base) }
+                try await CookieHeaderCache.withLegacyBaseURLOverrideForTesting(base) {
+                    try await KeychainCacheStore.withImplicitTestStoreForTesting {
+                        let settings = ProviderSettingsSnapshot.make(
+                            stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(cookieSource: .auto))
+                        let scope = settings.stepfun?.cacheScope
+                        defer { CookieHeaderCache.clear(provider: .stepfun, scope: scope) }
+
+                        // 1. Cached quota 401 -> RefreshToken timeout -> env backup quota 401 -> surfaces timeout.
+                        CookieHeaderCache.store(
+                            provider: .stepfun,
+                            scope: scope,
+                            cookieHeader: "cached-access...cached-refresh",
+                            sourceLabel: "test")
+                        try await self.withStubProtocol { recorder in
+                            StepFunStubURLProtocol.handler = { request in
+                                let path = request.url?.path ?? ""
+                                if path.contains("QueryStepPlanRateLimit") {
+                                    _ = recorder.recordUsageCall()
+                                    return Self.jsonResponse(
+                                        for: request, statusCode: 401, body: #"{"error":"unauthorized"}"#)
+                                }
+                                if path.contains("RefreshToken") {
+                                    recorder.recordRefreshCall()
+                                    throw URLError(.timedOut)
+                                }
+                                return Self.jsonResponse(
+                                    for: request,
+                                    statusCode: 404,
+                                    body: #"{"error":"unexpected"}"#)
+                            }
+
+                            let context = self.makeContext(
+                                settings: settings,
+                                env: ["STEPFUN_TOKEN": "backup-access...backup-refresh"])
+                            do {
+                                _ = try await StepFunWebFetchStrategy().fetch(context)
+                                Issue.record("Expected RefreshToken timeout to propagate")
+                            } catch {
+                                #expect(!ProviderCredentialFailure.isAuthenticationFailure(error))
+                                let urlError = try #require(error as? URLError)
+                                #expect(urlError.code == .timedOut)
+                            }
+                            #expect(recorder.usageCallCount == 2)
+                            #expect(recorder.refreshCallCount == 1)
+                        }
+
+                        // 2. Cached quota 401 -> RefreshToken confirmed 401 -> env backup quota 401 -> auth expired.
+                        CookieHeaderCache.store(
+                            provider: .stepfun,
+                            scope: scope,
+                            cookieHeader: "cached-access...cached-refresh",
+                            sourceLabel: "test")
+                        try await self.withStubProtocol { recorder in
+                            StepFunStubURLProtocol.handler = { request in
+                                let path = request.url?.path ?? ""
+                                if path.contains("QueryStepPlanRateLimit") {
+                                    _ = recorder.recordUsageCall()
+                                    return Self.jsonResponse(
+                                        for: request, statusCode: 401, body: #"{"error":"unauthorized"}"#)
+                                }
+                                if path.contains("RefreshToken") {
+                                    recorder.recordRefreshCall()
+                                    return Self.jsonResponse(
+                                        for: request, statusCode: 401, body: #"{"error":"unauthorized"}"#)
+                                }
+                                return Self.jsonResponse(
+                                    for: request,
+                                    statusCode: 404,
+                                    body: #"{"error":"unexpected"}"#)
+                            }
+
+                            let context = self.makeContext(
+                                settings: settings,
+                                env: ["STEPFUN_TOKEN": "backup-access...backup-refresh"])
+                            do {
+                                _ = try await StepFunWebFetchStrategy().fetch(context)
+                                Issue.record("Expected authenticationExpired after confirmed refresh and backup 401")
+                            } catch let error as ProviderFetchClassifiedError {
+                                #expect(error.kind == .authenticationExpired)
+                                #expect(ProviderCredentialFailure.isAuthenticationFailure(error))
+                            } catch {
+                                Issue
+                                    .record("Expected ProviderFetchClassifiedError.authenticationExpired, got \(error)")
+                            }
+                            #expect(recorder.usageCallCount == 2)
+                            #expect(recorder.refreshCallCount == 1)
+                        }
+                    }
+                }
+            })
+    }
+
     nonisolated static func passwordFlowHandler(
         includeIngress: Bool = true,
         signIn: (@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))? = nil,

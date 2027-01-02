@@ -304,7 +304,7 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
             "Refresh the StepFun credentials and try again."
         }
         if self.isExplicitCredentialRejection(lastFailure) {
-            if let refreshTransientError, retry == nil {
+            if let refreshTransientError, retry == nil || retry?.source == .environmentToken {
                 throw refreshTransientError
             }
             throw ProviderFetchClassifiedError(
