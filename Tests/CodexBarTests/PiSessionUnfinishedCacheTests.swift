@@ -994,6 +994,247 @@ extension PiSessionUnfinishedCacheTests {
         #expect(loaded[path] == usage)
     }
 
+    @Test
+    func `in-flight ordinary scan revalidates reused unfinished row before publishing complete cache`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let calendar = try Self.utcCalendar()
+        let day = try #require(ISO8601DateFormatter().date(from: "2026-09-19T12:00:00Z"))
+        let stableMtime = Date(timeIntervalSince1970: floor(day.timeIntervalSince1970))
+        let originalContent = try env.jsonl([Self.entry(env: env, day: day, id: "turn-1", input: 10, output: 0)])
+        let malformedPrefix = "{\"type\":\"message\",\"broken\":\""
+        let paddingCount = originalContent.utf8.count - malformedPrefix.utf8.count - 1
+        #expect(paddingCount > 0)
+        let malformedContent = malformedPrefix + String(repeating: "x", count: paddingCount) + "\n"
+        #expect(malformedContent.utf8.count == originalContent.utf8.count)
+
+        let fileA = try env.writePiSessionFile(relativePath: "a-readable.jsonl", contents: originalContent)
+        let fileB = try env.writePiSessionFile(relativePath: "b-damaged.jsonl", contents: "{broken\n")
+        try FileManager.default.setAttributes([.modificationDate: stableMtime], ofItemAtPath: fileA.path)
+        try FileManager.default.setAttributes([.modificationDate: stableMtime], ofItemAtPath: fileB.path)
+
+        let options = try Self.fixedRootOptions(env: env, calendar: calendar)
+        let first = try Self.countedScan(
+            provider: .pi, since: day, until: day, now: day.addingTimeInterval(1), options: options)
+        #expect(!first.result.isComplete)
+        #expect(first.parses == 2)
+
+        // Repair B so the next ordinary scan reuses A from unfinished cache and pauses while parsing B.
+        try env.jsonl([Self.entry(env: env, day: day, id: "turn-2", input: 20, output: 0)])
+            .write(to: fileB, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: stableMtime], ofItemAtPath: fileB.path)
+
+        let enteredBParse = DispatchSemaphore(value: 0)
+        let allowResume = DispatchSemaphore(value: 0)
+        let scan2Finished = DispatchSemaphore(value: 0)
+        final class ScanResultBox: @unchecked Sendable {
+            private let lock = NSLock()
+            var value: PiSessionCostScanner.DailyReportResult?
+
+            func set(_ newValue: PiSessionCostScanner.DailyReportResult?) {
+                self.lock.lock()
+                self.value = newValue
+                self.lock.unlock()
+            }
+
+            func get() -> PiSessionCostScanner.DailyReportResult? {
+                self.lock.lock()
+                defer { self.lock.unlock() }
+                return self.value
+            }
+        }
+        let resultBox = ScanResultBox()
+
+        DispatchQueue.global().async {
+            let observer: @Sendable () -> Void = {
+                enteredBParse.signal()
+                allowResume.wait()
+            }
+            let result = try? PiSessionCostScanner.$sessionParseObserverForTesting.withValue(observer) {
+                try PiSessionCostScanner.loadDailyReportResultCancellable(
+                    provider: .pi,
+                    since: day,
+                    until: day,
+                    now: day.addingTimeInterval(2),
+                    options: options,
+                    checkCancellation: nil)
+            }
+            resultBox.set(result)
+            scan2Finished.signal()
+        }
+
+        #expect(enteredBParse.wait(timeout: .now() + 10) == .success)
+
+        // Rewrite A in place to same-inode/same-size/same-mtime malformed JSON and run forced reread.
+        try malformedContent.write(to: fileA, atomically: false, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: stableMtime], ofItemAtPath: fileA.path)
+        var forced = options
+        forced.forceRescan = true
+        let forcedScan = try Self.countedScan(
+            provider: .pi, since: day, until: day, now: day.addingTimeInterval(3), options: forced)
+        #expect(!forcedScan.result.isComplete)
+
+        allowResume.signal()
+        #expect(scan2Finished.wait(timeout: .now() + 10) == .success)
+
+        let finalResult = resultBox.get()
+        #expect(finalResult?.isComplete == false)
+        #expect(!FileManager.default.fileExists(
+            atPath: PiSessionCostCacheIO.cacheFileURL(cacheRoot: env.cacheRoot).path))
+    }
+
+    @Test
+    func `complete cache save serializes with unfinished cache lock`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let calendar = try Self.utcCalendar()
+        let pricingKey = "serialized-save-v1"
+        let recentURL = try env.writePiSessionFile(relativePath: "a-recent.jsonl", contents: "{\"a\":1}\n")
+        let oldURL = try env.writePiSessionFile(relativePath: "b-old.jsonl", contents: "{\"b\":2}\n")
+        let recentPath = recentURL.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
+        let oldPath = oldURL.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
+        let recentUsage = PiSessionFileUsage(mtimeUnixMs: 1000, size: 8, parsedBytes: 8, fileIdentity: "1:1")
+        let oldUsage = PiSessionFileUsage(mtimeUnixMs: 900, size: 8, parsedBytes: 8, fileIdentity: "1:2")
+        let recentDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: recentPath))
+        let oldDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: oldPath))
+
+        PiSessionCostCacheIO.updateUnfinishedFiles(
+            newlyParsed: [
+                recentPath: .init(usage: recentUsage, contentSHA256: recentDigest),
+                oldPath: .init(usage: oldUsage, contentSHA256: oldDigest),
+            ],
+            pricingKey: pricingKey,
+            cacheRoot: env.cacheRoot,
+            calendar: calendar)
+
+        var wideCache = PiSessionCostCache()
+        wideCache.pricingKey = pricingKey
+        wideCache.files = [recentPath: recentUsage, oldPath: oldUsage]
+        let wideCacheSnapshot = wideCache
+
+        var narrowCache = PiSessionCostCache()
+        narrowCache.pricingKey = pricingKey
+        narrowCache.files = [recentPath: recentUsage]
+        let narrowCacheSnapshot = narrowCache
+
+        // Verify saveCompleteAndPruneUnfinished holds the lock across complete write and prune so an
+        // overlapping narrower complete save cannot interleave between them.
+        let pausedAfterWrite = DispatchSemaphore(value: 0)
+        let allowPrune = DispatchSemaphore(value: 0)
+        let wideDone = DispatchSemaphore(value: 0)
+        let narrowSaveDone = DispatchSemaphore(value: 0)
+
+        DispatchQueue.global().async {
+            let hook: @Sendable () -> Void = {
+                pausedAfterWrite.signal()
+                allowPrune.wait()
+            }
+            let outcome = PiSessionCostCacheIO.$afterCompleteSaveBeforePruneForTesting.withValue(hook) {
+                PiSessionCostCacheIO.saveCompleteAndPruneUnfinished(
+                    cache: wideCacheSnapshot,
+                    reusedUnfinished: [:],
+                    pricingKey: pricingKey,
+                    cacheRoot: env.cacheRoot,
+                    calendar: calendar)
+            }
+            #expect(outcome == .saved)
+            wideDone.signal()
+        }
+
+        #expect(pausedAfterWrite.wait(timeout: .now() + 10) == .success)
+
+        DispatchQueue.global().async {
+            _ = PiSessionCostCacheIO.save(cache: narrowCacheSnapshot, cacheRoot: env.cacheRoot, calendar: calendar)
+            narrowSaveDone.signal()
+        }
+
+        #expect(narrowSaveDone.wait(timeout: .now() + 0.15) == .timedOut)
+        #expect(PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot).files.count == 2)
+
+        allowPrune.signal()
+        #expect(wideDone.wait(timeout: .now() + 5) == .success)
+        #expect(narrowSaveDone.wait(timeout: .now() + 5) == .success)
+        #expect(!FileManager.default.fileExists(
+            atPath: PiSessionCostCacheIO.unfinishedScanURL(cacheRoot: env.cacheRoot).path))
+        #expect(PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot).files.keys.sorted() == [recentPath])
+    }
+
+    @Test
+    func `rejected incoming rows from old pricing key preserve newer pricing unfinished cache`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let calendar = try Self.utcCalendar()
+        let oldPricingKey = "pricing-p1"
+        let newPricingKey = "pricing-p2"
+        let url = try env.writePiSessionFile(relativePath: "session.jsonl", contents: "{\"a\":1}\n")
+        let path = url.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
+        let staleDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: path))
+        let staleUsage = PiSessionFileUsage(mtimeUnixMs: 1000, size: 8, parsedBytes: 8, fileIdentity: "1:1")
+
+        // File changes on disk and newer pricing P2 persists a valid unfinished entry.
+        try "{\"a\":2}\n".write(to: url, atomically: false, encoding: .utf8)
+        let currentDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: path))
+        let currentUsage = PiSessionFileUsage(mtimeUnixMs: 2000, size: 8, parsedBytes: 8, fileIdentity: "1:1")
+        PiSessionCostCacheIO.updateUnfinishedFiles(
+            newlyParsed: [path: .init(usage: currentUsage, contentSHA256: currentDigest)],
+            pricingKey: newPricingKey,
+            cacheRoot: env.cacheRoot,
+            calendar: calendar)
+
+        // Old pricing P1 submits a non-empty candidate that fails disk digest verification.
+        PiSessionCostCacheIO.updateUnfinishedFiles(
+            newlyParsed: [path: .init(usage: staleUsage, contentSHA256: staleDigest)],
+            pricingKey: oldPricingKey,
+            cacheRoot: env.cacheRoot,
+            calendar: calendar)
+
+        let unfinishedURL = PiSessionCostCacheIO.unfinishedScanURL(cacheRoot: env.cacheRoot)
+        #expect(FileManager.default.fileExists(atPath: unfinishedURL.path))
+        let loaded = PiSessionCostCacheIO.loadUnfinishedFiles(
+            pricingKey: newPricingKey, cacheRoot: env.cacheRoot, calendar: calendar)
+        #expect(loaded[path] == currentUsage)
+    }
+
+    @Test
+    func `narrow window preserves deduplicated totals for cross-day duplicate id`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let calendar = try Self.utcCalendar()
+        let today = try #require(ISO8601DateFormatter().date(from: "2026-09-19T12:00:00Z"))
+        func offset(_ days: Int) -> Date { calendar.date(byAdding: .day, value: days, to: today)! }
+
+        let dedupURL = try env.writePiSessionFile(
+            relativePath: "a-dedup.jsonl",
+            contents: env.jsonl([
+                ["type": "session", "id": "session-cross-day-dup"],
+                Self.entry(env: env, day: offset(-5), id: "dup-1", input: 10, output: 0),
+                Self.entry(env: env, day: offset(-90), id: "dup-1", input: 50, output: 0),
+            ]))
+        let damagedURL = try env.writePiSessionFile(relativePath: "b-old-damaged.jsonl", contents: "{broken\n")
+        try FileManager.default.setAttributes([.modificationDate: offset(-5)], ofItemAtPath: dedupURL.path)
+        try FileManager.default.setAttributes([.modificationDate: offset(-90)], ofItemAtPath: damagedURL.path)
+
+        let options = try Self.fixedRootOptions(env: env, calendar: calendar)
+        // Incomplete 365-day scan saves a-dedup.jsonl with the 90-day record winning for dup-1.
+        let wide = try Self.countedScan(
+            provider: .pi, since: offset(-364), until: today, now: today, options: options)
+        #expect(!wide.result.isComplete)
+        #expect(wide.parses == 2)
+
+        // 30-day scan must cold-parse a-dedup.jsonl and report 10 tokens (matching cold 30-day parse, not 0).
+        let short = try Self.countedScan(
+            provider: .pi, since: offset(-29), until: today, now: today, options: options)
+        #expect(short.result.isComplete)
+        #expect(short.parses == 1)
+        #expect(short.result.report.summary?.totalTokens == 10)
+
+        // Repeat 365-day scan still reuses the 365-day unfinished row for a-dedup.jsonl without reparsing it.
+        let wideAgain = try Self.countedScan(
+            provider: .pi, since: offset(-364), until: today, now: today, options: options)
+        #expect(!wideAgain.result.isComplete)
+        #expect(wideAgain.parses == 1)
+    }
+
     private static func utcCalendar() throws -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
