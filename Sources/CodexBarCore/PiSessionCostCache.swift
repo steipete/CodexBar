@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(CryptoKit)
+import CryptoKit
+#else
+import Crypto
+#endif
 
 enum PiSessionCostCacheIO {
     /// Artifact schema version. Pricing changes are tracked separately by `pricingKey`.
@@ -55,6 +60,11 @@ enum PiSessionCostCacheIO {
         return self.write(cache, to: self.cacheFileURL(cacheRoot: cacheRoot))
     }
 
+    struct UnfinishedFileEntry: Codable, Equatable {
+        var usage: PiSessionFileUsage
+        var contentSHA256: String
+    }
+
     /// Files parsed by scans that did not finish (for example because a retained session folder is missing or a
     /// transcript is damaged). The main cache holds only complete scans, so these live beside it and remain valid
     /// only for one pricing key and time zone.
@@ -62,7 +72,50 @@ enum PiSessionCostCacheIO {
         var version: Int
         var pricingKey: String
         var timeZoneIdentifier: String
-        var files: [String: PiSessionFileUsage]
+        var files: [String: UnfinishedFileEntry]
+    }
+
+    struct ParsedContentHasher {
+        private var hasher = SHA256()
+
+        mutating func update(line: CostUsageJsonl.Line) {
+            guard !line.bytes.isEmpty else { return }
+            self.hasher.update(data: line.bytes)
+            var separator: UInt8 = 0x0A
+            withUnsafeBytes(of: &separator) { self.hasher.update(bufferPointer: $0) }
+        }
+
+        func finalizeHex() -> String {
+            self.hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        }
+    }
+
+    static func fileContentSHA256(
+        atPath path: String,
+        maxLineBytes: Int = PiSessionCostScanner.maxLineBytes) -> String?
+    {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
+              let expectedSize = (attrs[.size] as? NSNumber)?.int64Value,
+              expectedSize >= 0
+        else { return nil }
+        var hasher = ParsedContentHasher()
+        var sawTruncatedLine = false
+        guard let committedOffset = try? CostUsageJsonl.scan(
+            fileURL: URL(fileURLWithPath: path),
+            offset: 0,
+            maxLineBytes: maxLineBytes,
+            prefixBytes: maxLineBytes,
+            onLine: { line in
+                if line.wasTruncated {
+                    sawTruncatedLine = true
+                    return
+                }
+                hasher.update(line: line)
+            }),
+            !sawTruncatedLine,
+            committedOffset == expectedSize
+        else { return nil }
+        return hasher.finalizeHex()
     }
 
     static func unfinishedScanURL(cacheRoot: URL? = nil) -> URL {
@@ -83,24 +136,25 @@ enum PiSessionCostCacheIO {
     }
 
     static func updateUnfinishedFiles(
-        newlyParsed: [String: PiSessionFileUsage],
+        newlyParsed: [String: UnfinishedFileEntry],
         invalidatedPaths: Set<String> = [],
-        completeFiles: [String: PiSessionFileUsage]?,
+        pruneAgainstCompleteCache: Bool = false,
         pricingKey: String,
         cacheRoot: URL? = nil,
         calendar: Calendar = .current,
         fileMatchesCurrentDisk: (String, PiSessionFileUsage) -> Bool = { path, _ in
             FileManager.default.fileExists(atPath: path)
-        })
+        },
+        currentDiskContentSHA256: (String) -> String? = { Self.fileContentSHA256(atPath: $0) })
     {
         let url = self.unfinishedScanURL(cacheRoot: cacheRoot)
         let auxiliaryExists = FileManager.default.fileExists(atPath: url.path)
-        let validIncoming: [String: PiSessionFileUsage]
-        if completeFiles != nil {
+        let validIncoming: [String: UnfinishedFileEntry]
+        if pruneAgainstCompleteCache {
             guard auxiliaryExists else { return }
             validIncoming = [:]
         } else {
-            validIncoming = newlyParsed.filter(\.value.isFullyParsed)
+            validIncoming = newlyParsed.filter(\.value.usage.isFullyParsed)
             guard !validIncoming.isEmpty || (!invalidatedPaths.isEmpty && auxiliaryExists) else { return }
         }
 
@@ -109,49 +163,80 @@ enum PiSessionCostCacheIO {
         // so concurrent Claude/Codex refreshes cannot overwrite each other's reusable entries.
         try? PrivateFileWriteLock.withLock(for: url) {
             let existingScan = self.decodeUnfinishedScan(from: url)
+            let hasDifferentContext = existingScan.map {
+                $0.version == Self.artifactVersion
+                    && ($0.pricingKey != pricingKey || $0.timeZoneIdentifier != timeZoneIdentifier)
+            } ?? false
+            // Never let a complete-scan prune or invalidation from a stale pricing/timezone context
+            // delete or overwrite a valid unfinished cache belonging to another context.
+            if hasDifferentContext, validIncoming.isEmpty {
+                return
+            }
             let hasMatchingHeader = existingScan.map {
                 $0.version == Self.artifactVersion
                     && $0.pricingKey == pricingKey
                     && $0.timeZoneIdentifier == timeZoneIdentifier
             } ?? false
             var merged = hasMatchingHeader
-                ? (existingScan?.files.filter(\.value.isFullyParsed) ?? [:])
+                ? (existingScan?.files.filter(\.value.usage.isFullyParsed) ?? [:])
                 : [:]
+
+            var diskSHA256ByPath: [String: String?] = [:]
+            func diskSHA256(for path: String) -> String? {
+                if let cached = diskSHA256ByPath[path] {
+                    return cached
+                }
+                let digest = currentDiskContentSHA256(path)
+                diskSHA256ByPath[path] = digest
+                return digest
+            }
+            func entryMatchesCurrentDisk(_ path: String, _ entry: UnfinishedFileEntry) -> Bool {
+                fileMatchesCurrentDisk(path, entry.usage) && diskSHA256(for: path) == entry.contentSHA256
+            }
 
             for path in invalidatedPaths {
                 merged.removeValue(forKey: path)
             }
 
             for (path, incoming) in validIncoming {
-                guard fileMatchesCurrentDisk(path, incoming) else {
-                    if let existing = merged[path], !fileMatchesCurrentDisk(path, existing) {
+                guard entryMatchesCurrentDisk(path, incoming) else {
+                    if let existing = merged[path], !entryMatchesCurrentDisk(path, existing) {
                         merged.removeValue(forKey: path)
                     }
                     continue
                 }
+                // Preserve wider window coverage only when both rows describe the exact same parsed revision.
                 if let existing = merged[path],
-                   existing.matchesSnapshot(of: incoming),
-                   existing.skippedDays.covers(incoming.skippedDays),
-                   !incoming.skippedDays.covers(existing.skippedDays)
+                   existing.contentSHA256 == incoming.contentSHA256,
+                   existing.usage.matchesSnapshot(of: incoming.usage),
+                   existing.usage.skippedDays.covers(incoming.usage.skippedDays),
+                   !incoming.usage.skippedDays.covers(existing.usage.skippedDays)
                 {
                     continue
                 }
                 merged[path] = incoming
             }
 
-            if let completeFiles {
+            if pruneAgainstCompleteCache {
+                guard let completeCache = self.loadCompatibleCompleteCache(
+                    cacheRoot: cacheRoot,
+                    pricingKey: pricingKey,
+                    timeZoneIdentifier: timeZoneIdentifier)
+                else {
+                    return
+                }
                 merged = merged.filter { path, entry in
-                    if let completed = completeFiles[path],
-                       completed.matchesSnapshot(of: entry),
-                       completed.skippedDays.covers(entry.skippedDays)
+                    if let completed = completeCache.files[path],
+                       completed.matchesSnapshot(of: entry.usage),
+                       completed.skippedDays.covers(entry.usage.skippedDays)
                     {
                         return false
                     }
-                    return fileMatchesCurrentDisk(path, entry)
+                    return fileMatchesCurrentDisk(path, entry.usage)
                 }
             } else {
                 merged = merged.filter { path, entry in
-                    fileMatchesCurrentDisk(path, entry)
+                    fileMatchesCurrentDisk(path, entry.usage)
                 }
             }
 
@@ -174,6 +259,21 @@ enum PiSessionCostCacheIO {
         }
     }
 
+    private static func loadCompatibleCompleteCache(
+        cacheRoot: URL?,
+        pricingKey: String,
+        timeZoneIdentifier: String) -> PiSessionCostCache?
+    {
+        let completeURL = self.cacheFileURL(cacheRoot: cacheRoot)
+        guard let data = try? Data(contentsOf: completeURL),
+              let cache = try? JSONDecoder().decode(PiSessionCostCache.self, from: data),
+              cache.version == Self.artifactVersion,
+              cache.pricingKey == pricingKey,
+              cache.timeZoneIdentifier == timeZoneIdentifier
+        else { return nil }
+        return cache
+    }
+
     private static func decodeUnfinishedScan(from url: URL) -> UnfinishedScan? {
         guard let data = try? Data(contentsOf: url),
               let scan = try? JSONDecoder().decode(UnfinishedScan.self, from: data)
@@ -191,7 +291,9 @@ enum PiSessionCostCacheIO {
               scan.pricingKey == pricingKey,
               scan.timeZoneIdentifier == timeZoneIdentifier
         else { return [:] }
-        return scan.files.filter(\.value.isFullyParsed)
+        return scan.files.compactMapValues { entry in
+            entry.usage.isFullyParsed ? entry.usage : nil
+        }
     }
 
     @discardableResult

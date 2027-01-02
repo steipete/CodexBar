@@ -103,10 +103,23 @@ enum PiSessionCostScanner {
         let checkCancellation: CostUsageScanner.CancellationCheck?
     }
 
+    private struct ScanUpdates {
+        var readFiles: [String: PiSessionFileUsage] = [:]
+        var readDigests: [String: String] = [:]
+        var invalidatedPaths: Set<String> = []
+
+        var unfinishedEntries: [String: PiSessionCostCacheIO.UnfinishedFileEntry] {
+            Dictionary(uniqueKeysWithValues: self.readFiles.compactMap { path, usage in
+                guard let digest = self.readDigests[path] else { return nil }
+                return (path, PiSessionCostCacheIO.UnfinishedFileEntry(usage: usage, contentSHA256: digest))
+            })
+        }
+    }
+
     static let costScale = 1_000_000_000.0
     /// Bump for Pi-only cost formula changes not represented by the parser or pricing fingerprints.
     private static let costFormulaVersion = 5
-    private static let maxLineBytes = 16 * 1024 * 1024
+    static let maxLineBytes = 16 * 1024 * 1024
     private static let sessionStartFilenameRegex = try? NSRegularExpression(
         pattern: "^(\\d{4}-\\d{2}-\\d{2})T(\\d{2})-(\\d{2})-(\\d{2})-(\\d{3})Z_")
 
@@ -204,8 +217,7 @@ enum PiSessionCostScanner {
         var scanIsComplete = roots.allSatisfy(\.resolutionIsComplete)
 
         var scanRange = self.keepingLongestPeriod(range, cache: cache)
-        var readFiles: [String: PiSessionFileUsage] = [:]
-        var invalidatedPaths: Set<String> = []
+        var scanUpdates = ScanUpdates()
 
         if shouldRefresh {
             let unfinishedFiles = PiSessionCostCacheIO.loadUnfinishedFiles(
@@ -217,8 +229,7 @@ enum PiSessionCostScanner {
                 return try self.scan(
                     roots: roots,
                     cache: &cache,
-                    readFiles: &readFiles,
-                    invalidatedPaths: &invalidatedPaths,
+                    updates: &scanUpdates,
                     context: ScanContext(
                         range: scanRange,
                         rereadSince: cachedReports == nil
@@ -248,7 +259,7 @@ enum PiSessionCostScanner {
             scanIsComplete = false
             reports = self.checkedReports(cache: cache, range: range)
         }
-        var completeFilesForUnfinished: [String: PiSessionFileUsage]?
+        var savedCompleteCache = false
         if shouldRefresh, scanIsComplete, reports != nil {
             cache.scanSinceKey = scanRange.scanSinceKey
             cache.scanUntilKey = scanRange.scanUntilKey
@@ -256,16 +267,15 @@ enum PiSessionCostScanner {
             cache.sessionRootsFingerprint = sessionRootsFingerprint
             cache.lastScanUnixMs = nowMs
             try checkCancellation?()
-            if PiSessionCostCacheIO.save(cache: cache, cacheRoot: options.cacheRoot, calendar: range.calendar) {
-                completeFilesForUnfinished = cache.files
-            }
+            savedCompleteCache = PiSessionCostCacheIO.save(
+                cache: cache, cacheRoot: options.cacheRoot, calendar: range.calendar)
         }
         if shouldRefresh {
             try checkCancellation?()
             PiSessionCostCacheIO.updateUnfinishedFiles(
-                newlyParsed: readFiles,
-                invalidatedPaths: invalidatedPaths,
-                completeFiles: completeFilesForUnfinished,
+                newlyParsed: scanUpdates.unfinishedEntries,
+                invalidatedPaths: scanUpdates.invalidatedPaths,
+                pruneAgainstCompleteCache: savedCompleteCache,
                 pricingKey: pricingContext.pricingKey,
                 cacheRoot: options.cacheRoot,
                 calendar: range.calendar,
@@ -330,8 +340,7 @@ enum PiSessionCostScanner {
     private static func scan(
         roots: [SessionRoot],
         cache: inout PiSessionCostCache,
-        readFiles: inout [String: PiSessionFileUsage],
-        invalidatedPaths: inout Set<String>,
+        updates: inout ScanUpdates,
         context: ScanContext) throws -> Bool
     {
         try context.checkCancellation?()
@@ -355,8 +364,7 @@ enum PiSessionCostScanner {
             let wasRead = try self.scanPiSessionFile(
                 fileURL: file,
                 cache: &cache,
-                readFiles: &readFiles,
-                invalidatedPaths: &invalidatedPaths,
+                updates: &updates,
                 context: context)
             isComplete = isComplete && wasRead
         }
@@ -733,8 +741,7 @@ enum PiSessionCostScanner {
     private static func scanPiSessionFile(
         fileURL: URL,
         cache: inout PiSessionCostCache,
-        readFiles: inout [String: PiSessionFileUsage],
-        invalidatedPaths: inout Set<String>,
+        updates: inout ScanUpdates,
         context: ScanContext)
         throws -> Bool
     {
@@ -742,7 +749,7 @@ enum PiSessionCostScanner {
         let path = fileURL.path
         guard let metadata = self.sessionFileMetadata(at: fileURL) else {
             if context.ignoreUnfinishedOnReread {
-                invalidatedPaths.insert(path)
+                updates.invalidatedPaths.insert(path)
             }
             return false
         }
@@ -755,7 +762,7 @@ enum PiSessionCostScanner {
         } == true
         let complete = isReread ? nil : cache.files[path]
         let unfinished = context.ignoreUnfinishedOnReread && isReread ? nil : context.unfinishedFiles[path]
-        let exactCandidates = [readFiles[path], complete, unfinished]
+        let exactCandidates = [updates.readFiles[path], complete, unfinished]
             .compactMap(\.self)
             .filter { !$0.skippedDays.isReached(by: context.range) }
         if let current = exactCandidates.first(where: metadata.matches) {
@@ -768,7 +775,7 @@ enum PiSessionCostScanner {
             size: metadata.size,
             parsedBytes: 0,
             fileIdentity: metadata.fileIdentity)
-        let growingCandidates = [readFiles[path], complete]
+        let growingCandidates = [updates.readFiles[path], complete]
             .compactMap(\.self)
             .filter { !$0.skippedDays.isReached(by: context.range) }
         let growing = growingCandidates.first { usage in
@@ -782,13 +789,18 @@ enum PiSessionCostScanner {
             self.sessionFileMetadata(at: fileURL) == metadata
         else {
             if isReread, context.ignoreUnfinishedOnReread {
-                invalidatedPaths.insert(path)
+                updates.invalidatedPaths.insert(path)
             }
             return false
         }
-        cache.files[path] = parsed
-        readFiles[path] = parsed
-        invalidatedPaths.remove(path)
+        cache.files[path] = parsed.usage
+        updates.readFiles[path] = parsed.usage
+        if let digest = parsed.contentSHA256 {
+            updates.readDigests[path] = digest
+        } else {
+            updates.readDigests.removeValue(forKey: path)
+        }
+        updates.invalidatedPaths.remove(path)
         return true
     }
 
@@ -796,7 +808,7 @@ enum PiSessionCostScanner {
         fileURL: URL,
         fileMetadata: SessionFileMetadata,
         continuing start: PiSessionFileUsage,
-        context: ScanContext) throws -> PiSessionFileUsage?
+        context: ScanContext) throws -> (usage: PiSessionFileUsage, contentSHA256: String?)?
     {
         self.sessionParseObserverForTesting?()
         let range = context.range
@@ -807,6 +819,7 @@ enum PiSessionCostScanner {
         var metadata = SessionMetadata(
             sessionID: start.sessionID, projectPath: start.projectPath, title: start.title)
         var isComplete = true
+        var contentHasher = start.parsedBytes == 0 ? PiSessionCostCacheIO.ParsedContentHasher() : nil
 
         func add(
             provider: UsageProvider,
@@ -849,6 +862,7 @@ enum PiSessionCostScanner {
                         isComplete = false
                         return
                     }
+                    contentHasher?.update(line: line)
                     autoreleasepool {
                         guard let objectValue = try? JSONSerialization.jsonObject(with: line.bytes),
                               let object = objectValue as? [String: Any]
@@ -939,7 +953,8 @@ enum PiSessionCostScanner {
         file.sessionID = metadata.sessionID
         file.projectPath = metadata.projectPath
         file.title = metadata.title
-        return file
+        let contentSHA256 = contentHasher?.finalizeHex()
+        return (file, contentSHA256)
     }
 
     private static func sessionIdentifier(from object: [String: Any]) -> String? {
