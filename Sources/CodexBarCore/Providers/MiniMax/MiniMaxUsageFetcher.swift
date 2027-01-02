@@ -20,97 +20,11 @@ public struct MiniMaxUsageFetcher: Sendable {
         let transport: any ProviderHTTPTransport
     }
 
-    private enum PermissionDeniedError: Error {
-        case forbidden
-    }
-
     private enum BillingAuthError: Error {
         case rejected(statusCode: Int)
     }
 
-    private struct TokenPlanPermissionFallbackError: Error {
-        let error: MiniMaxUsageError
-    }
-
     private struct NullDataCredentialRejectionError: Error {}
-    private struct PreservedLegacyOutageError: Error { let underlying: Error }
-
-    private static func isLegacyFallbackEligibleBaseResponse(_ data: Data) -> Bool {
-        guard let baseResponse = MiniMaxUsageParser.decodeBaseResponse(data: data),
-              let status = baseResponse.statusCode,
-              status != 0
-        else { return false }
-        if status == 403 {
-            return true
-        }
-        let lower = (baseResponse.statusMessage ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return lower.contains("cookie") || lower.contains("log in") || lower.contains("login")
-    }
-
-    private static func isLegacyEndpointOutage(_ error: Error) -> Bool {
-        if case .networkError = error as? MiniMaxUsageError {
-            return true
-        }
-        if case let .apiError(message) = error as? MiniMaxUsageError,
-           self.isTransientHTTPOutage(message)
-        {
-            return true
-        }
-        let nsError = error as NSError
-        return nsError.domain == NSURLErrorDomain && nsError.code != NSURLErrorCancelled
-    }
-
-    private static func isTransientHTTPOutage(_ message: String) -> Bool {
-        guard let code = self.httpStatusCode(from: message) else { return false }
-        return code == 408 || code == 429 || (500...599).contains(code)
-    }
-
-    private static func httpStatusCode(from message: String) -> Int? {
-        guard let range = message.range(of: #"HTTP\s+(\d{3})"#, options: .regularExpression) else {
-            return nil
-        }
-        let token = message[range].split(whereSeparator: \.isWhitespace).last
-        return token.flatMap { Int($0) }
-    }
-
-    private static func terminalPermissionDenial(classify: Bool) -> Error {
-        if classify {
-            return ProviderFetchClassifiedError(
-                kind: .permissionDenied,
-                message: "MiniMax denied access to Coding Plan usage (HTTP 403). " +
-                    "Check your Coding Plan access in your MiniMax account.")
-        }
-        return MiniMaxUsageError.invalidCredentials
-    }
-
-    private static func classifiedFallbackError(for error: Error) -> Error {
-        if error is PermissionDeniedError {
-            return self.terminalPermissionDenial(classify: true)
-        }
-        if let minimaxError = error as? MiniMaxUsageError {
-            return switch minimaxError {
-            case .networkError:
-                ProviderFetchClassifiedError(kind: .networkFailure, message: minimaxError.localizedDescription)
-            case .parseFailed:
-                ProviderFetchClassifiedError(kind: .parseFailure, message: minimaxError.localizedDescription)
-            case .apiError:
-                ProviderFetchClassifiedError(kind: .apiFailure, message: minimaxError.localizedDescription)
-            case .invalidCredentials:
-                minimaxError
-            }
-        }
-        if (error as NSError).domain == NSURLErrorDomain {
-            return ProviderFetchClassifiedError(kind: .networkFailure, message: error.localizedDescription)
-        }
-        return ProviderFetchClassifiedError(kind: .apiFailure, message: error.localizedDescription)
-    }
-
-    private static func responseConfirmsInvalidCredentials(_ data: Data) -> Bool {
-        guard let baseResponse = MiniMaxUsageParser.decodeBaseResponse(data: data) else {
-            return false
-        }
-        return MiniMaxUsageParser.isExplicitCredentialRejection(baseResponse)
-    }
 
     public static func fetchUsage(
         cookieHeader: String,
@@ -168,8 +82,8 @@ public struct MiniMaxUsageFetcher: Sendable {
                 context: context,
                 classifyPermissionDenial: classifyPermissionDenial,
                 now: now)
-        } catch is PermissionDeniedError {
-            throw self.terminalPermissionDenial(classify: classifyPermissionDenial)
+        } catch let permissionError as PermissionDeniedError {
+            throw self.terminalPermissionDenial(permissionError, classify: classifyPermissionDenial)
         }
     }
 
@@ -204,9 +118,14 @@ public struct MiniMaxUsageFetcher: Sendable {
                 context: context, groupID: groupID, now: now, classifyNullDataRejection: false)
                 .withPlanNameIfMissing(page.planName)
         } catch {
+            let isForbidden = if case .forbidden = error as? PermissionDeniedError {
+                true
+            } else {
+                false
+            }
             if self.isCancellationError(error) ||
                 error as? MiniMaxUsageError == .invalidCredentials ||
-                error is PermissionDeniedError ||
+                isForbidden ||
                 error is ProviderEndpointOverrideError
             {
                 throw error
@@ -258,6 +177,7 @@ public struct MiniMaxUsageFetcher: Sendable {
         } catch let firstError where region == .global && (
             firstError as? MiniMaxUsageError == .invalidCredentials ||
                 firstError is PermissionDeniedError ||
+                firstError is TokenPlanPermissionFallbackError ||
                 firstError is PreservedLegacyOutageError)
         {
             Self.log.debug("MiniMax API token rejected for global host, retrying China mainland host")
@@ -274,9 +194,15 @@ public struct MiniMaxUsageFetcher: Sendable {
                 let chinaConfirmedInvalid = chinaError as? MiniMaxUsageError == .invalidCredentials
                     || (chinaError as? any ProviderAuthenticationFailure)?.isAuthenticationFailure == true
                 if chinaConfirmedInvalid { throw chinaError }
+                if let tokenPlanError = firstError as? TokenPlanPermissionFallbackError {
+                    Self.log.debug("MiniMax China mainland retry failed, preserving global non-auth API error")
+                    throw classifyPermissionDenial
+                        ? self.classifiedFallbackError(for: tokenPlanError.error)
+                        : tokenPlanError.error
+                }
                 if firstError is PermissionDeniedError {
                     Self.log.debug("MiniMax China mainland retry failed, preserving global rejection")
-                    throw self.terminalPermissionDenial(classify: classifyPermissionDenial)
+                    throw self.terminalPermissionDenial(firstError, classify: classifyPermissionDenial)
                 }
                 if classifyPermissionDenial {
                     Self.log.debug("MiniMax China retry failed without credential rejection, preserving web fallback")
@@ -287,8 +213,12 @@ public struct MiniMaxUsageFetcher: Sendable {
             }
         } catch let legacyOutage as PreservedLegacyOutageError {
             throw self.classifiedFallbackError(for: legacyOutage.underlying)
-        } catch is PermissionDeniedError {
-            throw self.terminalPermissionDenial(classify: classifyPermissionDenial)
+        } catch let tokenPlanError as TokenPlanPermissionFallbackError {
+            throw classifyPermissionDenial
+                ? self.classifiedFallbackError(for: tokenPlanError.error)
+                : tokenPlanError.error
+        } catch let permissionError as PermissionDeniedError {
+            throw self.terminalPermissionDenial(permissionError, classify: classifyPermissionDenial)
         }
     }
 
@@ -309,9 +239,8 @@ public struct MiniMaxUsageFetcher: Sendable {
         } catch let rawFirstError {
             let canRetryLegacy = rawFirstError is TokenPlanPermissionFallbackError
                 || self.shouldTryNextEndpoint(after: rawFirstError, retryRejectedCredentials: true)
-            let firstError = (rawFirstError as? TokenPlanPermissionFallbackError)?.error ?? rawFirstError
             guard canRetryLegacy else {
-                throw firstError
+                throw rawFirstError
             }
             Self.log.debug("MiniMax token-plan API failed, trying legacy coding-plan endpoint")
             do {
@@ -319,9 +248,11 @@ public struct MiniMaxUsageFetcher: Sendable {
                     apiToken: apiToken, remainsURL: region.apiRemainsURL, now: now, transport: transport)
             } catch {
                 // Keep the official rejection for web fallback, but never mask cancellation or unknown errors.
-                if firstError as? MiniMaxUsageError == .invalidCredentials || firstError is PermissionDeniedError,
-                   error is MiniMaxUsageError || error is PermissionDeniedError || self
-                       .shouldTryNextEndpoint(after: error)
+                if rawFirstError as? MiniMaxUsageError == .invalidCredentials
+                    || rawFirstError is PermissionDeniedError
+                    || rawFirstError is TokenPlanPermissionFallbackError,
+                    error is MiniMaxUsageError || error is PermissionDeniedError || self
+                        .shouldTryNextEndpoint(after: error)
                 {
                     if error as? MiniMaxUsageError == .invalidCredentials {
                         throw error
@@ -329,7 +260,7 @@ public struct MiniMaxUsageFetcher: Sendable {
                     if preserveLegacyOutage, self.isLegacyEndpointOutage(error) {
                         throw PreservedLegacyOutageError(underlying: error)
                     }
-                    throw firstError
+                    throw rawFirstError
                 }
                 throw error
             }
@@ -355,6 +286,9 @@ public struct MiniMaxUsageFetcher: Sendable {
         do {
             return try self.parseRemainsResponse(response.data, now: now)
         } catch let error as MiniMaxUsageError {
+            if case .apiError = error, self.isPlanPermissionBaseResponse(response.data) {
+                throw PermissionDeniedError.planEnvelope(error)
+            }
             if allowLegacyFallbackOnPermissionEnvelope,
                case .apiError = error,
                self.isLegacyFallbackEligibleBaseResponse(response.data)
@@ -501,10 +435,17 @@ public struct MiniMaxUsageFetcher: Sendable {
         if let contentType = response.response.value(forHTTPHeaderField: "Content-Type"),
            contentType.lowercased().contains("application/json")
         {
-            return try self.parseRemainsResponse(
-                response.data,
-                now: now,
-                deferNullDataCredentialRejection: true)
+            do {
+                return try self.parseRemainsResponse(
+                    response.data,
+                    now: now,
+                    deferNullDataCredentialRejection: true)
+            } catch let error as MiniMaxUsageError {
+                if case .apiError = error, self.isPlanPermissionBaseResponse(response.data) {
+                    throw PermissionDeniedError.planEnvelope(error)
+                }
+                throw error
+            }
         }
 
         let html = String(data: response.data, encoding: .utf8) ?? ""

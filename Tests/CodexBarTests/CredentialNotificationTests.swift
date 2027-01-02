@@ -1281,6 +1281,134 @@ extension CredentialNotificationTests.RefreshIntegrationTests {
     }
 
     @Test
+    func `MiniMax refresh keeps China retry and browser recovery on HTTP 200 decodable plan denials`() async throws {
+        let planDenialBody = Data("""
+        {"base_resp":{"status_code":403,\
+        "status_msg":"Cookie-authenticated accounts cannot access this Coding Plan"},"data":{}}
+        """.utf8)
+        try await self.withIsolatedCookieCache {
+            defer { CookieHeaderCache.clear(provider: .minimax) }
+
+            // 1. Default Global API plan denial -> Global legacy 404 -> China 200 quota -> quota, 0 alerts.
+            let chinaRecovered = try await self.runRefresh(
+                provider: .minimax,
+                configureSettings: {
+                    $0.minimaxAPIRegion = .global
+                    $0.minimaxAPIToken = "sk-cp-fixture"
+                    $0.minimaxCookieSource = .off
+                },
+                handler: { request in
+                    if request.url?.host == "api.minimax.io" {
+                        if request.url?.path == "/v1/token_plan/remains" {
+                            return Self.httpResponse(for: request, statusCode: 200, body: planDenialBody)
+                        }
+                        return Self.httpResponse(for: request, statusCode: 404, body: Data("{}".utf8))
+                    }
+                    return Self.httpResponse(
+                        for: request,
+                        statusCode: 200,
+                        body: Data(Self.miniMaxQuotaJSON.utf8))
+                })
+            #expect(chinaRecovered.alerts == 0)
+            #expect(chinaRecovered.usage?.primary != nil)
+            #expect(chinaRecovered.error == nil)
+            #expect(chinaRecovered.requests.map { "\($0.url?.host ?? "")\($0.url?.path ?? "")" } == [
+                "api.minimax.io/v1/token_plan/remains",
+                "api.minimax.io/v1/api/openplatform/coding_plan/remains",
+                "api.minimaxi.com/v1/token_plan/remains",
+            ])
+
+            // 2. Global plan denial + legacy 404 + China plan denial + China legacy 404 -> non-auth, 0 alerts.
+            let chinaExhausted = try await self.runRefresh(
+                provider: .minimax,
+                configureSettings: {
+                    $0.minimaxAPIRegion = .global
+                    $0.minimaxAPIToken = "sk-cp-fixture"
+                    $0.minimaxCookieSource = .off
+                },
+                handler: { request in
+                    if request.url?.path == "/v1/token_plan/remains" {
+                        return Self.httpResponse(for: request, statusCode: 200, body: planDenialBody)
+                    }
+                    return Self.httpResponse(for: request, statusCode: 404, body: Data("{}".utf8))
+                })
+            #expect(chinaExhausted.alerts == 0)
+            #expect(chinaExhausted.usage == nil)
+            #expect(chinaExhausted.error?.contains("Coding Plan") == true)
+            #expect(chinaExhausted.requests.map { "\($0.url?.host ?? "")\($0.url?.path ?? "")" } == [
+                "api.minimax.io/v1/token_plan/remains",
+                "api.minimax.io/v1/api/openplatform/coding_plan/remains",
+                "api.minimaxi.com/v1/token_plan/remains",
+                "api.minimaxi.com/v1/api/openplatform/coding_plan/remains",
+            ])
+
+            // 3. Cached web session HTTP 200 decodable plan denial with bearer -> cookie-only retry succeeds, 0 alerts.
+            CookieHeaderCache.store(
+                provider: .minimax,
+                cookieHeader: "HERTZ-SESSION=stale-bearer",
+                sourceLabel: "Safari")
+            let cookieRetryRecovered = try await self.runRefresh(
+                provider: .minimax,
+                configureSettings: {
+                    $0.minimaxAPIRegion = .global
+                    $0.minimaxCookieSource = .auto
+                },
+                handler: { request in
+                    let path = request.url?.path ?? ""
+                    if path.contains("coding-plan") || path.contains("coding_plan") {
+                        if request.value(forHTTPHeaderField: "Authorization") == "Bearer stale-bearer" {
+                            return Self.httpResponse(for: request, statusCode: 200, body: planDenialBody)
+                        }
+                        return Self.httpResponse(
+                            for: request,
+                            statusCode: 200,
+                            body: Data(Self.miniMaxQuotaJSON.utf8))
+                    }
+                    return Self.httpResponse(
+                        for: request,
+                        statusCode: 200,
+                        body: Data(#"{"base_resp":{"status_code":0},"total_cnt":0,"charge_records":[]}"#.utf8))
+                })
+            #expect(cookieRetryRecovered.alerts == 0)
+            #expect(cookieRetryRecovered.usage?.primary != nil)
+            #expect(cookieRetryRecovered.error == nil)
+            let quotaAuthHeaders = cookieRetryRecovered.requests
+                .filter {
+                    let path = $0.url?.path ?? ""
+                    return path.contains("coding-plan") || path.contains("coding_plan")
+                }
+                .map { $0.value(forHTTPHeaderField: "Authorization") }
+            #expect(quotaAuthHeaders == ["Bearer stale-bearer", nil, nil])
+
+            // 4. Cached web session HTTP 200 decodable plan denial on all attempts -> non-auth, 0 alerts.
+            CookieHeaderCache.store(
+                provider: .minimax,
+                cookieHeader: "HERTZ-SESSION=denied-everywhere",
+                sourceLabel: "Safari")
+            let cookieRetryExhausted = try await self.runRefresh(
+                provider: .minimax,
+                configureSettings: {
+                    $0.minimaxAPIRegion = .global
+                    $0.minimaxCookieSource = .auto
+                },
+                handler: { request in
+                    Self.httpResponse(for: request, statusCode: 200, body: planDenialBody)
+                })
+            #expect(cookieRetryExhausted.alerts == 0)
+            #expect(cookieRetryExhausted.usage == nil)
+            #expect(cookieRetryExhausted.error?.contains("Coding Plan") == true)
+            let exhaustedQuotaAuthHeaders = cookieRetryExhausted.requests
+                .filter {
+                    let path = $0.url?.path ?? ""
+                    return path.contains("coding-plan") || path.contains("coding_plan")
+                }
+                .map { $0.value(forHTTPHeaderField: "Authorization") }
+            #expect(exhaustedQuotaAuthHeaders.contains("Bearer denied-everywhere"))
+            #expect(exhaustedQuotaAuthHeaders.contains(nil))
+        }
+    }
+
+    @Test
     func `StepFun refresh preserves refresh outage after env backup token 401`() async throws {
         try await self.withIsolatedCookieCache {
             // 1. Cached quota 401 -> RefreshToken timeout -> backup quota 401 -> 0 alerts
