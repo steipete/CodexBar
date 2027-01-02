@@ -29,6 +29,10 @@ struct PiSessionCostCacheReplacementTests {
         }
 
         let files = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
-        #expect(files == [url.lastPathComponent])
+            .sorted()
+        let lockName = PiSessionCostCacheIO.unfinishedScanURL(cacheRoot: root)
+            .appendingPathExtension("lock")
+            .lastPathComponent
+        #expect(files == [url.lastPathComponent, lockName].sorted())
     }
 }
