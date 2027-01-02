@@ -28,6 +28,30 @@ public struct MiniMaxUsageFetcher: Sendable {
         case rejected(statusCode: Int)
     }
 
+    private struct TokenPlanPermissionFallbackError: Error {
+        let error: MiniMaxUsageError
+    }
+
+    private static func isLegacyFallbackEligibleBaseResponse(_ data: Data) -> Bool {
+        guard let baseResponse = MiniMaxUsageParser.decodeBaseResponse(data: data),
+              let status = baseResponse.statusCode,
+              status != 0
+        else { return false }
+        if status == 403 {
+            return true
+        }
+        let lower = (baseResponse.statusMessage ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return lower.contains("cookie") || lower.contains("log in") || lower.contains("login")
+    }
+
+    private static func isLegacyEndpointOutage(_ error: Error) -> Bool {
+        if case .networkError = error as? MiniMaxUsageError {
+            return true
+        }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code != NSURLErrorCancelled
+    }
+
     private static func terminalPermissionDenial(classify: Bool) -> Error {
         if classify {
             return ProviderFetchClassifiedError(
@@ -203,7 +227,8 @@ public struct MiniMaxUsageFetcher: Sendable {
                     apiToken: cleaned,
                     region: .chinaMainland,
                     now: now,
-                    transport: transport)
+                    transport: transport,
+                    preserveLegacyOutage: classifyPermissionDenial)
             } catch {
                 if self.isCancellationError(error) { throw error }
                 try Task.checkCancellation()
@@ -236,13 +261,21 @@ public struct MiniMaxUsageFetcher: Sendable {
         apiToken: String,
         region: MiniMaxAPIRegion,
         now: Date,
-        transport: any ProviderHTTPTransport) async throws -> MiniMaxUsageSnapshot
+        transport: any ProviderHTTPTransport,
+        preserveLegacyOutage: Bool = false) async throws -> MiniMaxUsageSnapshot
     {
         do {
             return try await self.fetchAPIUsageOnce(
-                apiToken: apiToken, remainsURL: region.tokenPlanRemainsURL, now: now, transport: transport)
-        } catch let firstError {
-            guard self.shouldTryNextEndpoint(after: firstError, retryRejectedCredentials: true) else {
+                apiToken: apiToken,
+                remainsURL: region.tokenPlanRemainsURL,
+                now: now,
+                transport: transport,
+                allowLegacyFallbackOnPermissionEnvelope: true)
+        } catch let rawFirstError {
+            let canRetryLegacy = rawFirstError is TokenPlanPermissionFallbackError
+                || self.shouldTryNextEndpoint(after: rawFirstError, retryRejectedCredentials: true)
+            let firstError = (rawFirstError as? TokenPlanPermissionFallbackError)?.error ?? rawFirstError
+            guard canRetryLegacy else {
                 throw firstError
             }
             Self.log.debug("MiniMax token-plan API failed, trying legacy coding-plan endpoint")
@@ -258,6 +291,9 @@ public struct MiniMaxUsageFetcher: Sendable {
                     if error as? MiniMaxUsageError == .invalidCredentials {
                         throw error
                     }
+                    if preserveLegacyOutage, self.isLegacyEndpointOutage(error) {
+                        throw error
+                    }
                     throw firstError
                 }
                 throw error
@@ -269,7 +305,8 @@ public struct MiniMaxUsageFetcher: Sendable {
         apiToken: String,
         remainsURL: URL,
         now: Date,
-        transport: any ProviderHTTPTransport) async throws -> MiniMaxUsageSnapshot
+        transport: any ProviderHTTPTransport,
+        allowLegacyFallbackOnPermissionEnvelope: Bool = false) async throws -> MiniMaxUsageSnapshot
     {
         var request = URLRequest(url: remainsURL)
         request.httpMethod = "GET"
@@ -280,7 +317,17 @@ public struct MiniMaxUsageFetcher: Sendable {
 
         let response = try await self.fetchResponse(for: request, transport: transport)
 
-        return try self.parseRemainsResponse(response.data, now: now)
+        do {
+            return try self.parseRemainsResponse(response.data, now: now)
+        } catch let error as MiniMaxUsageError {
+            if allowLegacyFallbackOnPermissionEnvelope,
+               case .apiError = error,
+               self.isLegacyFallbackEligibleBaseResponse(response.data)
+            {
+                throw TokenPlanPermissionFallbackError(error: error)
+            }
+            throw error
+        }
     }
 
     private static func fetchResponse(

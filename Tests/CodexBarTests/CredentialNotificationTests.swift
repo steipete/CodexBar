@@ -497,6 +497,57 @@ extension CredentialNotificationTests {
             #expect(global401ChinaDNS.usage == nil)
             #expect(global401ChinaDNS.error != nil)
 
+            // 1b. MiniMax API-key Global HTTP 401 -> China token-plan 401 -> China legacy DNS failure -> 0 alerts
+            let global401China401LegacyDNS = try await self.runRefresh(
+                provider: .minimax,
+                configureSettings: {
+                    $0.minimaxAPIToken = "sk-cp-fixture"
+                    $0.minimaxCookieSource = .off
+                },
+                handler: { request in
+                    if request.url?.host == "api.minimaxi.com",
+                       request.url?.path == "/v1/api/openplatform/coding_plan/remains"
+                    {
+                        throw URLError(.cannotFindHost)
+                    }
+                    return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                })
+            #expect(global401China401LegacyDNS.alerts == 0)
+            #expect(global401China401LegacyDNS.usage == nil)
+            #expect(global401China401LegacyDNS.error != nil)
+            #expect(global401China401LegacyDNS.error?.lowercased().contains("credentials are invalid") != true)
+
+            // 1c. API token-plan decodable HTTP 200 plan permission envelope -> legacy fallback succeeds, 0 alerts
+            let decodablePlanPermissionBody = """
+            {"base_resp":{"status_code":403,\
+            "status_msg":"Cookie-authenticated accounts cannot access this Coding Plan"},"data":{}}
+            """
+            let apiPlanPermissionLegacyFallback = try await self.runRefresh(
+                provider: .minimax,
+                configureSettings: {
+                    $0.minimaxAPIToken = "sk-cp-fixture"
+                    $0.minimaxCookieSource = .off
+                },
+                handler: { request in
+                    if request.url?.path == "/v1/token_plan/remains" {
+                        return Self.httpResponse(
+                            for: request,
+                            statusCode: 200,
+                            body: Data(decodablePlanPermissionBody.utf8))
+                    }
+                    return Self.httpResponse(
+                        for: request,
+                        statusCode: 200,
+                        body: Data(Self.miniMaxQuotaJSON.utf8))
+                })
+            #expect(apiPlanPermissionLegacyFallback.alerts == 0)
+            #expect(apiPlanPermissionLegacyFallback.usage?.primary != nil)
+            #expect(apiPlanPermissionLegacyFallback.error == nil)
+            #expect(apiPlanPermissionLegacyFallback.requests.map { $0.url?.path ?? "" } == [
+                "/v1/token_plan/remains",
+                "/v1/api/openplatform/coding_plan/remains",
+            ])
+
             // 2. HTTP 200 Coding Plan permission denial with null data -> 0 alerts + remains fallback attempted
             let planPermissionBody = """
             {"base_resp":{"status_code":403,\

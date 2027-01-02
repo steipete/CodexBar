@@ -584,65 +584,6 @@ struct MiniMaxProviderTests {
         }
     }
 
-    #if os(macOS)
-    @Test
-    func `v0.88.3 cached session survives billing outage across consecutive refreshes`()
-        async throws
-    {
-        try await self.withIsolatedCookieCache { legacyBase in
-            try FileManager.default.createDirectory(at: legacyBase, withIntermediateDirectories: true)
-            let legacyJSON = """
-            {"cookieHeader":"HERTZ-SESSION=v0883-bearer","storedAt":"2026-12-01T00:00:00Z","sourceLabel":"Safari"}
-            """
-            let legacyFile = legacyBase.appendingPathComponent("minimax-cookie.json")
-            try Data(legacyJSON.utf8).write(to: legacyFile)
-
-            let browserImportLock = NSLock()
-            let browserImportCount = LockIsolated<Int>(0)
-            try await self.withStubProtocol {
-                MiniMaxStrategyStubURLProtocol.handler = { request in
-                    let url = try #require(request.url)
-                    if url.path.contains("coding-plan") || url.path.contains("coding_plan") {
-                        if request.value(forHTTPHeaderField: "Authorization") == "Bearer v0883-bearer" {
-                            return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
-                        }
-                        return Self.response(url: url, body: "{}", statusCode: 500)
-                    }
-                    return Self.response(url: url, body: "{}", statusCode: 403)
-                }
-
-                let strategy = MiniMaxCodingPlanFetchStrategy { _ in
-                    browserImportLock.withLock {
-                        browserImportCount.setValue(browserImportCount.value + 1)
-                    }
-                    return AnySequence([])
-                }
-
-                let settings = ProviderSettingsSnapshot.make(
-                    minimax: .init(cookieSource: .auto, manualCookieHeader: "", apiRegion: .global))
-                let context = ProviderFetchTestFixture.make(
-                    runtime: .app,
-                    sourceMode: .auto,
-                    env: [:],
-                    settings: settings,
-                    fetcher: UsageFetcher(environment: [:]))
-
-                let firstResult = try await strategy.fetch(context)
-                #expect(firstResult.usage.primary != nil)
-                #expect(firstResult.usage.providerCost == nil)
-                let migrated = try #require(CookieHeaderCache.load(provider: .minimax))
-                #expect(migrated.cookieHeader == "HERTZ-SESSION=v0883-bearer")
-                #expect(migrated.sourceLabel == "Safari")
-
-                let secondResult = try await strategy.fetch(context)
-                #expect(secondResult.usage.primary != nil)
-                #expect(secondResult.usage.providerCost == nil)
-                #expect(browserImportLock.withLock { browserImportCount.value } == 0)
-            }
-        }
-    }
-    #endif
-
     @Test
     func `global bare HTTP 403 keeps confirmed China HTTP 401 credential rejection`() async throws {
         try await self.withStubProtocol {
@@ -857,6 +798,235 @@ struct MiniMaxProviderTests {
       ]
     }
     """
+}
+
+extension MiniMaxProviderTests {
+    #if os(macOS)
+    @Test
+    func `v0.88.3 cached session survives billing outage across consecutive refreshes`()
+        async throws
+    {
+        try await self.withIsolatedCookieCache { legacyBase in
+            try FileManager.default.createDirectory(at: legacyBase, withIntermediateDirectories: true)
+            let legacyJSON = """
+            {"cookieHeader":"HERTZ-SESSION=v0883-bearer","storedAt":"2026-12-01T00:00:00Z","sourceLabel":"Safari"}
+            """
+            let legacyFile = legacyBase.appendingPathComponent("minimax-cookie.json")
+            try Data(legacyJSON.utf8).write(to: legacyFile)
+
+            let browserImportLock = NSLock()
+            let browserImportCount = LockIsolated<Int>(0)
+            let requestsLock = NSLock()
+            let recordedRequests = LockIsolated<[URLRequest]>([])
+            try await self.withStubProtocol {
+                MiniMaxStrategyStubURLProtocol.handler = { request in
+                    requestsLock.withLock {
+                        var current = recordedRequests.value
+                        current.append(request)
+                        recordedRequests.setValue(current)
+                    }
+                    let url = try #require(request.url)
+                    if url.path.contains("coding-plan") || url.path.contains("coding_plan") {
+                        if request.value(forHTTPHeaderField: "Authorization") == "Bearer v0883-bearer" {
+                            return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+                        }
+                        return Self.response(url: url, body: "{}", statusCode: 500)
+                    }
+                    return Self.response(url: url, body: "{}", statusCode: 403)
+                }
+
+                let strategy = MiniMaxCodingPlanFetchStrategy { _ in
+                    browserImportLock.withLock {
+                        browserImportCount.setValue(browserImportCount.value + 1)
+                    }
+                    return AnySequence([])
+                }
+
+                let settings = ProviderSettingsSnapshot.make(
+                    minimax: .init(cookieSource: .auto, manualCookieHeader: "", apiRegion: .global))
+                let context = ProviderFetchTestFixture.make(
+                    runtime: .app,
+                    sourceMode: .auto,
+                    env: [:],
+                    settings: settings,
+                    fetcher: UsageFetcher(environment: [:]))
+
+                let firstResult = try await strategy.fetch(context)
+                #expect(firstResult.usage.primary != nil)
+                #expect(firstResult.usage.providerCost == nil)
+                let migrated = try #require(CookieHeaderCache.load(provider: .minimax))
+                #expect(migrated.cookieHeader == "HERTZ-SESSION=v0883-bearer")
+                #expect(migrated.sourceLabel == "Safari")
+
+                let firstRequests = requestsLock.withLock {
+                    let snapshot = recordedRequests.value
+                    recordedRequests.setValue([])
+                    return snapshot
+                }
+                Self.expectBillingOutageSequence(firstRequests)
+
+                let secondResult = try await strategy.fetch(context)
+                #expect(secondResult.usage.primary != nil)
+                #expect(secondResult.usage.providerCost == nil)
+                #expect(browserImportLock.withLock { browserImportCount.value } == 0)
+
+                let secondRequests = requestsLock.withLock { recordedRequests.value }
+                Self.expectBillingOutageSequence(secondRequests)
+            }
+        }
+    }
+
+    private static func expectBillingOutageSequence(_ requests: [URLRequest]) {
+        let billingAuthHeaders = requests
+            .filter { $0.url?.path.contains("amount") == true }
+            .map { $0.value(forHTTPHeaderField: "Authorization") }
+        let quotaAuthHeaders = requests
+            .filter {
+                let path = $0.url?.path ?? ""
+                return path.contains("coding-plan") || path.contains("coding_plan")
+            }
+            .map { $0.value(forHTTPHeaderField: "Authorization") }
+        #expect(billingAuthHeaders == ["Bearer v0883-bearer"])
+        #expect(quotaAuthHeaders.contains("Bearer v0883-bearer"))
+        #expect(quotaAuthHeaders.contains(nil))
+    }
+    #endif
+
+    @Test
+    func `HTTP 200 decodable plan permission envelope falls back to legacy endpoint without alert`()
+        async throws
+    {
+        let body = """
+        {"base_resp":{"status_code":403,\
+        "status_msg":"Cookie-authenticated accounts cannot access this Coding Plan"},"data":{}}
+        """
+        #expect(
+            MiniMaxUsageParser.classifyBaseResponseError(data: Data(body.utf8))
+                == .apiError("Cookie-authenticated accounts cannot access this Coding Plan"))
+
+        // Confirm this envelope is decodable (throws .apiError from base_resp check, not DecodingError).
+        do {
+            _ = try MiniMaxUsageParser.parseCodingPlanRemains(data: Data(body.utf8))
+            Issue.record("Expected decodable HTTP 200 plan permission envelope to throw .apiError")
+        } catch let error as MiniMaxUsageError {
+            #expect(error == .apiError("Cookie-authenticated accounts cannot access this Coding Plan"))
+        } catch {
+            Issue.record("Expected MiniMaxUsageError.apiError, got \(error)")
+        }
+
+        let requestsLock = NSLock()
+        let recordedPaths = LockIsolated<[String]>([])
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                requestsLock.withLock {
+                    var current = recordedPaths.value
+                    current.append(url.path)
+                    recordedPaths.setValue(current)
+                }
+                if url.path == "/v1/token_plan/remains" {
+                    return Self.response(url: url, body: body, statusCode: 200)
+                }
+                return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+            }
+
+            let apiSettings = ProviderSettingsSnapshot.make(
+                minimax: .init(cookieSource: .off, manualCookieHeader: "", apiRegion: .global))
+            let apiContext = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .api,
+                env: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"],
+                settings: apiSettings,
+                fetcher: UsageFetcher(environment: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"]))
+
+            let fallbackResult = try await MiniMaxAPIFetchStrategy().fetch(apiContext)
+            #expect(fallbackResult.usage.primary != nil)
+            let paths = requestsLock.withLock { recordedPaths.value }
+            #expect(paths == [
+                "/v1/token_plan/remains",
+                "/v1/api/openplatform/coding_plan/remains",
+            ])
+        }
+    }
+
+    @Test
+    func `global HTTP 401 then China token-plan 401 and legacy DNS outage avoids alert and preserves web fallback`()
+        async throws
+    {
+        let requestsLock = NSLock()
+        let recordedEndpoints = LockIsolated<[String]>([])
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                requestsLock.withLock {
+                    var current = recordedEndpoints.value
+                    current.append("\(url.host ?? "")\(url.path)")
+                    recordedEndpoints.setValue(current)
+                }
+                if url.host == "api.minimax.io" {
+                    return Self.response(url: url, body: "{}", statusCode: 401)
+                }
+                if url.host == "api.minimaxi.com" {
+                    if url.path == "/v1/token_plan/remains" {
+                        return Self.response(url: url, body: "{}", statusCode: 401)
+                    }
+                    if url.path == "/v1/api/openplatform/coding_plan/remains" {
+                        throw URLError(.cannotFindHost)
+                    }
+                }
+                return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+            }
+
+            let apiOnlySettings = ProviderSettingsSnapshot.make(
+                minimax: .init(cookieSource: .off, manualCookieHeader: "", apiRegion: .global))
+            let apiContext = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .api,
+                env: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"],
+                settings: apiOnlySettings,
+                fetcher: UsageFetcher(environment: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"]))
+
+            let strategy = MiniMaxAPIFetchStrategy()
+            do {
+                _ = try await strategy.fetch(apiContext)
+                Issue.record("Expected China legacy DNS outage to throw network failure")
+            } catch let error as ProviderFetchClassifiedError {
+                #expect(error.kind == .networkFailure)
+                #expect(!error.isAuthenticationFailure)
+                #expect(strategy.shouldFallback(on: error, context: apiContext))
+            } catch {
+                Issue.record("Expected ProviderFetchClassifiedError.networkFailure, got \(error)")
+            }
+
+            let apiEndpoints = requestsLock.withLock { recordedEndpoints.value }
+            #expect(apiEndpoints == [
+                "api.minimax.io/v1/token_plan/remains",
+                "api.minimax.io/v1/api/openplatform/coding_plan/remains",
+                "api.minimaxi.com/v1/token_plan/remains",
+                "api.minimaxi.com/v1/api/openplatform/coding_plan/remains",
+            ])
+
+            requestsLock.withLock { recordedEndpoints.setValue([]) }
+            let autoSettings = ProviderSettingsSnapshot.make(
+                minimax: .init(
+                    cookieSource: .manual,
+                    manualCookieHeader: "Cookie: HERTZ-SESSION=valid-web",
+                    apiRegion: .global))
+            let autoContext = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .auto,
+                env: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"],
+                settings: autoSettings,
+                fetcher: UsageFetcher(environment: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"]))
+
+            let outcome = await MiniMaxProviderDescriptor.descriptor.fetchPlan.fetchOutcome(
+                context: autoContext,
+                provider: .minimax)
+            let result = try outcome.result.get()
+            #expect(result.sourceLabel == "web")
+            #expect(result.usage.primary != nil)
+        }
+    }
 }
 
 private final class MiniMaxStrategyStubURLProtocol: URLProtocol {
