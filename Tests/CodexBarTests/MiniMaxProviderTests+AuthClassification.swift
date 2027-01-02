@@ -1027,6 +1027,233 @@ extension MiniMaxProviderTests {
             #expect(result.usage.primary != nil)
         }
     }
+
+    @Test
+    func `china web quota falls back after null-data 1004 rejection on current endpoint and page`()
+        async throws
+    {
+        let nullData1004 = #"{"base_resp":{"status_code":1004},"data":null}"#
+        let requestsLock = NSLock()
+        let recordedEndpoints = LockIsolated<[String]>([])
+
+        try await self.withStubProtocol {
+            // 1. Primary China remains endpoint returns null-data 1004; legacy endpoint succeeds.
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                requestsLock.withLock {
+                    var current = recordedEndpoints.value
+                    current.append("\(url.host ?? "")\(url.path)")
+                    recordedEndpoints.setValue(current)
+                }
+                if url.path == "/console/usage" {
+                    let response = HTTPURLResponse(
+                        url: url,
+                        statusCode: 200,
+                        httpVersion: nil,
+                        headerFields: ["Content-Type": "text/html"])!
+                    return (response, Data("<html></html>".utf8))
+                }
+                if url.path == "/backend/account/token_plan/remains_percent" {
+                    return Self.response(url: url, body: nullData1004, statusCode: 200)
+                }
+                return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                minimax: .init(
+                    cookieSource: .manual,
+                    manualCookieHeader: "Cookie: HERTZ-SESSION=valid-legacy",
+                    apiRegion: .chinaMainland))
+            let context = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .web,
+                env: [:],
+                settings: settings,
+                fetcher: UsageFetcher(environment: [:]))
+
+            let legacyFallback = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
+            #expect(legacyFallback.usage.primary != nil)
+            let legacyEndpoints = requestsLock.withLock { recordedEndpoints.value }
+                .filter { !$0.contains("/account/amount") }
+            #expect(legacyEndpoints == [
+                "platform.minimax.cn/console/usage",
+                "www.minimax.cn/backend/account/token_plan/remains_percent",
+                "platform.minimaxi.com/v1/api/openplatform/coding_plan/remains",
+            ])
+
+            // 2. Page-to-remains transition when /console/usage returns null-data 1004 JSON.
+            requestsLock.withLock { recordedEndpoints.setValue([]) }
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                requestsLock.withLock {
+                    var current = recordedEndpoints.value
+                    current.append("\(url.host ?? "")\(url.path)")
+                    recordedEndpoints.setValue(current)
+                }
+                if url.path == "/console/usage" {
+                    return Self.response(url: url, body: nullData1004, statusCode: 200)
+                }
+                return Self.response(url: url, body: Self.codingPlanJSON, statusCode: 200)
+            }
+
+            let pageTransition = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
+            #expect(pageTransition.usage.primary != nil)
+            let pageEndpoints = requestsLock.withLock { recordedEndpoints.value }
+                .filter { !$0.contains("/account/amount") }
+            #expect(pageEndpoints == [
+                "platform.minimax.cn/console/usage",
+                "www.minimax.cn/backend/account/token_plan/remains_percent",
+            ])
+
+            // 3. All configured web endpoints returning null-data 1004 still classify as invalidCredentials.
+            requestsLock.withLock { recordedEndpoints.setValue([]) }
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                requestsLock.withLock {
+                    var current = recordedEndpoints.value
+                    current.append("\(url.host ?? "")\(url.path)")
+                    recordedEndpoints.setValue(current)
+                }
+                return Self.response(url: url, body: nullData1004, statusCode: 200)
+            }
+
+            do {
+                _ = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
+                Issue.record("Expected invalidCredentials when all web endpoints return null-data 1004")
+            } catch MiniMaxUsageError.invalidCredentials {
+                // Expected terminal credential rejection after exhausting all web endpoints.
+            } catch {
+                Issue.record("Expected MiniMaxUsageError.invalidCredentials, got \(error)")
+            }
+            let exhaustedEndpoints = requestsLock.withLock { recordedEndpoints.value }
+            #expect(exhaustedEndpoints.count == 4)
+
+            // 4. Null-data 1004 followed by legacy HTTP 503 outage does not classify as invalidCredentials.
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                if url.path == "/console/usage" || url.path == "/backend/account/token_plan/remains_percent" {
+                    return Self.response(url: url, body: nullData1004, statusCode: 200)
+                }
+                return Self.response(url: url, body: "{}", statusCode: 503)
+            }
+
+            do {
+                _ = try await MiniMaxCodingPlanFetchStrategy().fetch(context)
+                Issue.record("Expected HTTP 503 outage error")
+            } catch {
+                #expect((error as? any ProviderAuthenticationFailure)?.isAuthenticationFailure != true)
+                #expect(error.localizedDescription.contains("HTTP 503"))
+            }
+        }
+    }
+
+    @Test(arguments: [503, 429])
+    func `global HTTP 401 then China token-plan 401 and legacy HTTP outage avoids alert`(statusCode: Int)
+        async throws
+    {
+        try await self.withStubProtocol {
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                if url.host == "api.minimax.io" {
+                    return Self.response(url: url, body: "{}", statusCode: 401)
+                }
+                if url.host == "api.minimaxi.com",
+                   url.path == "/v1/api/openplatform/coding_plan/remains"
+                {
+                    return Self.response(url: url, body: "{}", statusCode: statusCode)
+                }
+                return Self.response(url: url, body: "{}", statusCode: 401)
+            }
+
+            let apiOnlySettings = ProviderSettingsSnapshot.make(
+                minimax: .init(cookieSource: .off, manualCookieHeader: "", apiRegion: .global))
+            let apiContext = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .api,
+                env: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"],
+                settings: apiOnlySettings,
+                fetcher: UsageFetcher(environment: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"]))
+
+            let strategy = MiniMaxAPIFetchStrategy()
+            do {
+                _ = try await strategy.fetch(apiContext)
+                Issue.record("Expected China legacy HTTP \(statusCode) outage to throw apiFailure")
+            } catch let error as ProviderFetchClassifiedError {
+                #expect(error.kind == .apiFailure)
+                #expect(!error.isAuthenticationFailure)
+                #expect(error.message.contains("HTTP \(statusCode)"))
+                #expect(strategy.shouldFallback(on: error, context: apiContext))
+            } catch {
+                Issue.record("Expected ProviderFetchClassifiedError.apiFailure, got \(error)")
+            }
+        }
+    }
+
+    @Test
+    func `global HTTP 401 then China token-plan 401 preserves legacy 401 and cancellation`() async throws {
+        try await self.withStubProtocol {
+            let apiOnlySettings = ProviderSettingsSnapshot.make(
+                minimax: .init(cookieSource: .off, manualCookieHeader: "", apiRegion: .global))
+            let apiContext = ProviderFetchTestFixture.make(
+                runtime: .app,
+                sourceMode: .api,
+                env: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"],
+                settings: apiOnlySettings,
+                fetcher: UsageFetcher(environment: ["MINIMAX_CODING_API_KEY": "sk-cp-fixture"]))
+
+            // Confirmed China legacy HTTP 401 still classifies as invalidCredentials.
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                return Self.response(url: url, body: "{}", statusCode: 401)
+            }
+            do {
+                _ = try await MiniMaxAPIFetchStrategy().fetch(apiContext)
+                Issue.record("Expected confirmed China legacy 401 to throw invalidCredentials")
+            } catch MiniMaxUsageError.invalidCredentials {
+                // Expected confirmed credential rejection.
+            } catch {
+                Issue.record("Expected MiniMaxUsageError.invalidCredentials, got \(error)")
+            }
+
+            // China legacy URLError.cancelled still propagates through URLSession.
+            MiniMaxStrategyStubURLProtocol.handler = { request in
+                let url = try #require(request.url)
+                if url.host == "api.minimaxi.com",
+                   url.path == "/v1/api/openplatform/coding_plan/remains"
+                {
+                    throw URLError(.cancelled)
+                }
+                return Self.response(url: url, body: "{}", statusCode: 401)
+            }
+            do {
+                _ = try await MiniMaxAPIFetchStrategy().fetch(apiContext)
+                Issue.record("Expected China legacy cancellation to propagate")
+            } catch let error as URLError where error.code == .cancelled {
+                // Expected URLSession cancellation propagation.
+            } catch {
+                Issue.record("Expected URLError.cancelled, got \(error)")
+            }
+        }
+
+        // Direct CancellationError from transport also propagates when classifyPermissionDenial is true.
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            if url.host == "api.minimaxi.com",
+               url.path == "/v1/api/openplatform/coding_plan/remains"
+            {
+                throw CancellationError()
+            }
+            let (response, data) = Self.response(url: url, body: "{}", statusCode: 401)
+            return (data, response)
+        }
+        await #expect(throws: CancellationError.self) {
+            try await MiniMaxUsageFetcher.fetchUsage(
+                apiToken: "sk-cp-fixture",
+                region: .global,
+                classifyPermissionDenial: true,
+                session: transport)
+        }
+    }
 }
 
 private final class MiniMaxStrategyStubURLProtocol: URLProtocol {
@@ -1044,6 +1271,7 @@ private final class MiniMaxStrategyStubURLProtocol: URLProtocol {
             "api.minimax.io",
             "api.minimaxi.com",
             "platform.minimaxi.com",
+            "www.minimaxi.com",
             "www.minimax.cn",
             "platform.minimax.cn",
         ].contains(host)

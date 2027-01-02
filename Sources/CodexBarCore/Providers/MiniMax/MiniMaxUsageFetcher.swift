@@ -32,6 +32,8 @@ public struct MiniMaxUsageFetcher: Sendable {
         let error: MiniMaxUsageError
     }
 
+    private struct NullDataCredentialRejectionError: Error {}
+
     private static func isLegacyFallbackEligibleBaseResponse(_ data: Data) -> Bool {
         guard let baseResponse = MiniMaxUsageParser.decodeBaseResponse(data: data),
               let status = baseResponse.statusCode,
@@ -48,8 +50,26 @@ public struct MiniMaxUsageFetcher: Sendable {
         if case .networkError = error as? MiniMaxUsageError {
             return true
         }
+        if case let .apiError(message) = error as? MiniMaxUsageError,
+           self.isTransientHTTPOutage(message)
+        {
+            return true
+        }
         let nsError = error as NSError
         return nsError.domain == NSURLErrorDomain && nsError.code != NSURLErrorCancelled
+    }
+
+    private static func isTransientHTTPOutage(_ message: String) -> Bool {
+        guard let code = self.httpStatusCode(from: message) else { return false }
+        return code == 408 || code == 429 || (500...599).contains(code)
+    }
+
+    private static func httpStatusCode(from message: String) -> Int? {
+        guard let range = message.range(of: #"HTTP\s+(\d{3})"#, options: .regularExpression) else {
+            return nil
+        }
+        let token = message[range].split(whereSeparator: \.isWhitespace).last
+        return token.flatMap { Int($0) }
     }
 
     private static func terminalPermissionDenial(classify: Bool) -> Error {
@@ -160,6 +180,13 @@ public struct MiniMaxUsageFetcher: Sendable {
         let page: MiniMaxUsageSnapshot
         do {
             page = try await self.fetchCodingPlanHTML(context: context, now: now)
+        } catch is NullDataCredentialRejectionError {
+            Self.log.debug("MiniMax coding plan page returned null-data credential rejection, trying remains API")
+            return try await self.fetchCodingPlanRemains(
+                context: context,
+                groupID: groupID,
+                now: now,
+                priorCredentialRejection: true)
         } catch let error as MiniMaxUsageError {
             switch error {
             case .parseFailed: break
@@ -217,7 +244,12 @@ public struct MiniMaxUsageFetcher: Sendable {
         // user has no persisted region and we default to `.global`, retry the China endpoint when the global host
         // rejects the token so upgrades don't regress existing setups.
         do {
-            return try await self.fetchUsageOnce(apiToken: cleaned, region: region, now: now, transport: transport)
+            return try await self.fetchUsageOnce(
+                apiToken: cleaned,
+                region: region,
+                now: now,
+                transport: transport,
+                preserveLegacyOutage: classifyPermissionDenial && region != .global)
         } catch let firstError where region == .global &&
             (firstError as? MiniMaxUsageError == .invalidCredentials || firstError is PermissionDeniedError)
         {
@@ -367,11 +399,21 @@ public struct MiniMaxUsageFetcher: Sendable {
         return response
     }
 
-    private static func parseRemainsResponse(_ data: Data, now: Date) throws -> MiniMaxUsageSnapshot {
+    private static func parseRemainsResponse(
+        _ data: Data,
+        now: Date,
+        deferNullDataCredentialRejection: Bool = false) throws -> MiniMaxUsageSnapshot
+    {
         let snapshot: MiniMaxUsageSnapshot
         do {
             snapshot = try MiniMaxUsageParser.parseCodingPlanRemains(data: data, now: now)
         } catch let error as MiniMaxUsageError {
+            if deferNullDataCredentialRejection,
+               error == .invalidCredentials,
+               MiniMaxUsageParser.isUndecodableCredentialRejection(data: data)
+            {
+                throw NullDataCredentialRejectionError()
+            }
             throw error
         } catch {
             throw MiniMaxUsageError.parseFailed(error.localizedDescription)
@@ -456,7 +498,10 @@ public struct MiniMaxUsageFetcher: Sendable {
         if let contentType = response.response.value(forHTTPHeaderField: "Content-Type"),
            contentType.lowercased().contains("application/json")
         {
-            return try self.parseRemainsResponse(response.data, now: now)
+            return try self.parseRemainsResponse(
+                response.data,
+                now: now,
+                deferNullDataCredentialRejection: true)
         }
 
         let html = String(data: response.data, encoding: .utf8) ?? ""
@@ -472,9 +517,12 @@ public struct MiniMaxUsageFetcher: Sendable {
     private static func fetchCodingPlanRemains(
         context: WebFetchContext,
         groupID: String?,
-        now: Date) async throws -> MiniMaxUsageSnapshot
+        now: Date,
+        priorCredentialRejection: Bool = false) async throws -> MiniMaxUsageSnapshot
     {
         var lastError: Error?
+        var lastOutageError: Error?
+        var sawCredentialRejection = priorCredentialRejection
         for baseRemainsURL in self.resolveRemainsURLs(region: context.region, environment: context.environment) {
             do {
                 return try await self.fetchCodingPlanRemainsOnce(
@@ -482,12 +530,25 @@ public struct MiniMaxUsageFetcher: Sendable {
                     context: context,
                     groupID: groupID,
                     now: now)
+            } catch is NullDataCredentialRejectionError {
+                sawCredentialRejection = true
+                Self.log.debug(
+                    "MiniMax remains API returned null-data credential rejection for " +
+                        "\(baseRemainsURL.host ?? "unknown host"), trying next")
             } catch {
+                if self.isCancellationError(error) {
+                    throw error
+                }
+                if self.isLegacyEndpointOutage(error) {
+                    lastOutageError = error
+                }
                 lastError = error
                 guard self.shouldTryNextEndpoint(after: error) else { throw error }
                 Self.log.debug("MiniMax remains API failed for \(baseRemainsURL.host ?? "unknown host"), trying next")
             }
         }
+        if let lastOutageError { throw lastOutageError }
+        if sawCredentialRejection { throw MiniMaxUsageError.invalidCredentials }
         if let lastError { throw lastError }
         throw MiniMaxUsageError.parseFailed("Missing MiniMax remains URL.")
     }
@@ -949,6 +1010,13 @@ enum MiniMaxUsageParser {
         let normalized = self.normalizeCodingPlanPayload(json)
         let data = try JSONSerialization.data(withJSONObject: normalized, options: [])
         return try self.decodePayload(data: data)
+    }
+
+    static func isUndecodableCredentialRejection(data: Data) -> Bool {
+        guard self.classifyBaseResponseError(data: data) == .invalidCredentials else {
+            return false
+        }
+        return (try? self.decodePayload(data: data)) == nil
     }
 
     static func parseCodingPlanRemains(data: Data, now: Date = Date()) throws -> MiniMaxUsageSnapshot {

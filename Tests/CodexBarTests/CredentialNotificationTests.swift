@@ -329,108 +329,132 @@ extension CredentialNotificationTests {
         func `MiniMax refresh alerts only on terminal auth failures and excludes 403 denials and recovery`()
             async throws
         {
-            defer { CookieHeaderCache.clear(provider: .minimax) }
+            try await self.withIsolatedCookieCache {
+                defer { CookieHeaderCache.clear(provider: .minimax) }
 
-            // 1. Terminal MiniMax API-key rejection (401) -> 1 alert
-            let api401 = try await self.runRefresh(
-                provider: .minimax,
-                configureSettings: {
-                    $0.minimaxAPIToken = "sk-cp-fixture"
-                    $0.minimaxCookieSource = .off
-                },
-                handler: { request in
-                    Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
-                })
-            #expect(api401.alerts == 1)
-            #expect(api401.usage == nil)
-            #expect(api401.error != nil)
+                // 1. Terminal MiniMax API-key rejection (401) -> 1 alert
+                let api401 = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: {
+                        $0.minimaxAPIToken = "sk-cp-fixture"
+                        $0.minimaxCookieSource = .off
+                    },
+                    handler: { request in
+                        Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                    })
+                #expect(api401.alerts == 1)
+                #expect(api401.usage == nil)
+                #expect(api401.error != nil)
 
-            // 2. Terminal MiniMax API-key bare HTTP 403 -> 0 alerts + permission-specific error
-            let api403 = try await self.runRefresh(
-                provider: .minimax,
-                configureSettings: {
-                    $0.minimaxAPIToken = "sk-cp-fixture"
-                    $0.minimaxCookieSource = .off
-                },
-                handler: { request in
-                    Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
-                })
-            #expect(api403.alerts == 0)
-            #expect(api403.usage == nil)
-            #expect(api403.error?.contains("Coding Plan") == true)
-            #expect(api403.error?.lowercased().contains("credentials are invalid or expired") != true)
+                // 2. Terminal MiniMax API-key bare HTTP 403 -> 0 alerts + permission-specific error
+                let api403 = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: {
+                        $0.minimaxAPIToken = "sk-cp-fixture"
+                        $0.minimaxCookieSource = .off
+                    },
+                    handler: { request in
+                        Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
+                    })
+                #expect(api403.alerts == 0)
+                #expect(api403.usage == nil)
+                #expect(api403.error?.contains("Coding Plan") == true)
+                #expect(api403.error?.lowercased().contains("credentials are invalid or expired") != true)
 
-            // 2b. MiniMax API-key Global bare HTTP 403 -> China HTTP 401 -> 1 alert
-            let global403China401 = try await self.runRefresh(
-                provider: .minimax,
-                configureSettings: {
-                    $0.minimaxAPIToken = "sk-cp-fixture"
-                    $0.minimaxCookieSource = .off
-                },
-                handler: { request in
-                    if request.url?.host == "api.minimaxi.com" {
-                        return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
-                    }
-                    return Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
-                })
-            #expect(global403China401.alerts == 1)
-            #expect(global403China401.usage == nil)
-            #expect(global403China401.error != nil)
+                // 2b. MiniMax API-key Global bare HTTP 403 -> China HTTP 401 -> 1 alert
+                let global403China401 = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: {
+                        $0.minimaxAPIToken = "sk-cp-fixture"
+                        $0.minimaxCookieSource = .off
+                    },
+                    handler: { request in
+                        if request.url?.host == "api.minimaxi.com" {
+                            return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                        }
+                        return Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
+                    })
+                #expect(global403China401.alerts == 1)
+                #expect(global403China401.usage == nil)
+                #expect(global403China401.error != nil)
 
-            // 3. Terminal MiniMax web-session rejection (401) -> 1 alert
-            let web401 = try await self.runRefresh(
-                provider: .minimax,
-                configureSettings: {
-                    $0.minimaxCookieSource = .manual
-                    $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=expired"
-                },
-                handler: { request in
-                    Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
-                })
-            #expect(web401.alerts == 1)
-            #expect(web401.usage == nil)
-            #expect(web401.error != nil)
-
-            // 3b. MiniMax HTTP 403 with base_resp 1004 and null data -> 1 alert
-            let web403BaseResp1004 = try await self.runRefresh(
-                provider: .minimax,
-                configureSettings: {
-                    $0.minimaxCookieSource = .manual
-                    $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=expired"
-                },
-                handler: { request in
-                    Self.httpResponse(
-                        for: request,
-                        statusCode: 403,
-                        body: Data(#"{"base_resp":{"status_code":1004},"data":null}"#.utf8))
-                })
-            #expect(web403BaseResp1004.alerts == 1)
-            #expect(web403BaseResp1004.usage == nil)
-            #expect(web403BaseResp1004.error != nil)
-
-            // 4. Terminal MiniMax web quota bare HTTP 403 -> 0 alerts + permission-specific error
-            let webQuota403 = try await self.runRefresh(
-                provider: .minimax,
-                configureSettings: {
-                    $0.minimaxCookieSource = .manual
-                    $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=valid-no-plan"
-                },
-                handler: { request in
-                    Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
-                })
-            #expect(webQuota403.alerts == 0)
-            #expect(webQuota403.usage == nil)
-            #expect(webQuota403.error?.contains("Coding Plan") == true)
-            #expect(webQuota403.error?.lowercased().contains("credentials are invalid or expired") != true)
-
-            // 5. Manual cookie + bearer billing-only HTTP 401 and HTTP 403 -> 0 alerts + valid quota published
-            for billingStatus in [401, 403] {
-                let billingRejected = try await self.runRefresh(
+                // 3. Terminal MiniMax web-session rejection (401) -> 1 alert
+                let web401 = try await self.runRefresh(
                     provider: .minimax,
                     configureSettings: {
                         $0.minimaxCookieSource = .manual
-                        $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=ok\nAuthorization: Bearer manual-bearer"
+                        $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=expired"
                     },
+                    handler: { request in
+                        Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                    })
+                #expect(web401.alerts == 1)
+                #expect(web401.usage == nil)
+                #expect(web401.error != nil)
+
+                // 3b. MiniMax HTTP 403 with base_resp 1004 and null data -> 1 alert
+                let web403BaseResp1004 = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: {
+                        $0.minimaxCookieSource = .manual
+                        $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=expired"
+                    },
+                    handler: { request in
+                        Self.httpResponse(
+                            for: request,
+                            statusCode: 403,
+                            body: Data(#"{"base_resp":{"status_code":1004},"data":null}"#.utf8))
+                    })
+                #expect(web403BaseResp1004.alerts == 1)
+                #expect(web403BaseResp1004.usage == nil)
+                #expect(web403BaseResp1004.error != nil)
+
+                // 4. Terminal MiniMax web quota bare HTTP 403 -> 0 alerts + permission-specific error
+                let webQuota403 = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: {
+                        $0.minimaxCookieSource = .manual
+                        $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=valid-no-plan"
+                    },
+                    handler: { request in
+                        Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
+                    })
+                #expect(webQuota403.alerts == 0)
+                #expect(webQuota403.usage == nil)
+                #expect(webQuota403.error?.contains("Coding Plan") == true)
+                #expect(webQuota403.error?.lowercased().contains("credentials are invalid or expired") != true)
+
+                // 5. Manual cookie + bearer billing-only HTTP 401 and HTTP 403 -> 0 alerts + valid quota published
+                for billingStatus in [401, 403] {
+                    let billingRejected = try await self.runRefresh(
+                        provider: .minimax,
+                        configureSettings: {
+                            $0.minimaxCookieSource = .manual
+                            $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=ok\nAuthorization: Bearer manual-bearer"
+                        },
+                        handler: { request in
+                            let path = request.url?.path ?? ""
+                            if path.contains("coding-plan") || path.contains("coding_plan") {
+                                return Self.httpResponse(
+                                    for: request,
+                                    statusCode: 200,
+                                    body: Data(Self.miniMaxQuotaJSON.utf8))
+                            }
+                            return Self.httpResponse(for: request, statusCode: billingStatus, body: Data("{}".utf8))
+                        })
+                    #expect(billingRejected.alerts == 0)
+                    #expect(billingRejected.usage?.primary != nil)
+                    #expect(billingRejected.error == nil)
+                }
+
+                // 6. MiniMax successful stale-bearer recovery -> 0 alerts + fresh snapshot + retry sequence
+                CookieHeaderCache.store(
+                    provider: .minimax,
+                    cookieHeader: "HERTZ-SESSION=stale-bearer",
+                    sourceLabel: "Safari")
+                let recovery = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: { $0.minimaxCookieSource = .auto },
                     handler: { request in
                         let path = request.url?.path ?? ""
                         if path.contains("coding-plan") || path.contains("coding_plan") {
@@ -439,462 +463,585 @@ extension CredentialNotificationTests {
                                 statusCode: 200,
                                 body: Data(Self.miniMaxQuotaJSON.utf8))
                         }
-                        return Self.httpResponse(for: request, statusCode: billingStatus, body: Data("{}".utf8))
+                        if request.value(forHTTPHeaderField: "Authorization") == "Bearer stale-bearer" {
+                            return Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
+                        }
+                        return Self.httpResponse(
+                            for: request,
+                            statusCode: 200,
+                            body: Data(#"{"base_resp":{"status_code":0},"total_cnt":0,"charge_records":[]}"#.utf8))
                     })
-                #expect(billingRejected.alerts == 0)
-                #expect(billingRejected.usage?.primary != nil)
-                #expect(billingRejected.error == nil)
+                #expect(recovery.alerts == 0)
+                #expect(recovery.error == nil)
+                #expect(recovery.usage?.primary != nil)
+                let billingAuthHeaders = recovery.requests
+                    .filter { $0.url?.path.contains("amount") == true }
+                    .map { $0.value(forHTTPHeaderField: "Authorization") }
+                #expect(billingAuthHeaders == ["Bearer stale-bearer", nil])
             }
-
-            // 6. MiniMax successful stale-bearer recovery -> 0 alerts + fresh snapshot + retry sequence
-            CookieHeaderCache.store(
-                provider: .minimax,
-                cookieHeader: "HERTZ-SESSION=stale-bearer",
-                sourceLabel: "Safari")
-            let recovery = try await self.runRefresh(
-                provider: .minimax,
-                configureSettings: { $0.minimaxCookieSource = .auto },
-                handler: { request in
-                    let path = request.url?.path ?? ""
-                    if path.contains("coding-plan") || path.contains("coding_plan") {
-                        return Self.httpResponse(for: request, statusCode: 200, body: Data(Self.miniMaxQuotaJSON.utf8))
-                    }
-                    if request.value(forHTTPHeaderField: "Authorization") == "Bearer stale-bearer" {
-                        return Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
-                    }
-                    return Self.httpResponse(
-                        for: request,
-                        statusCode: 200,
-                        body: Data(#"{"base_resp":{"status_code":0},"total_cnt":0,"charge_records":[]}"#.utf8))
-                })
-            #expect(recovery.alerts == 0)
-            #expect(recovery.error == nil)
-            #expect(recovery.usage?.primary != nil)
-            let billingAuthHeaders = recovery.requests
-                .filter { $0.url?.path.contains("amount") == true }
-                .map { $0.value(forHTTPHeaderField: "Authorization") }
-            #expect(billingAuthHeaders == ["Bearer stale-bearer", nil])
         }
 
         @Test
         func `MiniMax refresh avoids alerts on China retry outages and plan permission envelopes`() async throws {
-            defer { CookieHeaderCache.clear(provider: .minimax) }
+            try await self.withIsolatedCookieCache {
+                defer { CookieHeaderCache.clear(provider: .minimax) }
 
-            // 1. MiniMax API-key Global HTTP 401 -> China DNS failure -> 0 alerts
-            let global401ChinaDNS = try await self.runRefresh(
-                provider: .minimax,
-                configureSettings: {
-                    $0.minimaxAPIToken = "sk-cp-fixture"
-                    $0.minimaxCookieSource = .off
-                },
-                handler: { request in
-                    if request.url?.host == "api.minimaxi.com" {
-                        throw URLError(.cannotFindHost)
-                    }
-                    return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
-                })
-            #expect(global401ChinaDNS.alerts == 0)
-            #expect(global401ChinaDNS.usage == nil)
-            #expect(global401ChinaDNS.error != nil)
+                // 1. MiniMax API-key Global HTTP 401 -> China DNS failure -> 0 alerts
+                let global401ChinaDNS = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: {
+                        $0.minimaxAPIToken = "sk-cp-fixture"
+                        $0.minimaxCookieSource = .off
+                    },
+                    handler: { request in
+                        if request.url?.host == "api.minimaxi.com" {
+                            throw URLError(.cannotFindHost)
+                        }
+                        return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                    })
+                #expect(global401ChinaDNS.alerts == 0)
+                #expect(global401ChinaDNS.usage == nil)
+                #expect(global401ChinaDNS.error != nil)
 
-            // 1b. MiniMax API-key Global HTTP 401 -> China token-plan 401 -> China legacy DNS failure -> 0 alerts
-            let global401China401LegacyDNS = try await self.runRefresh(
-                provider: .minimax,
-                configureSettings: {
-                    $0.minimaxAPIToken = "sk-cp-fixture"
-                    $0.minimaxCookieSource = .off
-                },
-                handler: { request in
-                    if request.url?.host == "api.minimaxi.com",
-                       request.url?.path == "/v1/api/openplatform/coding_plan/remains"
-                    {
-                        throw URLError(.cannotFindHost)
-                    }
-                    return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
-                })
-            #expect(global401China401LegacyDNS.alerts == 0)
-            #expect(global401China401LegacyDNS.usage == nil)
-            #expect(global401China401LegacyDNS.error != nil)
-            #expect(global401China401LegacyDNS.error?.lowercased().contains("credentials are invalid") != true)
+                // 1b. MiniMax API-key Global HTTP 401 -> China token-plan 401 -> China legacy DNS failure -> 0 alerts
+                let global401China401LegacyDNS = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: {
+                        $0.minimaxAPIToken = "sk-cp-fixture"
+                        $0.minimaxCookieSource = .off
+                    },
+                    handler: { request in
+                        if request.url?.host == "api.minimaxi.com",
+                           request.url?.path == "/v1/api/openplatform/coding_plan/remains"
+                        {
+                            throw URLError(.cannotFindHost)
+                        }
+                        return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                    })
+                #expect(global401China401LegacyDNS.alerts == 0)
+                #expect(global401China401LegacyDNS.usage == nil)
+                #expect(global401China401LegacyDNS.error != nil)
+                #expect(global401China401LegacyDNS.error?.lowercased().contains("credentials are invalid") != true)
 
-            // 1c. API token-plan decodable HTTP 200 plan permission envelope -> legacy fallback succeeds, 0 alerts
-            let decodablePlanPermissionBody = """
-            {"base_resp":{"status_code":403,\
-            "status_msg":"Cookie-authenticated accounts cannot access this Coding Plan"},"data":{}}
-            """
-            let apiPlanPermissionLegacyFallback = try await self.runRefresh(
-                provider: .minimax,
-                configureSettings: {
-                    $0.minimaxAPIToken = "sk-cp-fixture"
-                    $0.minimaxCookieSource = .off
-                },
-                handler: { request in
-                    if request.url?.path == "/v1/token_plan/remains" {
+                // 1c. API token-plan decodable HTTP 200 plan permission envelope -> legacy fallback succeeds, 0 alerts
+                let decodablePlanPermissionBody = """
+                {"base_resp":{"status_code":403,\
+                "status_msg":"Cookie-authenticated accounts cannot access this Coding Plan"},"data":{}}
+                """
+                let apiPlanPermissionLegacyFallback = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: {
+                        $0.minimaxAPIToken = "sk-cp-fixture"
+                        $0.minimaxCookieSource = .off
+                    },
+                    handler: { request in
+                        if request.url?.path == "/v1/token_plan/remains" {
+                            return Self.httpResponse(
+                                for: request,
+                                statusCode: 200,
+                                body: Data(decodablePlanPermissionBody.utf8))
+                        }
                         return Self.httpResponse(
                             for: request,
                             statusCode: 200,
-                            body: Data(decodablePlanPermissionBody.utf8))
-                    }
-                    return Self.httpResponse(
-                        for: request,
-                        statusCode: 200,
-                        body: Data(Self.miniMaxQuotaJSON.utf8))
-                })
-            #expect(apiPlanPermissionLegacyFallback.alerts == 0)
-            #expect(apiPlanPermissionLegacyFallback.usage?.primary != nil)
-            #expect(apiPlanPermissionLegacyFallback.error == nil)
-            #expect(apiPlanPermissionLegacyFallback.requests.map { $0.url?.path ?? "" } == [
-                "/v1/token_plan/remains",
-                "/v1/api/openplatform/coding_plan/remains",
-            ])
+                            body: Data(Self.miniMaxQuotaJSON.utf8))
+                    })
+                #expect(apiPlanPermissionLegacyFallback.alerts == 0)
+                #expect(apiPlanPermissionLegacyFallback.usage?.primary != nil)
+                #expect(apiPlanPermissionLegacyFallback.error == nil)
+                #expect(apiPlanPermissionLegacyFallback.requests.map { $0.url?.path ?? "" } == [
+                    "/v1/token_plan/remains",
+                    "/v1/api/openplatform/coding_plan/remains",
+                ])
 
-            // 2. HTTP 200 Coding Plan permission denial with null data -> 0 alerts + remains fallback attempted
-            let planPermissionBody = """
-            {"base_resp":{"status_code":403,\
-            "status_msg":"Unauthorized to access this Coding Plan"},"data":null}
-            """
-            let webQuota200Permission = try await self.runRefresh(
-                provider: .minimax,
-                configureSettings: {
-                    $0.minimaxCookieSource = .manual
-                    $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=valid-no-plan"
-                },
-                handler: { request in
-                    Self.httpResponse(for: request, statusCode: 200, body: Data(planPermissionBody.utf8))
-                })
-            #expect(webQuota200Permission.alerts == 0)
-            #expect(webQuota200Permission.usage == nil)
-            #expect(webQuota200Permission.error != nil)
-            #expect(webQuota200Permission.requests.contains { $0.url?.path.contains("remains") == true })
+                // 2. HTTP 200 Coding Plan permission denial with null data -> 0 alerts + remains fallback attempted
+                let planPermissionBody = """
+                {"base_resp":{"status_code":403,\
+                "status_msg":"Unauthorized to access this Coding Plan"},"data":null}
+                """
+                let webQuota200Permission = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: {
+                        $0.minimaxCookieSource = .manual
+                        $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=valid-no-plan"
+                    },
+                    handler: { request in
+                        Self.httpResponse(for: request, statusCode: 200, body: Data(planPermissionBody.utf8))
+                    })
+                #expect(webQuota200Permission.alerts == 0)
+                #expect(webQuota200Permission.usage == nil)
+                #expect(webQuota200Permission.error != nil)
+                #expect(webQuota200Permission.requests.contains { $0.url?.path.contains("remains") == true })
 
-            // 3. HTTP 403 Coding Plan permission denial -> 0 alerts + permission-specific error
-            let webQuota403Permission = try await self.runRefresh(
-                provider: .minimax,
-                configureSettings: {
-                    $0.minimaxCookieSource = .manual
-                    $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=valid-no-plan"
-                },
-                handler: { request in
-                    Self.httpResponse(
-                        for: request,
-                        statusCode: 403,
-                        body: Data(
-                            #"{"base_resp":{"status_code":403,"status_msg":"Unauthorized to access this Coding Plan"}}"#
-                                .utf8))
-                })
-            #expect(webQuota403Permission.alerts == 0)
-            #expect(webQuota403Permission.usage == nil)
-            #expect(webQuota403Permission.error?.contains("Coding Plan") == true)
+                // 3. HTTP 403 Coding Plan permission denial -> 0 alerts + permission-specific error
+                let webQuota403Permission = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: {
+                        $0.minimaxCookieSource = .manual
+                        $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=valid-no-plan"
+                    },
+                    handler: { request in
+                        let body = """
+                        {"base_resp":{"status_code":403,\
+                        "status_msg":"Unauthorized to access this Coding Plan"}}
+                        """
+                        return Self.httpResponse(
+                            for: request,
+                            statusCode: 403,
+                            body: Data(body.utf8))
+                    })
+                #expect(webQuota403Permission.alerts == 0)
+                #expect(webQuota403Permission.usage == nil)
+                #expect(webQuota403Permission.error?.contains("Coding Plan") == true)
+            }
+        }
+
+        @Test
+        func `MiniMax refresh preserves China web null-data fallback and legacy HTTP outages`() async throws {
+            try await self.withIsolatedCookieCache {
+                defer { CookieHeaderCache.clear(provider: .minimax) }
+
+                // 1. Global 401 -> China token-plan 401 -> China legacy HTTP 503 -> 0 alerts
+                let global401ChinaLegacy503 = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: {
+                        $0.minimaxAPIToken = "sk-cp-fixture"
+                        $0.minimaxCookieSource = .off
+                    },
+                    handler: { request in
+                        if request.url?.host == "api.minimaxi.com",
+                           request.url?.path == "/v1/api/openplatform/coding_plan/remains"
+                        {
+                            return Self.httpResponse(for: request, statusCode: 503, body: Data("{}".utf8))
+                        }
+                        return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                    })
+                #expect(global401ChinaLegacy503.alerts == 0)
+                #expect(global401ChinaLegacy503.usage == nil)
+                #expect(global401ChinaLegacy503.error?.contains("HTTP 503") == true)
+
+                // 2. China web quota primary null-data 1004 -> legacy web quota succeeds -> 0 alerts
+                let nullData1004 = Data(#"{"base_resp":{"status_code":1004},"data":null}"#.utf8)
+                let chinaWebNullDataFallback = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: {
+                        $0.minimaxAPIRegion = .chinaMainland
+                        $0.minimaxCookieSource = .manual
+                        $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=valid-legacy"
+                    },
+                    handler: { request in
+                        let path = request.url?.path ?? ""
+                        if path == "/console/usage" {
+                            return Self.httpResponse(
+                                for: request,
+                                statusCode: 200,
+                                body: Data("<html></html>".utf8),
+                                headers: ["Content-Type": "text/html"])
+                        }
+                        if path == "/backend/account/token_plan/remains_percent" {
+                            return Self.httpResponse(for: request, statusCode: 200, body: nullData1004)
+                        }
+                        if path.contains("coding_plan/remains") {
+                            return Self.httpResponse(
+                                for: request,
+                                statusCode: 200,
+                                body: Data(Self.miniMaxQuotaJSON.utf8))
+                        }
+                        return Self.httpResponse(
+                            for: request,
+                            statusCode: 200,
+                            body: Data(#"{"base_resp":{"status_code":0},"total_cnt":0,"charge_records":[]}"#.utf8))
+                    })
+                #expect(chinaWebNullDataFallback.alerts == 0)
+                #expect(chinaWebNullDataFallback.usage?.primary != nil)
+                #expect(chinaWebNullDataFallback.error == nil)
+
+                // 3. All China web quota endpoints returning null-data 1004 -> 1 alert
+                let chinaWebNullDataExhausted = try await self.runRefresh(
+                    provider: .minimax,
+                    configureSettings: {
+                        $0.minimaxAPIRegion = .chinaMainland
+                        $0.minimaxCookieSource = .manual
+                        $0.minimaxCookieHeader = "Cookie: HERTZ-SESSION=expired"
+                    },
+                    handler: { request in
+                        Self.httpResponse(for: request, statusCode: 200, body: nullData1004)
+                    })
+                #expect(chinaWebNullDataExhausted.alerts == 1)
+                #expect(chinaWebNullDataExhausted.usage == nil)
+                #expect(chinaWebNullDataExhausted.error != nil)
+            }
+        }
+
+        @Test
+        func `refresh integration tests isolate provider cookie caches from default legacy paths`() async throws {
+            let defaultMiniMaxLegacyURL = CookieHeaderCache.legacyURL(for: .minimax)
+            let defaultStepFunLegacyURL = CookieHeaderCache.legacyURL(for: .stepfun)
+
+            try await self.withIsolatedCookieCache { legacyBase in
+                let isolatedMiniMaxURL = CookieHeaderCache.legacyURL(for: .minimax)
+                let isolatedStepFunURL = CookieHeaderCache.legacyURL(for: .stepfun)
+                #expect(isolatedMiniMaxURL == legacyBase.appendingPathComponent("minimax-cookie.json"))
+                #expect(isolatedStepFunURL == legacyBase.appendingPathComponent("stepfun-cookie.json"))
+                #expect(isolatedMiniMaxURL != defaultMiniMaxLegacyURL)
+                #expect(isolatedStepFunURL != defaultStepFunLegacyURL)
+
+                CookieHeaderCache.store(
+                    provider: .minimax,
+                    cookieHeader: "HERTZ-SESSION=isolated-fixture",
+                    sourceLabel: "Safari")
+                CookieHeaderCache.store(
+                    provider: .stepfun,
+                    cookieHeader: "isolated-access...isolated-refresh",
+                    sourceLabel: "test")
+                #expect(CookieHeaderCache.load(provider: .minimax)?.cookieHeader == "HERTZ-SESSION=isolated-fixture")
+                #expect(CookieHeaderCache.load(provider: .stepfun)?
+                    .cookieHeader == "isolated-access...isolated-refresh")
+                CookieHeaderCache.clear(provider: .minimax)
+                CookieHeaderCache.clear(provider: .stepfun)
+                #expect(CookieHeaderCache.load(provider: .minimax) == nil)
+                #expect(CookieHeaderCache.load(provider: .stepfun) == nil)
+            }
         }
 
         @Test
         func `StepFun refresh alerts on terminal credential rejections`() async throws {
-            defer { CookieHeaderCache.clear(provider: .stepfun) }
+            try await self.withIsolatedCookieCache {
+                defer { CookieHeaderCache.clear(provider: .stepfun) }
 
-            // 1. Manual-token recovery exhaustion on 401 -> 1 alert
-            let manual401 = try await self.runRefresh(
-                provider: .stepfun,
-                configureSettings: {
-                    $0.stepfunCookieSource = .manual
-                    $0.stepfunToken = "old-access...old-refresh"
-                },
-                handler: { request in
-                    Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
-                })
-            #expect(manual401.alerts == 1)
-            #expect(manual401.usage == nil)
-            #expect(manual401.error != nil)
-
-            // 2. Password-flow SignInByPassword 401 -> 1 alert
-            let password401 = try await self.runRefresh(
-                provider: .stepfun,
-                configureSettings: {
-                    $0.stepfunCookieSource = .auto
-                    $0.stepfunUsername = "user@example.invalid"
-                    $0.stepfunPassword = "wrong-password"
-                },
-                handler: StepFunTokenRefreshTests.passwordFlowHandler(
-                    signIn: { request in
-                        Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
-                    }))
-            #expect(password401.alerts == 1)
-            #expect(password401.usage == nil)
-            #expect(password401.error != nil)
-
-            // 3. Password-flow quota 401 after expired cached session + fresh login -> 1 alert
-            var postLogin401Scope: CookieHeaderCache.Scope?
-            let postLogin401 = try await self.runRefresh(
-                provider: .stepfun,
-                configureSettings: {
-                    $0.stepfunCookieSource = .auto
-                    $0.stepfunUsername = "user@example.invalid"
-                    $0.stepfunPassword = "fixture-password"
-                    let scope = $0.stepfunSettingsSnapshot(tokenOverride: nil).cacheScope
-                    postLogin401Scope = scope
-                    CookieHeaderCache.store(
-                        provider: .stepfun,
-                        scope: scope,
-                        cookieHeader: "cached-access...cached-refresh",
-                        sourceLabel: "test")
-                },
-                handler: StepFunTokenRefreshTests.passwordFlowHandler(
-                    refresh: { request in
-                        Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                // 1. Manual-token recovery exhaustion on 401 -> 1 alert
+                let manual401 = try await self.runRefresh(
+                    provider: .stepfun,
+                    configureSettings: {
+                        $0.stepfunCookieSource = .manual
+                        $0.stepfunToken = "old-access...old-refresh"
                     },
-                    quota: { request in
+                    handler: { request in
                         Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
-                    }))
-            if let postLogin401Scope { CookieHeaderCache.clear(provider: .stepfun, scope: postLogin401Scope) }
-            #expect(postLogin401.alerts == 1)
-            #expect(postLogin401.usage == nil)
-            #expect(postLogin401.error != nil)
-            #expect(postLogin401.requests.map { $0.url?.lastPathComponent ?? "" } == [
-                "QueryStepPlanRateLimit",
-                "RefreshToken",
-                "/",
-                "RegisterDevice",
-                "SignInByPassword",
-                "QueryStepPlanRateLimit",
-                "/",
-                "RegisterDevice",
-                "SignInByPassword",
-                "QueryStepPlanRateLimit",
-            ])
+                    })
+                #expect(manual401.alerts == 1)
+                #expect(manual401.usage == nil)
+                #expect(manual401.error != nil)
+
+                // 2. Password-flow SignInByPassword 401 -> 1 alert
+                let password401 = try await self.runRefresh(
+                    provider: .stepfun,
+                    configureSettings: {
+                        $0.stepfunCookieSource = .auto
+                        $0.stepfunUsername = "user@example.invalid"
+                        $0.stepfunPassword = "wrong-password"
+                    },
+                    handler: StepFunTokenRefreshTests.passwordFlowHandler(
+                        signIn: { request in
+                            Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                        }))
+                #expect(password401.alerts == 1)
+                #expect(password401.usage == nil)
+                #expect(password401.error != nil)
+
+                // 3. Password-flow quota 401 after expired cached session + fresh login -> 1 alert
+                var postLogin401Scope: CookieHeaderCache.Scope?
+                let postLogin401 = try await self.runRefresh(
+                    provider: .stepfun,
+                    configureSettings: {
+                        $0.stepfunCookieSource = .auto
+                        $0.stepfunUsername = "user@example.invalid"
+                        $0.stepfunPassword = "fixture-password"
+                        let scope = $0.stepfunSettingsSnapshot(tokenOverride: nil).cacheScope
+                        postLogin401Scope = scope
+                        CookieHeaderCache.store(
+                            provider: .stepfun,
+                            scope: scope,
+                            cookieHeader: "cached-access...cached-refresh",
+                            sourceLabel: "test")
+                    },
+                    handler: StepFunTokenRefreshTests.passwordFlowHandler(
+                        refresh: { request in
+                            Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                        },
+                        quota: { request in
+                            Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                        }))
+                if let postLogin401Scope { CookieHeaderCache.clear(provider: .stepfun, scope: postLogin401Scope) }
+                #expect(postLogin401.alerts == 1)
+                #expect(postLogin401.usage == nil)
+                #expect(postLogin401.error != nil)
+                #expect(postLogin401.requests.map { $0.url?.lastPathComponent ?? "" } == [
+                    "QueryStepPlanRateLimit",
+                    "RefreshToken",
+                    "/",
+                    "RegisterDevice",
+                    "SignInByPassword",
+                    "QueryStepPlanRateLimit",
+                    "/",
+                    "RegisterDevice",
+                    "SignInByPassword",
+                    "QueryStepPlanRateLimit",
+                ])
+            }
         }
 
         @Test
         func `StepFun refresh excludes 403 permission denials and recovery`() async throws {
-            defer { CookieHeaderCache.clear(provider: .stepfun) }
+            try await self.withIsolatedCookieCache {
+                defer { CookieHeaderCache.clear(provider: .stepfun) }
 
-            // 1. Quota 403 permission denial (manual token) -> 0 alerts + terminal error
-            let manual403 = try await self.runRefresh(
-                provider: .stepfun,
-                configureSettings: {
-                    $0.stepfunCookieSource = .manual
-                    $0.stepfunToken = "old-access...old-refresh"
-                },
-                handler: { request in
-                    Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
-                })
-            #expect(manual403.alerts == 0)
-            #expect(manual403.usage == nil)
-            #expect(manual403.error?.contains("HTTP 403") == true)
-
-            // 5. Quota HTTP 200 envelope with code 403 and "project 4012" -> 0 alerts + terminal error
-            let project4012 = try await self.runRefresh(
-                provider: .stepfun,
-                configureSettings: {
-                    $0.stepfunCookieSource = .manual
-                    $0.stepfunToken = "old-access...old-refresh"
-                },
-                handler: { request in
-                    let path = request.url?.path ?? ""
-                    if path.contains("QueryStepPlanRateLimit") {
-                        return Self.httpResponse(
-                            for: request,
-                            statusCode: 200,
-                            body: Data(#"{"status":0,"code":403,"message":"Plan access denied for project 4012"}"#
-                                .utf8))
-                    }
-                    return Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
-                })
-            #expect(project4012.alerts == 0)
-            #expect(project4012.usage == nil)
-            #expect(project4012.error?.contains("Plan access denied for project 4012") == true)
-
-            // 6. Quota 403 permission denial after expired cached session + fresh login -> 0 alerts + terminal error
-            var postLogin403Scope: CookieHeaderCache.Scope?
-            let postLogin403 = try await self.runRefresh(
-                provider: .stepfun,
-                configureSettings: {
-                    $0.stepfunCookieSource = .auto
-                    $0.stepfunUsername = "user@example.invalid"
-                    $0.stepfunPassword = "fixture-password"
-                    let scope = $0.stepfunSettingsSnapshot(tokenOverride: nil).cacheScope
-                    postLogin403Scope = scope
-                    CookieHeaderCache.store(
-                        provider: .stepfun,
-                        scope: scope,
-                        cookieHeader: "cached-access...cached-refresh",
-                        sourceLabel: "test")
-                },
-                handler: StepFunTokenRefreshTests.passwordFlowHandler(
-                    refresh: { request in
-                        Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
+                // 1. Quota 403 permission denial (manual token) -> 0 alerts + terminal error
+                let manual403 = try await self.runRefresh(
+                    provider: .stepfun,
+                    configureSettings: {
+                        $0.stepfunCookieSource = .manual
+                        $0.stepfunToken = "old-access...old-refresh"
                     },
-                    quota: { request in
+                    handler: { request in
                         Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
-                    }))
-            if let postLogin403Scope { CookieHeaderCache.clear(provider: .stepfun, scope: postLogin403Scope) }
-            #expect(postLogin403.alerts == 0)
-            #expect(postLogin403.usage == nil)
-            #expect(postLogin403.error?.contains("HTTP 403") == true)
+                    })
+                #expect(manual403.alerts == 0)
+                #expect(manual403.usage == nil)
+                #expect(manual403.error?.contains("HTTP 403") == true)
 
-            // 6b. StepFun quota HTTP 500 carrying {"code": 401} -> 0 alerts + no recovery
-            let quota500Code401 = try await self.runRefresh(
-                provider: .stepfun,
-                configureSettings: {
-                    $0.stepfunCookieSource = .manual
-                    $0.stepfunToken = "old-access...old-refresh"
-                },
-                handler: { request in
-                    Self.httpResponse(
-                        for: request,
-                        statusCode: 500,
-                        body: Data(#"{"code":401,"message":"server error"}"#.utf8))
-                })
-            #expect(quota500Code401.alerts == 0)
-            #expect(quota500Code401.usage == nil)
-            #expect(quota500Code401.error?.contains("HTTP 500") == true)
-            #expect(quota500Code401.requests.map { $0.url?.lastPathComponent ?? "" } == [
-                "QueryStepPlanRateLimit",
-            ])
-
-            // 6c. StepFun SignInByPassword HTTP 500 carrying {"code": 401} -> 0 alerts
-            let signIn500Code401 = try await self.runRefresh(
-                provider: .stepfun,
-                configureSettings: {
-                    $0.stepfunCookieSource = .auto
-                    $0.stepfunUsername = "user@example.invalid"
-                    $0.stepfunPassword = "fixture-password"
-                },
-                handler: StepFunTokenRefreshTests.passwordFlowHandler(
-                    signIn: { request in
-                        Self.httpResponse(
-                            for: request,
-                            statusCode: 500,
-                            body: Data(#"{"code":401,"message":"upstream error"}"#.utf8))
-                    }))
-            #expect(signIn500Code401.alerts == 0)
-            #expect(signIn500Code401.usage == nil)
-            #expect(signIn500Code401.error?.contains("HTTP 500") == true)
-
-            // 7. Successful StepFun token refresh recovery -> 0 alerts + fresh snapshot + exact sequence & cookie
-            let recovery = try await self.runRefresh(
-                provider: .stepfun,
-                configureSettings: {
-                    $0.stepfunCookieSource = .manual
-                    $0.stepfunToken = "old-access...old-refresh"
-                },
-                handler: { request in
-                    let path = request.url?.path ?? ""
-                    if path.contains("RefreshToken") {
-                        return Self.httpResponse(
-                            for: request,
-                            statusCode: 200,
-                            body: Data(#"{"accessToken":{"raw":"new"},"refreshToken":{"raw":"new-r"}}"#.utf8))
-                    }
-                    if path.contains("QueryStepPlanRateLimit") {
-                        let cookies = (request.value(forHTTPHeaderField: "Cookie") ?? "")
-                            .split(separator: ";")
-                            .map { $0.trimmingCharacters(in: .whitespaces) }
-                        if cookies.contains("Oasis-Token=new...new-r") {
+                // 5. Quota HTTP 200 envelope with code 403 and "project 4012" -> 0 alerts + terminal error
+                let project4012 = try await self.runRefresh(
+                    provider: .stepfun,
+                    configureSettings: {
+                        $0.stepfunCookieSource = .manual
+                        $0.stepfunToken = "old-access...old-refresh"
+                    },
+                    handler: { request in
+                        let path = request.url?.path ?? ""
+                        if path.contains("QueryStepPlanRateLimit") {
                             return Self.httpResponse(
                                 for: request,
                                 statusCode: 200,
-                                body: Data(Self.stepFunQuotaJSON.utf8))
+                                body: Data(#"{"status":0,"code":403,"message":"Plan access denied for project 4012"}"#
+                                    .utf8))
                         }
-                        return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
-                    }
-                    return Self.httpResponse(for: request, statusCode: 200, body: Data("{}".utf8))
-                })
-            #expect(recovery.alerts == 0)
-            #expect(recovery.error == nil)
-            #expect(recovery.usage?.primary != nil)
-            #expect(recovery.requests.map { $0.url?.lastPathComponent ?? "" } == [
-                "QueryStepPlanRateLimit",
-                "RefreshToken",
-                "QueryStepPlanRateLimit",
-                "GetStepPlanStatus",
-            ])
-            let quotaRetryRequests = recovery.requests.filter { $0.url?.lastPathComponent == "QueryStepPlanRateLimit" }
-            try #require(quotaRetryRequests.count == 2)
-            let retryRequest = try #require(quotaRetryRequests.dropFirst().first)
-            #expect(
-                retryRequest.value(forHTTPHeaderField: "Cookie") ==
-                    "Oasis-Token=new...new-r; Oasis-Webid=c8a1002d2c457e758785a9979832217c7c0b884c")
+                        return Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
+                    })
+                #expect(project4012.alerts == 0)
+                #expect(project4012.usage == nil)
+                #expect(project4012.error?.contains("Plan access denied for project 4012") == true)
+
+                // 6. Quota 403 permission denial after expired cached session + fresh login -> 0 alerts + terminal
+                // error
+                var postLogin403Scope: CookieHeaderCache.Scope?
+                let postLogin403 = try await self.runRefresh(
+                    provider: .stepfun,
+                    configureSettings: {
+                        $0.stepfunCookieSource = .auto
+                        $0.stepfunUsername = "user@example.invalid"
+                        $0.stepfunPassword = "fixture-password"
+                        let scope = $0.stepfunSettingsSnapshot(tokenOverride: nil).cacheScope
+                        postLogin403Scope = scope
+                        CookieHeaderCache.store(
+                            provider: .stepfun,
+                            scope: scope,
+                            cookieHeader: "cached-access...cached-refresh",
+                            sourceLabel: "test")
+                    },
+                    handler: StepFunTokenRefreshTests.passwordFlowHandler(
+                        refresh: { request in
+                            Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
+                        },
+                        quota: { request in
+                            Self.httpResponse(for: request, statusCode: 403, body: Data("{}".utf8))
+                        }))
+                if let postLogin403Scope { CookieHeaderCache.clear(provider: .stepfun, scope: postLogin403Scope) }
+                #expect(postLogin403.alerts == 0)
+                #expect(postLogin403.usage == nil)
+                #expect(postLogin403.error?.contains("HTTP 403") == true)
+
+                // 6b. StepFun quota HTTP 500 carrying {"code": 401} -> 0 alerts + no recovery
+                let quota500Code401 = try await self.runRefresh(
+                    provider: .stepfun,
+                    configureSettings: {
+                        $0.stepfunCookieSource = .manual
+                        $0.stepfunToken = "old-access...old-refresh"
+                    },
+                    handler: { request in
+                        Self.httpResponse(
+                            for: request,
+                            statusCode: 500,
+                            body: Data(#"{"code":401,"message":"server error"}"#.utf8))
+                    })
+                #expect(quota500Code401.alerts == 0)
+                #expect(quota500Code401.usage == nil)
+                #expect(quota500Code401.error?.contains("HTTP 500") == true)
+                #expect(quota500Code401.requests.map { $0.url?.lastPathComponent ?? "" } == [
+                    "QueryStepPlanRateLimit",
+                ])
+
+                // 6c. StepFun SignInByPassword HTTP 500 carrying {"code": 401} -> 0 alerts
+                let signIn500Code401 = try await self.runRefresh(
+                    provider: .stepfun,
+                    configureSettings: {
+                        $0.stepfunCookieSource = .auto
+                        $0.stepfunUsername = "user@example.invalid"
+                        $0.stepfunPassword = "fixture-password"
+                    },
+                    handler: StepFunTokenRefreshTests.passwordFlowHandler(
+                        signIn: { request in
+                            Self.httpResponse(
+                                for: request,
+                                statusCode: 500,
+                                body: Data(#"{"code":401,"message":"upstream error"}"#.utf8))
+                        }))
+                #expect(signIn500Code401.alerts == 0)
+                #expect(signIn500Code401.usage == nil)
+                #expect(signIn500Code401.error?.contains("HTTP 500") == true)
+
+                // 7. Successful StepFun token refresh recovery -> 0 alerts + fresh snapshot + exact sequence & cookie
+                let recovery = try await self.runRefresh(
+                    provider: .stepfun,
+                    configureSettings: {
+                        $0.stepfunCookieSource = .manual
+                        $0.stepfunToken = "old-access...old-refresh"
+                    },
+                    handler: { request in
+                        let path = request.url?.path ?? ""
+                        if path.contains("RefreshToken") {
+                            return Self.httpResponse(
+                                for: request,
+                                statusCode: 200,
+                                body: Data(#"{"accessToken":{"raw":"new"},"refreshToken":{"raw":"new-r"}}"#.utf8))
+                        }
+                        if path.contains("QueryStepPlanRateLimit") {
+                            let cookies = (request.value(forHTTPHeaderField: "Cookie") ?? "")
+                                .split(separator: ";")
+                                .map { $0.trimmingCharacters(in: .whitespaces) }
+                            if cookies.contains("Oasis-Token=new...new-r") {
+                                return Self.httpResponse(
+                                    for: request,
+                                    statusCode: 200,
+                                    body: Data(Self.stepFunQuotaJSON.utf8))
+                            }
+                            return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                        }
+                        return Self.httpResponse(for: request, statusCode: 200, body: Data("{}".utf8))
+                    })
+                #expect(recovery.alerts == 0)
+                #expect(recovery.error == nil)
+                #expect(recovery.usage?.primary != nil)
+                #expect(recovery.requests.map { $0.url?.lastPathComponent ?? "" } == [
+                    "QueryStepPlanRateLimit",
+                    "RefreshToken",
+                    "QueryStepPlanRateLimit",
+                    "GetStepPlanStatus",
+                ])
+                let quotaRetryRequests = recovery.requests
+                    .filter { $0.url?.lastPathComponent == "QueryStepPlanRateLimit" }
+                try #require(quotaRetryRequests.count == 2)
+                let retryRequest = try #require(quotaRetryRequests.dropFirst().first)
+                #expect(
+                    retryRequest.value(forHTTPHeaderField: "Cookie") ==
+                        "Oasis-Token=new...new-r; Oasis-Webid=c8a1002d2c457e758785a9979832217c7c0b884c")
+            }
         }
 
         @Test
         func `StepFun refresh excludes refresh outage after quota 401`() async throws {
-            let refreshOutage = try await self.runRefresh(
-                provider: .stepfun,
-                configureSettings: {
-                    $0.stepfunCookieSource = .manual
-                    $0.stepfunToken = "old-access...old-refresh"
-                },
-                handler: { request in
-                    let path = request.url?.path ?? ""
-                    if path.contains("RefreshToken") {
-                        return Self.httpResponse(for: request, statusCode: 500, body: Data("{}".utf8))
-                    }
-                    return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
-                })
-            #expect(refreshOutage.alerts == 0)
-            #expect(refreshOutage.usage == nil)
-            #expect(refreshOutage.error?.contains("HTTP 500") == true)
+            try await self.withIsolatedCookieCache {
+                let refreshOutage = try await self.runRefresh(
+                    provider: .stepfun,
+                    configureSettings: {
+                        $0.stepfunCookieSource = .manual
+                        $0.stepfunToken = "old-access...old-refresh"
+                    },
+                    handler: { request in
+                        let path = request.url?.path ?? ""
+                        if path.contains("RefreshToken") {
+                            return Self.httpResponse(for: request, statusCode: 500, body: Data("{}".utf8))
+                        }
+                        return Self.httpResponse(for: request, statusCode: 401, body: Data("{}".utf8))
+                    })
+                #expect(refreshOutage.alerts == 0)
+                #expect(refreshOutage.usage == nil)
+                #expect(refreshOutage.error?.contains("HTTP 500") == true)
+            }
         }
 
         @Test
         func `zai refresh alerts on HTTP 401 and decodes UTF-16 JSON while excluding 403 and 500`() async throws {
-            // 1. z.ai quota HTTP 401 with empty body -> 1 alert
-            let empty401 = try await self.runRefresh(
-                provider: .zai,
-                configureSettings: { $0.zaiAPIToken = "fixture-zai-key" },
-                handler: { request in
-                    Self.httpResponse(for: request, statusCode: 401, body: Data())
-                })
-            #expect(empty401.alerts == 1)
-            #expect(empty401.usage == nil)
-            #expect(empty401.error?.contains("HTTP 401") == true)
+            try await self.withIsolatedCookieCache {
+                // 1. z.ai quota HTTP 401 with empty body -> 1 alert
+                let empty401 = try await self.runRefresh(
+                    provider: .zai,
+                    configureSettings: { $0.zaiAPIToken = "fixture-zai-key" },
+                    handler: { request in
+                        Self.httpResponse(for: request, statusCode: 401, body: Data())
+                    })
+                #expect(empty401.alerts == 1)
+                #expect(empty401.usage == nil)
+                #expect(empty401.error?.contains("HTTP 401") == true)
 
-            // 2. z.ai quota HTTP 401 with raw non-UTF-8 body -> 1 alert
-            let nonUTF8401 = try await self.runRefresh(
-                provider: .zai,
-                configureSettings: { $0.zaiAPIToken = "fixture-zai-key" },
-                handler: { request in
-                    Self.httpResponse(for: request, statusCode: 401, body: Data([0xFF, 0xFE, 0x80]))
-                })
-            #expect(nonUTF8401.alerts == 1)
-            #expect(nonUTF8401.usage == nil)
-            #expect(nonUTF8401.error?.contains("HTTP 401") == true)
+                // 2. z.ai quota HTTP 401 with raw non-UTF-8 body -> 1 alert
+                let nonUTF8401 = try await self.runRefresh(
+                    provider: .zai,
+                    configureSettings: { $0.zaiAPIToken = "fixture-zai-key" },
+                    handler: { request in
+                        Self.httpResponse(for: request, statusCode: 401, body: Data([0xFF, 0xFE, 0x80]))
+                    })
+                #expect(nonUTF8401.alerts == 1)
+                #expect(nonUTF8401.usage == nil)
+                #expect(nonUTF8401.error?.contains("HTTP 401") == true)
 
-            // 3. z.ai quota HTTP 200 with UTF-16 JSON -> 0 alerts + decoded snapshot
-            let utf16Data = try #require(Self.zaiQuotaJSON.data(using: .utf16))
-            let utf16Success = try await self.runRefresh(
-                provider: .zai,
-                configureSettings: { $0.zaiAPIToken = "fixture-zai-key" },
-                handler: { request in
-                    if request.url?.path.contains("quota/limit") == true {
-                        return Self.httpResponse(for: request, statusCode: 200, body: utf16Data)
+                // 3. z.ai quota HTTP 200 with UTF-16 JSON -> 0 alerts + decoded snapshot
+                let utf16Data = try #require(Self.zaiQuotaJSON.data(using: .utf16))
+                let utf16Success = try await self.runRefresh(
+                    provider: .zai,
+                    configureSettings: { $0.zaiAPIToken = "fixture-zai-key" },
+                    handler: { request in
+                        if request.url?.path.contains("quota/limit") == true {
+                            return Self.httpResponse(for: request, statusCode: 200, body: utf16Data)
+                        }
+                        return Self.httpResponse(for: request, statusCode: 200, body: Data("{}".utf8))
+                    })
+                #expect(utf16Success.alerts == 0)
+                #expect(utf16Success.error == nil)
+                #expect(utf16Success.usage?.primary?.usedPercent == 42)
+
+                // 4. z.ai quota HTTP 403 -> 0 alerts + terminal error
+                let forbidden = try await self.runRefresh(
+                    provider: .zai,
+                    configureSettings: { $0.zaiAPIToken = "fixture-zai-key" },
+                    handler: { request in
+                        Self.httpResponse(for: request, statusCode: 403, body: Data())
+                    })
+                #expect(forbidden.alerts == 0)
+                #expect(forbidden.usage == nil)
+                #expect(forbidden.error?.contains("HTTP 403") == true)
+
+                // 5. z.ai quota HTTP 500 -> 0 alerts + terminal error
+                let serverError = try await self.runRefresh(
+                    provider: .zai,
+                    configureSettings: { $0.zaiAPIToken = "fixture-zai-key" },
+                    handler: { request in
+                        Self.httpResponse(for: request, statusCode: 500, body: Data())
+                    })
+                #expect(serverError.alerts == 0)
+                #expect(serverError.usage == nil)
+                #expect(serverError.error?.contains("HTTP 500") == true)
+            }
+        }
+
+        private func withIsolatedCookieCache<T>(_ operation: (URL) async throws -> T) async rethrows -> T {
+            try await KeychainCacheStore.withServiceOverrideForTesting(
+                "credential-refresh-integration-tests-\(UUID().uuidString)",
+                operation: {
+                    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                    defer { try? FileManager.default.removeItem(at: base) }
+                    return try await CookieHeaderCache.withLegacyBaseURLOverrideForTesting(base) {
+                        try await KeychainCacheStore.withImplicitTestStoreForTesting {
+                            try await operation(base)
+                        }
                     }
-                    return Self.httpResponse(for: request, statusCode: 200, body: Data("{}".utf8))
                 })
-            #expect(utf16Success.alerts == 0)
-            #expect(utf16Success.error == nil)
-            #expect(utf16Success.usage?.primary?.usedPercent == 42)
+        }
 
-            // 4. z.ai quota HTTP 403 -> 0 alerts + terminal error
-            let forbidden = try await self.runRefresh(
-                provider: .zai,
-                configureSettings: { $0.zaiAPIToken = "fixture-zai-key" },
-                handler: { request in
-                    Self.httpResponse(for: request, statusCode: 403, body: Data())
-                })
-            #expect(forbidden.alerts == 0)
-            #expect(forbidden.usage == nil)
-            #expect(forbidden.error?.contains("HTTP 403") == true)
-
-            // 5. z.ai quota HTTP 500 -> 0 alerts + terminal error
-            let serverError = try await self.runRefresh(
-                provider: .zai,
-                configureSettings: { $0.zaiAPIToken = "fixture-zai-key" },
-                handler: { request in
-                    Self.httpResponse(for: request, statusCode: 500, body: Data())
-                })
-            #expect(serverError.alerts == 0)
-            #expect(serverError.usage == nil)
-            #expect(serverError.error?.contains("HTTP 500") == true)
+        private func withIsolatedCookieCache<T>(_ operation: () async throws -> T) async rethrows -> T {
+            try await self.withIsolatedCookieCache { _ in
+                try await operation()
+            }
         }
 
         private func runRefresh(
@@ -1018,6 +1165,10 @@ private final class CredentialRefreshStubURLProtocol: URLProtocol {
             "api.minimaxi.com",
             "platform.minimax.io",
             "www.minimax.io",
+            "platform.minimax.cn",
+            "www.minimax.cn",
+            "platform.minimaxi.com",
+            "www.minimaxi.com",
             "platform.stepfun.com",
             "platform.stepfun.ai",
             "api.z.ai",
