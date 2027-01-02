@@ -58,9 +58,6 @@ enum PiSessionCostCacheIO {
         var cache = cache
         cache.timeZoneIdentifier = calendar.timeZone.identifier
         let completeURL = self.cacheFileURL(cacheRoot: cacheRoot)
-        if !self.hasUnfinishedCoordinationState(cacheRoot: cacheRoot) {
-            return self.write(cache, to: completeURL)
-        }
         var saved = false
         try? PrivateFileWriteLock.withLock(for: self.unfinishedScanURL(cacheRoot: cacheRoot)) {
             saved = self.write(cache, to: completeURL)
@@ -70,11 +67,15 @@ enum PiSessionCostCacheIO {
 
     enum CompleteSaveOutcome: Equatable {
         case saved
-        case revalidationFailed
+        case revalidationFailed(rejectedPaths: Set<String>)
+        case validationUnavailable
+        case cancelled
         case writeFailed
     }
 
+    @TaskLocal static var beforeCompleteSaveLockForTesting: (@Sendable () -> Void)?
     @TaskLocal static var afterCompleteSaveBeforePruneForTesting: (@Sendable () -> Void)?
+    @TaskLocal static var contentSHA256ObserverForTesting: (@Sendable (String) -> Void)?
 
     struct UnfinishedFileEntry: Codable, Equatable {
         var usage: PiSessionFileUsage
@@ -145,6 +146,7 @@ enum PiSessionCostCacheIO {
         atPath path: String,
         maxLineBytes: Int = PiSessionCostScanner.maxLineBytes) -> String?
     {
+        self.contentSHA256ObserverForTesting?(path)
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
               let expectedSize = (attrs[.size] as? NSNumber)?.int64Value,
               expectedSize >= 0
@@ -173,17 +175,6 @@ enum PiSessionCostCacheIO {
         self.cacheFileURL(cacheRoot: cacheRoot)
             .deletingLastPathComponent()
             .appendingPathComponent("pi-sessions-v\(self.artifactVersion)-unfinished.json", isDirectory: false)
-    }
-
-    private static func unfinishedLockURL(cacheRoot: URL? = nil) -> URL {
-        self.unfinishedScanURL(cacheRoot: cacheRoot).appendingPathExtension("lock")
-    }
-
-    private static func hasUnfinishedCoordinationState(cacheRoot: URL?) -> Bool {
-        let unfinishedURL = self.unfinishedScanURL(cacheRoot: cacheRoot)
-        let lockURL = self.unfinishedLockURL(cacheRoot: cacheRoot)
-        return FileManager.default.fileExists(atPath: unfinishedURL.path)
-            || FileManager.default.fileExists(atPath: lockURL.path)
     }
 
     static func loadUnfinishedEntries(
@@ -231,7 +222,8 @@ enum PiSessionCostCacheIO {
         fileMatchesCurrentDisk: (String, PiSessionFileUsage) -> Bool = { path, _ in
             FileManager.default.fileExists(atPath: path)
         },
-        currentDiskContentSHA256: (String) -> String? = { Self.fileContentSHA256(atPath: $0) }) -> CompleteSaveOutcome
+        currentDiskContentSHA256: (String) -> String? = { Self.fileContentSHA256(atPath: $0) },
+        checkCancellation: CostUsageScanner.CancellationCheck? = nil) -> CompleteSaveOutcome
     {
         var cache = cache
         let timeZoneIdentifier = calendar.timeZone.identifier
@@ -239,81 +231,116 @@ enum PiSessionCostCacheIO {
         let completeURL = self.cacheFileURL(cacheRoot: cacheRoot)
         let unfinishedURL = self.unfinishedScanURL(cacheRoot: cacheRoot)
 
-        // Healthy happy path: when no unfinished rows were borrowed and neither the unfinished file nor
-        // its lock exists, write the complete cache directly without creating auxiliary state.
-        if reusedUnfinished.isEmpty, !self.hasUnfinishedCoordinationState(cacheRoot: cacheRoot) {
-            return self.write(cache, to: completeURL) ? .saved : .writeFailed
-        }
+        Self.beforeCompleteSaveLockForTesting?()
 
         var outcome: CompleteSaveOutcome = .writeFailed
-        try? PrivateFileWriteLock.withLock(for: unfinishedURL) {
-            let existingScan = self.decodeUnfinishedScan(from: unfinishedURL)
-            let hasDifferentContext = existingScan.map {
-                $0.version == Self.artifactVersion
-                    && ($0.pricingKey != pricingKey || $0.timeZoneIdentifier != timeZoneIdentifier)
-            } ?? false
-            let hasMatchingHeader = existingScan.map {
-                $0.version == Self.artifactVersion
-                    && $0.pricingKey == pricingKey
-                    && $0.timeZoneIdentifier == timeZoneIdentifier
-            } ?? false
+        do {
+            try PrivateFileWriteLock.withLock(for: unfinishedURL, checkCancellation: checkCancellation) {
+                let existingScan = self.decodeUnfinishedScan(from: unfinishedURL)
+                let hasDifferentContext = existingScan.map {
+                    $0.version == Self.artifactVersion
+                        && ($0.pricingKey != pricingKey || $0.timeZoneIdentifier != timeZoneIdentifier)
+                } ?? false
+                let hasMatchingHeader = existingScan.map {
+                    $0.version == Self.artifactVersion
+                        && $0.pricingKey == pricingKey
+                        && $0.timeZoneIdentifier == timeZoneIdentifier
+                } ?? false
 
-            if !reusedUnfinished.isEmpty {
-                let diskUnfinishedFiles = hasMatchingHeader ? (existingScan?.files ?? [:]) : [:]
-                let diskComplete = self.loadCompatibleCompleteCache(
-                    cacheRoot: cacheRoot,
-                    pricingKey: pricingKey,
-                    timeZoneIdentifier: timeZoneIdentifier)
-                for (path, borrowed) in reusedUnfinished {
-                    let backedByUnfinished = diskUnfinishedFiles[path].map {
-                        $0.contentSHA256 == borrowed.contentSHA256
-                            && $0.usage.matchesSnapshot(of: borrowed.usage)
-                    } ?? false
-                    let backedByComplete = diskComplete.map {
-                        self.completeCacheCovers($0, path: path, entry: borrowed)
-                    } ?? false
-                    guard backedByUnfinished || backedByComplete,
-                          fileMatchesCurrentDisk(path, borrowed.usage),
-                          currentDiskContentSHA256(path) == borrowed.contentSHA256
-                    else {
-                        outcome = .revalidationFailed
+                if !reusedUnfinished.isEmpty {
+                    let diskUnfinishedFiles = hasMatchingHeader ? (existingScan?.files ?? [:]) : [:]
+                    let diskComplete = self.loadCompatibleCompleteCache(
+                        cacheRoot: cacheRoot,
+                        pricingKey: pricingKey,
+                        timeZoneIdentifier: timeZoneIdentifier)
+                    var rejected: [String: UnfinishedFileEntry] = [:]
+                    for (path, borrowed) in reusedUnfinished {
+                        try checkCancellation?()
+                        let backedByUnfinished = diskUnfinishedFiles[path].map {
+                            $0.contentSHA256 == borrowed.contentSHA256
+                                && $0.usage.matchesSnapshot(of: borrowed.usage)
+                        } ?? false
+                        let backedByComplete = diskComplete.map {
+                            self.completeCacheCovers($0, path: path, entry: borrowed)
+                        } ?? false
+                        guard backedByUnfinished || backedByComplete,
+                              fileMatchesCurrentDisk(path, borrowed.usage),
+                              currentDiskContentSHA256(path) == borrowed.contentSHA256
+                        else {
+                            rejected[path] = borrowed
+                            continue
+                        }
+                    }
+                    if !rejected.isEmpty {
+                        try checkCancellation?()
+                        if hasMatchingHeader, let existingFiles = existingScan?.files {
+                            var cleaned = existingFiles
+                            var removedAny = false
+                            for (path, borrowed) in rejected {
+                                guard let diskEntry = cleaned[path],
+                                      diskEntry.contentSHA256 == borrowed.contentSHA256,
+                                      diskEntry.usage.matchesSnapshot(of: borrowed.usage)
+                                else { continue }
+                                cleaned.removeValue(forKey: path)
+                                removedAny = true
+                            }
+                            if removedAny {
+                                if cleaned.isEmpty {
+                                    try? FileManager.default.removeItem(at: unfinishedURL)
+                                } else {
+                                    self.write(
+                                        UnfinishedScan(
+                                            version: Self.artifactVersion,
+                                            pricingKey: pricingKey,
+                                            timeZoneIdentifier: timeZoneIdentifier,
+                                            files: cleaned),
+                                        to: unfinishedURL)
+                                }
+                            }
+                        }
+                        outcome = .revalidationFailed(rejectedPaths: Set(rejected.keys))
                         return
                     }
                 }
-            }
 
-            guard self.write(cache, to: completeURL) else {
-                outcome = .writeFailed
-                return
-            }
-            Self.afterCompleteSaveBeforePruneForTesting?()
-
-            if !hasDifferentContext, FileManager.default.fileExists(atPath: unfinishedURL.path) {
-                if hasMatchingHeader, let existingFiles = existingScan?.files {
-                    let pruned = existingFiles.filter { path, entry in
-                        guard entry.usage.isFullyParsed else { return false }
-                        if self.completeCacheCovers(cache, path: path, entry: entry) {
-                            return false
-                        }
-                        return fileMatchesCurrentDisk(path, entry.usage)
-                    }
-                    if pruned.isEmpty {
-                        try? FileManager.default.removeItem(at: unfinishedURL)
-                    } else if pruned != existingFiles {
-                        self.write(
-                            UnfinishedScan(
-                                version: Self.artifactVersion,
-                                pricingKey: pricingKey,
-                                timeZoneIdentifier: timeZoneIdentifier,
-                                files: pruned),
-                            to: unfinishedURL)
-                    }
-                } else {
-                    try? FileManager.default.removeItem(at: unfinishedURL)
+                try checkCancellation?()
+                guard self.write(cache, to: completeURL) else {
+                    outcome = .writeFailed
+                    return
                 }
-            }
+                Self.afterCompleteSaveBeforePruneForTesting?()
 
-            outcome = .saved
+                if !hasDifferentContext, FileManager.default.fileExists(atPath: unfinishedURL.path) {
+                    if hasMatchingHeader, let existingFiles = existingScan?.files {
+                        let pruned = existingFiles.filter { path, entry in
+                            guard entry.usage.isFullyParsed else { return false }
+                            if self.completeCacheCovers(cache, path: path, entry: entry) {
+                                return false
+                            }
+                            return fileMatchesCurrentDisk(path, entry.usage)
+                        }
+                        if pruned.isEmpty {
+                            try? FileManager.default.removeItem(at: unfinishedURL)
+                        } else if pruned != existingFiles {
+                            self.write(
+                                UnfinishedScan(
+                                    version: Self.artifactVersion,
+                                    pricingKey: pricingKey,
+                                    timeZoneIdentifier: timeZoneIdentifier,
+                                    files: pruned),
+                                to: unfinishedURL)
+                        }
+                    } else {
+                        try? FileManager.default.removeItem(at: unfinishedURL)
+                    }
+                }
+
+                outcome = .saved
+            }
+        } catch is CancellationError {
+            return .cancelled
+        } catch {
+            return reusedUnfinished.isEmpty ? .writeFailed : .validationUnavailable
         }
         return outcome
     }
@@ -321,125 +348,113 @@ enum PiSessionCostCacheIO {
     static func updateUnfinishedFiles(
         newlyParsed: [String: UnfinishedFileEntry],
         invalidatedPaths: Set<String> = [],
-        pruneAgainstCompleteCache: Bool = false,
         pricingKey: String,
         cacheRoot: URL? = nil,
         calendar: Calendar = .current,
         fileMatchesCurrentDisk: (String, PiSessionFileUsage) -> Bool = { path, _ in
             FileManager.default.fileExists(atPath: path)
         },
-        currentDiskContentSHA256: (String) -> String? = { Self.fileContentSHA256(atPath: $0) })
+        currentDiskContentSHA256: (String) -> String? = { Self.fileContentSHA256(atPath: $0) },
+        checkCancellation: CostUsageScanner.CancellationCheck? = nil) throws
     {
         let url = self.unfinishedScanURL(cacheRoot: cacheRoot)
         let auxiliaryExists = FileManager.default.fileExists(atPath: url.path)
-        let validIncoming: [String: UnfinishedFileEntry]
-        if pruneAgainstCompleteCache {
-            guard auxiliaryExists else { return }
-            validIncoming = [:]
-        } else {
-            validIncoming = newlyParsed.filter(\.value.usage.isFullyParsed)
-            guard !validIncoming.isEmpty || (!invalidatedPaths.isEmpty && auxiliaryExists) else { return }
-        }
+        let validIncoming = newlyParsed.filter(\.value.usage.isFullyParsed)
+        guard !validIncoming.isEmpty || (!invalidatedPaths.isEmpty && auxiliaryExists) else { return }
 
         let timeZoneIdentifier = calendar.timeZone.identifier
-        // Serialize read-merge-write and prune across both in-process tasks and separate processes
+        // Serialize read-merge-write across both in-process tasks and separate processes
         // so concurrent Claude/Codex refreshes cannot overwrite each other's reusable entries.
-        try? PrivateFileWriteLock.withLock(for: url) {
-            let existingScan = self.decodeUnfinishedScan(from: url)
-            let hasDifferentContext = existingScan.map {
-                $0.version == Self.artifactVersion
-                    && ($0.pricingKey != pricingKey || $0.timeZoneIdentifier != timeZoneIdentifier)
-            } ?? false
-            // Never let a complete-scan prune or invalidation from a stale pricing/timezone context
-            // delete or overwrite a valid unfinished cache belonging to another context.
-            if hasDifferentContext, validIncoming.isEmpty {
-                return
-            }
-            let hasMatchingHeader = existingScan.map {
-                $0.version == Self.artifactVersion
-                    && $0.pricingKey == pricingKey
-                    && $0.timeZoneIdentifier == timeZoneIdentifier
-            } ?? false
-            var merged = hasMatchingHeader
-                ? (existingScan?.files.filter(\.value.usage.isFullyParsed) ?? [:])
-                : [:]
-
-            var diskSHA256ByPath: [String: String?] = [:]
-            func diskSHA256(for path: String) -> String? {
-                if let cached = diskSHA256ByPath[path] {
-                    return cached
-                }
-                let digest = currentDiskContentSHA256(path)
-                diskSHA256ByPath[path] = digest
-                return digest
-            }
-            func entryMatchesCurrentDisk(_ path: String, _ entry: UnfinishedFileEntry) -> Bool {
-                fileMatchesCurrentDisk(path, entry.usage) && diskSHA256(for: path) == entry.contentSHA256
-            }
-
-            for path in invalidatedPaths {
-                merged.removeValue(forKey: path)
-            }
-
-            for (path, incoming) in validIncoming {
-                guard entryMatchesCurrentDisk(path, incoming) else {
-                    if let existing = merged[path], !entryMatchesCurrentDisk(path, existing) {
-                        merged.removeValue(forKey: path)
-                    }
-                    continue
-                }
-                // Preserve wider window coverage only when both rows describe the exact same parsed revision
-                // and the existing row does not have cross-day duplicate entry IDs that require an exact window.
-                if let existing = merged[path],
-                   !existing.hasCrossDayDuplicateEntryID,
-                   existing.contentSHA256 == incoming.contentSHA256,
-                   existing.usage.matchesSnapshot(of: incoming.usage),
-                   existing.usage.skippedDays.covers(incoming.usage.skippedDays),
-                   !incoming.usage.skippedDays.covers(existing.usage.skippedDays)
-                {
-                    continue
-                }
-                merged[path] = incoming
-            }
-
-            if pruneAgainstCompleteCache {
-                guard let completeCache = self.loadCompatibleCompleteCache(
-                    cacheRoot: cacheRoot,
-                    pricingKey: pricingKey,
-                    timeZoneIdentifier: timeZoneIdentifier)
-                else {
+        do {
+            try PrivateFileWriteLock.withLock(for: url, checkCancellation: checkCancellation) {
+                let existingScan = self.decodeUnfinishedScan(from: url)
+                let hasDifferentContext = existingScan.map {
+                    $0.version == Self.artifactVersion
+                        && ($0.pricingKey != pricingKey || $0.timeZoneIdentifier != timeZoneIdentifier)
+                } ?? false
+                // Never let an invalidation from a stale pricing/timezone context
+                // delete or overwrite a valid unfinished cache belonging to another context.
+                if hasDifferentContext, validIncoming.isEmpty {
                     return
                 }
-                merged = merged.filter { path, entry in
-                    if self.completeCacheCovers(completeCache, path: path, entry: entry) {
-                        return false
+                let hasMatchingHeader = existingScan.map {
+                    $0.version == Self.artifactVersion
+                        && $0.pricingKey == pricingKey
+                        && $0.timeZoneIdentifier == timeZoneIdentifier
+                } ?? false
+                var merged = hasMatchingHeader
+                    ? (existingScan?.files.filter(\.value.usage.isFullyParsed) ?? [:])
+                    : [:]
+
+                var diskSHA256ByPath: [String: String?] = [:]
+                func diskSHA256(for path: String) throws -> String? {
+                    if let cached = diskSHA256ByPath[path] {
+                        return cached
                     }
-                    return fileMatchesCurrentDisk(path, entry.usage)
+                    try checkCancellation?()
+                    let digest = currentDiskContentSHA256(path)
+                    diskSHA256ByPath[path] = digest
+                    return digest
                 }
-            } else {
+                func entryMatchesCurrentDisk(_ path: String, _ entry: UnfinishedFileEntry) throws -> Bool {
+                    guard fileMatchesCurrentDisk(path, entry.usage) else { return false }
+                    return try diskSHA256(for: path) == entry.contentSHA256
+                }
+
+                for path in invalidatedPaths {
+                    merged.removeValue(forKey: path)
+                }
+
+                for (path, incoming) in validIncoming {
+                    try checkCancellation?()
+                    guard try entryMatchesCurrentDisk(path, incoming) else {
+                        if let existing = merged[path], try !entryMatchesCurrentDisk(path, existing) {
+                            merged.removeValue(forKey: path)
+                        }
+                        continue
+                    }
+                    // Preserve wider window coverage only when both rows describe the exact same parsed revision
+                    // and the existing row does not have cross-day duplicate entry IDs that require an exact window.
+                    if let existing = merged[path],
+                       !existing.hasCrossDayDuplicateEntryID,
+                       existing.contentSHA256 == incoming.contentSHA256,
+                       existing.usage.matchesSnapshot(of: incoming.usage),
+                       existing.usage.skippedDays.covers(incoming.usage.skippedDays),
+                       !incoming.usage.skippedDays.covers(existing.usage.skippedDays)
+                    {
+                        continue
+                    }
+                    merged[path] = incoming
+                }
+
                 merged = merged.filter { path, entry in
                     fileMatchesCurrentDisk(path, entry.usage)
                 }
-            }
 
-            if merged.isEmpty {
-                if !hasDifferentContext,
-                   existingScan != nil || FileManager.default.fileExists(atPath: url.path)
-                {
-                    try? FileManager.default.removeItem(at: url)
+                try checkCancellation?()
+                if merged.isEmpty {
+                    if !hasDifferentContext,
+                       existingScan != nil || FileManager.default.fileExists(atPath: url.path)
+                    {
+                        try? FileManager.default.removeItem(at: url)
+                    }
+                    return
                 }
-                return
+                if hasMatchingHeader, merged == existingScan?.files {
+                    return
+                }
+                self.write(
+                    UnfinishedScan(
+                        version: Self.artifactVersion,
+                        pricingKey: pricingKey,
+                        timeZoneIdentifier: timeZoneIdentifier,
+                        files: merged),
+                    to: url)
             }
-            if hasMatchingHeader, merged == existingScan?.files {
-                return
-            }
-            self.write(
-                UnfinishedScan(
-                    version: Self.artifactVersion,
-                    pricingKey: pricingKey,
-                    timeZoneIdentifier: timeZoneIdentifier,
-                    files: merged),
-                to: url)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // Best-effort auxiliary cache persistence when the lock cannot be opened.
         }
     }
 

@@ -98,19 +98,46 @@ enum PiSessionCostScanner {
         let rereadSince: Date?
         let ignoreUnfinishedOnReread: Bool
         let unfinishedFiles: [String: PiSessionCostCacheIO.UnfinishedFileEntry]
+        let forcedReparsePaths: Set<String>
         let keepsPartialScan: Bool
         let pricingContext: PricingContext
         let checkCancellation: CostUsageScanner.CancellationCheck?
     }
 
+    private struct ReadResult {
+        let usage: PiSessionFileUsage
+        let contentSHA256: String?
+        let hasCrossDayDuplicateEntryID: Bool
+        let scannedSinceKey: String
+        let scannedUntilKey: String
+        let wasAppend: Bool
+
+        var unfinishedEntry: PiSessionCostCacheIO.UnfinishedFileEntry? {
+            guard let contentSHA256 else { return nil }
+            return PiSessionCostCacheIO.UnfinishedFileEntry(
+                usage: self.usage,
+                contentSHA256: contentSHA256,
+                hasCrossDayDuplicateEntryID: self.hasCrossDayDuplicateEntryID,
+                scannedSinceKey: self.hasCrossDayDuplicateEntryID ? self.scannedSinceKey : nil,
+                scannedUntilKey: self.hasCrossDayDuplicateEntryID ? self.scannedUntilKey : nil)
+        }
+
+        func canReuse(for range: CostUsageScanner.CostUsageDayRange) -> Bool {
+            if self.hasCrossDayDuplicateEntryID || self.wasAppend {
+                return self.scannedSinceKey == range.scanSinceKey
+                    && self.scannedUntilKey == range.scanUntilKey
+            }
+            return !self.usage.skippedDays.isReached(by: range)
+        }
+    }
+
     private struct ScanUpdates {
-        var readFiles: [String: PiSessionFileUsage] = [:]
-        var readEntries: [String: PiSessionCostCacheIO.UnfinishedFileEntry] = [:]
+        var reads: [String: ReadResult] = [:]
         var reusedUnfinished: [String: PiSessionCostCacheIO.UnfinishedFileEntry] = [:]
         var invalidatedPaths: Set<String> = []
 
         var unfinishedEntries: [String: PiSessionCostCacheIO.UnfinishedFileEntry] {
-            self.readEntries
+            self.reads.compactMapValues(\.unfinishedEntry)
         }
     }
 
@@ -216,39 +243,30 @@ enum PiSessionCostScanner {
 
         var scanRange = self.keepingLongestPeriod(range, cache: cache)
         var scanUpdates = ScanUpdates()
+        var savedCompleteCache = false
+        var disableUnfinishedBorrowing = false
 
         if shouldRefresh {
-            let unfinishedFiles = PiSessionCostCacheIO.loadUnfinishedEntries(
-                pricingKey: pricingContext.pricingKey,
-                cacheRoot: options.cacheRoot,
-                calendar: range.calendar)
-            func refreshCache() throws -> Bool {
-                cache = cacheBeforeScan
-                scanUpdates.reusedUnfinished.removeAll()
-                return try self.scan(
-                    roots: roots,
-                    cache: &cache,
-                    updates: &scanUpdates,
-                    context: ScanContext(
-                        range: scanRange,
-                        rereadSince: cachedReports == nil
-                            ? .distantPast
-                            : options.forceRescan ? self.start(range) : nil,
-                        ignoreUnfinishedOnReread: options.forceRescan,
-                        unfinishedFiles: unfinishedFiles,
-                        // Never mix roots or catalog versions after a failure.
-                        keepsPartialScan: !sessionRootsChanged && !pricingChanged,
-                        pricingContext: pricingContext,
-                        checkCancellation: checkCancellation))
-            }
-            let rootsAreComplete = scanIsComplete
-            scanIsComplete = try refreshCache()
-            if !scanIsComplete, rootsAreComplete, scanRange.scanSinceKey < range.scanSinceKey {
-                // A damaged older file must not hold up a shorter period.
-                scanRange = range
-                scanIsComplete = try refreshCache()
-            }
-            reports = self.checkedReports(cache: cache, range: range)
+            let outcome = try self.refreshAndPersist(
+                roots: roots,
+                range: range,
+                scanRange: &scanRange,
+                cache: &cache,
+                cacheBeforeScan: cacheBeforeScan,
+                cachedReports: cachedReports,
+                updates: &scanUpdates,
+                rootsAreComplete: scanIsComplete,
+                sessionRootsFingerprint: sessionRootsFingerprint,
+                sessionRootsChanged: sessionRootsChanged,
+                pricingChanged: pricingChanged,
+                pricingContext: pricingContext,
+                nowMs: nowMs,
+                options: options,
+                checkCancellation: checkCancellation)
+            scanIsComplete = outcome.isComplete
+            reports = outcome.reports
+            savedCompleteCache = outcome.savedCompleteCache
+            disableUnfinishedBorrowing = outcome.disableUnfinishedBorrowing
         } else {
             scanIsComplete = self.cachedSourceFilesAreCurrent(cache: cache, roots: roots, calendar: options.calendar)
         }
@@ -258,46 +276,18 @@ enum PiSessionCostScanner {
             scanIsComplete = false
             reports = self.checkedReports(cache: cache, range: range)
         }
-        var savedCompleteCache = false
-        if shouldRefresh, scanIsComplete, reports != nil {
-            cache.scanSinceKey = scanRange.scanSinceKey
-            cache.scanUntilKey = scanRange.scanUntilKey
-            cache.pricingKey = pricingContext.pricingKey
-            cache.sessionRootsFingerprint = sessionRootsFingerprint
-            cache.lastScanUnixMs = nowMs
+        if shouldRefresh, !savedCompleteCache, !disableUnfinishedBorrowing {
             try checkCancellation?()
-            let saveOutcome = PiSessionCostCacheIO.saveCompleteAndPruneUnfinished(
-                cache: cache,
-                reusedUnfinished: scanUpdates.reusedUnfinished,
-                pricingKey: pricingContext.pricingKey,
-                cacheRoot: options.cacheRoot,
-                calendar: range.calendar,
-                fileMatchesCurrentDisk: { path, usage in
-                    self.sessionFileMetadata(at: URL(fileURLWithPath: path))?.matches(usage) == true
-                })
-            switch saveOutcome {
-            case .saved:
-                savedCompleteCache = true
-            case .revalidationFailed:
-                scanIsComplete = false
-                cache = cacheBeforeScan
-                reports = self.checkedReports(cache: cache, range: range)
-            case .writeFailed:
-                break
-            }
-        }
-        if shouldRefresh, !savedCompleteCache {
-            try checkCancellation?()
-            PiSessionCostCacheIO.updateUnfinishedFiles(
+            try PiSessionCostCacheIO.updateUnfinishedFiles(
                 newlyParsed: scanUpdates.unfinishedEntries,
                 invalidatedPaths: scanUpdates.invalidatedPaths,
-                pruneAgainstCompleteCache: false,
                 pricingKey: pricingContext.pricingKey,
                 cacheRoot: options.cacheRoot,
                 calendar: range.calendar,
                 fileMatchesCurrentDisk: { path, usage in
                     self.sessionFileMetadata(at: URL(fileURLWithPath: path))?.matches(usage) == true
-                })
+                },
+                checkCancellation: checkCancellation)
         }
         guard let reports else {
             return DailyReportResult(
@@ -332,6 +322,144 @@ enum PiSessionCostScanner {
             isComplete: scanIsComplete,
             lastScanAt: lastScanAt,
             scopeFingerprint: cache.sessionRootsFingerprint)
+    }
+
+    private typealias ReportsTuple = (
+        codex: CostUsageDailyReport,
+        claude: CostUsageDailyReport,
+        pi: CostUsageDailyReport)
+
+    private struct RefreshOutcome {
+        let isComplete: Bool
+        let reports: ReportsTuple?
+        let savedCompleteCache: Bool
+        let disableUnfinishedBorrowing: Bool
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    private static func refreshAndPersist(
+        roots: [SessionRoot],
+        range: CostUsageScanner.CostUsageDayRange,
+        scanRange: inout CostUsageScanner.CostUsageDayRange,
+        cache: inout PiSessionCostCache,
+        cacheBeforeScan: PiSessionCostCache,
+        cachedReports: ReportsTuple?,
+        updates: inout ScanUpdates,
+        rootsAreComplete: Bool,
+        sessionRootsFingerprint: String,
+        sessionRootsChanged: Bool,
+        pricingChanged: Bool,
+        pricingContext: PricingContext,
+        nowMs: Int64,
+        options: Options,
+        checkCancellation: CostUsageScanner.CancellationCheck?) throws -> RefreshOutcome
+    {
+        var unfinishedFiles = PiSessionCostCacheIO.loadUnfinishedEntries(
+            pricingKey: pricingContext.pricingKey,
+            cacheRoot: options.cacheRoot,
+            calendar: range.calendar)
+        var forcedReparsePaths = Set<String>()
+        var disableUnfinishedBorrowing = false
+        let maxValidationRetries = 2
+
+        func refreshCache() throws -> Bool {
+            cache = cacheBeforeScan
+            updates.reusedUnfinished.removeAll()
+            return try self.scan(
+                roots: roots,
+                cache: &cache,
+                updates: &updates,
+                context: ScanContext(
+                    range: scanRange,
+                    rereadSince: cachedReports == nil
+                        ? .distantPast
+                        : options.forceRescan ? self.start(range) : nil,
+                    ignoreUnfinishedOnReread: options.forceRescan,
+                    unfinishedFiles: disableUnfinishedBorrowing ? [:] : unfinishedFiles,
+                    forcedReparsePaths: forcedReparsePaths,
+                    // Never mix roots or catalog versions after a failure.
+                    keepsPartialScan: !sessionRootsChanged && !pricingChanged,
+                    pricingContext: pricingContext,
+                    checkCancellation: checkCancellation))
+        }
+
+        var attempt = 0
+        while true {
+            var isComplete = try refreshCache()
+            if !isComplete, rootsAreComplete, scanRange.scanSinceKey < range.scanSinceKey {
+                // A damaged older file must not hold up a shorter period.
+                scanRange = range
+                isComplete = try refreshCache()
+            }
+            let reports = self.checkedReports(cache: cache, range: range)
+            guard isComplete, reports != nil else {
+                return RefreshOutcome(
+                    isComplete: isComplete,
+                    reports: reports,
+                    savedCompleteCache: false,
+                    disableUnfinishedBorrowing: disableUnfinishedBorrowing)
+            }
+
+            cache.scanSinceKey = scanRange.scanSinceKey
+            cache.scanUntilKey = scanRange.scanUntilKey
+            cache.pricingKey = pricingContext.pricingKey
+            cache.sessionRootsFingerprint = sessionRootsFingerprint
+            cache.lastScanUnixMs = nowMs
+            try checkCancellation?()
+            let saveOutcome = PiSessionCostCacheIO.saveCompleteAndPruneUnfinished(
+                cache: cache,
+                reusedUnfinished: updates.reusedUnfinished,
+                pricingKey: pricingContext.pricingKey,
+                cacheRoot: options.cacheRoot,
+                calendar: range.calendar,
+                fileMatchesCurrentDisk: { path, usage in
+                    self.sessionFileMetadata(at: URL(fileURLWithPath: path))?.matches(usage) == true
+                },
+                checkCancellation: checkCancellation)
+            switch saveOutcome {
+            case .saved:
+                return RefreshOutcome(
+                    isComplete: true,
+                    reports: reports,
+                    savedCompleteCache: true,
+                    disableUnfinishedBorrowing: disableUnfinishedBorrowing)
+            case let .revalidationFailed(rejectedPaths):
+                guard attempt < maxValidationRetries else {
+                    cache = cacheBeforeScan
+                    return RefreshOutcome(
+                        isComplete: false,
+                        reports: self.checkedReports(cache: cache, range: range),
+                        savedCompleteCache: false,
+                        disableUnfinishedBorrowing: disableUnfinishedBorrowing)
+                }
+                attempt += 1
+                forcedReparsePaths.formUnion(rejectedPaths)
+                for path in rejectedPaths {
+                    unfinishedFiles.removeValue(forKey: path)
+                }
+            case .validationUnavailable:
+                guard attempt < maxValidationRetries else {
+                    cache = cacheBeforeScan
+                    return RefreshOutcome(
+                        isComplete: false,
+                        reports: self.checkedReports(cache: cache, range: range),
+                        savedCompleteCache: false,
+                        disableUnfinishedBorrowing: disableUnfinishedBorrowing)
+                }
+                attempt += 1
+                forcedReparsePaths.formUnion(updates.reusedUnfinished.keys)
+                disableUnfinishedBorrowing = true
+                unfinishedFiles.removeAll()
+            case .cancelled:
+                throw CancellationError()
+            case .writeFailed:
+                return RefreshOutcome(
+                    isComplete: true,
+                    reports: reports,
+                    savedCompleteCache: false,
+                    disableUnfinishedBorrowing: disableUnfinishedBorrowing)
+            }
+        }
     }
 
     /// The menu asks for a shorter period than the spend overview, and both move on every day. The one cache they
@@ -787,18 +915,15 @@ enum PiSessionCostScanner {
                 modifiedAt: Date(timeIntervalSince1970: TimeInterval(metadata.mtimeUnixMs) / 1000),
                 calendar: context.range.calendar)
         } == true
-        let readCandidate: PiSessionFileUsage? = if let readUsage = updates.readFiles[path] {
-            if let readEntry = updates.readEntries[path] {
-                self.canReuseUnfinishedEntry(readEntry, for: context.range) ? readUsage : nil
-            } else {
-                !readUsage.skippedDays.isReached(by: context.range) ? readUsage : nil
-            }
-        } else {
-            nil
+        let forceReparse = context.forcedReparsePaths.contains(path)
+        let readCandidate: PiSessionFileUsage? = forceReparse ? nil : updates.reads[path].flatMap {
+            $0.canReuse(for: context.range) ? $0.usage : nil
         }
-        let complete = isReread ? nil : cache.files[path]
+        let complete = isReread || forceReparse ? nil : cache.files[path]
         let completeCandidate = complete.flatMap { !$0.skippedDays.isReached(by: context.range) ? $0 : nil }
-        let unfinishedEntry = context.ignoreUnfinishedOnReread && isReread ? nil : context.unfinishedFiles[path]
+        let unfinishedEntry = (context.ignoreUnfinishedOnReread && isReread) || forceReparse
+            ? nil
+            : context.unfinishedFiles[path]
         let unfinishedCandidate = unfinishedEntry.flatMap {
             self.canReuseUnfinishedEntry($0, for: context.range) ? $0 : nil
         }
@@ -826,28 +951,27 @@ enum PiSessionCostScanner {
                 metadata.size > usage.size &&
                 usage.parsedBytes > 0 && usage.parsedBytes <= metadata.size
         }
+        let start = growing ?? unread
         guard let parsed = try self.parsePiSessionFile(
-            fileURL: fileURL, fileMetadata: metadata, continuing: growing ?? unread, context: context),
+            fileURL: fileURL, fileMetadata: metadata, continuing: start, context: context),
             self.sessionFileMetadata(at: fileURL) == metadata
         else {
+            updates.reads.removeValue(forKey: path)
+            updates.reusedUnfinished.removeValue(forKey: path)
             if isReread, context.ignoreUnfinishedOnReread {
                 updates.invalidatedPaths.insert(path)
             }
             return false
         }
         cache.files[path] = parsed.usage
-        updates.readFiles[path] = parsed.usage
+        updates.reads[path] = ReadResult(
+            usage: parsed.usage,
+            contentSHA256: parsed.contentSHA256,
+            hasCrossDayDuplicateEntryID: parsed.hasCrossDayDuplicateEntryID,
+            scannedSinceKey: context.range.scanSinceKey,
+            scannedUntilKey: context.range.scanUntilKey,
+            wasAppend: start.parsedBytes > 0)
         updates.reusedUnfinished.removeValue(forKey: path)
-        if let digest = parsed.contentSHA256 {
-            updates.readEntries[path] = PiSessionCostCacheIO.UnfinishedFileEntry(
-                usage: parsed.usage,
-                contentSHA256: digest,
-                hasCrossDayDuplicateEntryID: parsed.hasCrossDayDuplicateEntryID,
-                scannedSinceKey: parsed.hasCrossDayDuplicateEntryID ? context.range.scanSinceKey : nil,
-                scannedUntilKey: parsed.hasCrossDayDuplicateEntryID ? context.range.scanUntilKey : nil)
-        } else {
-            updates.readEntries.removeValue(forKey: path)
-        }
         updates.invalidatedPaths.remove(path)
         return true
     }

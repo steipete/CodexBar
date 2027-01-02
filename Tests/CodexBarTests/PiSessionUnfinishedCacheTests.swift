@@ -338,7 +338,7 @@ struct PiSessionUnfinishedCacheTests {
                         size: 3,
                         parsedBytes: 3,
                         fileIdentity: "1:\(index)")
-                    PiSessionCostCacheIO.updateUnfinishedFiles(
+                    try? PiSessionCostCacheIO.updateUnfinishedFiles(
                         newlyParsed: [path: .init(usage: usage, contentSHA256: digest)],
                         pricingKey: pricingKey,
                         cacheRoot: cacheRoot,
@@ -369,12 +369,12 @@ struct PiSessionUnfinishedCacheTests {
             parsedBytes: 3,
             fileIdentity: "1:0",
             skippedDays: PiSkippedDays(lastBefore: "2026-08-01", firstAfter: nil))
-        PiSessionCostCacheIO.updateUnfinishedFiles(
+        try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [targetPath: .init(usage: wide, contentSHA256: targetDigest)],
             pricingKey: pricingKey,
             cacheRoot: env.cacheRoot,
             calendar: calendar)
-        PiSessionCostCacheIO.updateUnfinishedFiles(
+        try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [targetPath: .init(usage: narrow, contentSHA256: targetDigest)],
             pricingKey: pricingKey,
             cacheRoot: env.cacheRoot,
@@ -387,13 +387,12 @@ struct PiSessionUnfinishedCacheTests {
         var narrowCache = PiSessionCostCache()
         narrowCache.pricingKey = pricingKey
         narrowCache.files = [targetPath: narrow]
-        #expect(PiSessionCostCacheIO.save(cache: narrowCache, cacheRoot: env.cacheRoot, calendar: calendar))
-        PiSessionCostCacheIO.updateUnfinishedFiles(
-            newlyParsed: [:],
-            pruneAgainstCompleteCache: true,
+        #expect(PiSessionCostCacheIO.saveCompleteAndPruneUnfinished(
+            cache: narrowCache,
+            reusedUnfinished: [:],
             pricingKey: pricingKey,
             cacheRoot: env.cacheRoot,
-            calendar: calendar)
+            calendar: calendar) == .saved)
         #expect(PiSessionCostCacheIO.loadUnfinishedFiles(
             pricingKey: pricingKey, cacheRoot: env.cacheRoot, calendar: calendar)[targetPath] != nil)
 
@@ -404,13 +403,12 @@ struct PiSessionUnfinishedCacheTests {
             (path, PiSessionFileUsage(
                 mtimeUnixMs: Int64(1000 + index), size: 3, parsedBytes: 3, fileIdentity: "1:\(index)"))
         })
-        #expect(PiSessionCostCacheIO.save(cache: allCompleteCache, cacheRoot: env.cacheRoot, calendar: calendar))
-        PiSessionCostCacheIO.updateUnfinishedFiles(
-            newlyParsed: [:],
-            pruneAgainstCompleteCache: true,
+        #expect(PiSessionCostCacheIO.saveCompleteAndPruneUnfinished(
+            cache: allCompleteCache,
+            reusedUnfinished: [:],
             pricingKey: pricingKey,
             cacheRoot: env.cacheRoot,
-            calendar: calendar)
+            calendar: calendar) == .saved)
         #expect(!FileManager.default.fileExists(
             atPath: PiSessionCostCacheIO.unfinishedScanURL(cacheRoot: env.cacheRoot).path))
     }
@@ -425,7 +423,7 @@ struct PiSessionUnfinishedCacheTests {
         let path = url.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
         let digest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: path))
         let usage = PiSessionFileUsage(mtimeUnixMs: 1000, size: 3, parsedBytes: 3, fileIdentity: "1:1")
-        PiSessionCostCacheIO.updateUnfinishedFiles(
+        try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [path: .init(usage: usage, contentSHA256: digest)],
             pricingKey: pricingKey,
             cacheRoot: env.cacheRoot,
@@ -435,7 +433,7 @@ struct PiSessionUnfinishedCacheTests {
 
         try FileManager.default.removeItem(at: url)
         // Incomplete scan with nothing new or invalidated skips auxiliary work.
-        PiSessionCostCacheIO.updateUnfinishedFiles(
+        try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [:],
             pricingKey: pricingKey,
             cacheRoot: env.cacheRoot,
@@ -448,7 +446,7 @@ struct PiSessionUnfinishedCacheTests {
         let siblingPath = siblingURL.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
         let siblingDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: siblingPath))
         let siblingUsage = PiSessionFileUsage(mtimeUnixMs: 1001, size: 3, parsedBytes: 3, fileIdentity: "1:2")
-        PiSessionCostCacheIO.updateUnfinishedFiles(
+        try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [siblingPath: .init(usage: siblingUsage, contentSHA256: siblingDigest)],
             pricingKey: pricingKey,
             cacheRoot: env.cacheRoot,
@@ -673,7 +671,7 @@ struct PiSessionUnfinishedCacheTests {
         }
 
         let digest2 = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: canonical))
-        PiSessionCostCacheIO.updateUnfinishedFiles(
+        try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [canonical: .init(usage: snapshot2, contentSHA256: digest2)],
             pricingKey: pricingKey,
             cacheRoot: env.cacheRoot,
@@ -684,14 +682,13 @@ struct PiSessionUnfinishedCacheTests {
         var cache1 = PiSessionCostCache()
         cache1.pricingKey = pricingKey
         cache1.files = [canonical: snapshot1]
-        #expect(PiSessionCostCacheIO.save(cache: cache1, cacheRoot: env.cacheRoot, calendar: calendar))
-        PiSessionCostCacheIO.updateUnfinishedFiles(
-            newlyParsed: [:],
-            pruneAgainstCompleteCache: true,
+        #expect(PiSessionCostCacheIO.saveCompleteAndPruneUnfinished(
+            cache: cache1,
+            reusedUnfinished: [:],
             pricingKey: pricingKey,
             cacheRoot: env.cacheRoot,
             calendar: calendar,
-            fileMatchesCurrentDisk: diskMatcher)
+            fileMatchesCurrentDisk: diskMatcher) == .saved)
         let afterOlderComplete = PiSessionCostCacheIO.loadUnfinishedFiles(
             pricingKey: pricingKey, cacheRoot: env.cacheRoot, calendar: calendar)
         #expect(afterOlderComplete[canonical] == snapshot2)
@@ -700,20 +697,19 @@ struct PiSessionUnfinishedCacheTests {
         var cache2 = PiSessionCostCache()
         cache2.pricingKey = pricingKey
         cache2.files = [canonical: snapshot2]
-        #expect(PiSessionCostCacheIO.save(cache: cache2, cacheRoot: env.cacheRoot, calendar: calendar))
-        PiSessionCostCacheIO.updateUnfinishedFiles(
-            newlyParsed: [:],
-            pruneAgainstCompleteCache: true,
+        #expect(PiSessionCostCacheIO.saveCompleteAndPruneUnfinished(
+            cache: cache2,
+            reusedUnfinished: [:],
             pricingKey: pricingKey,
             cacheRoot: env.cacheRoot,
             calendar: calendar,
-            fileMatchesCurrentDisk: diskMatcher)
+            fileMatchesCurrentDisk: diskMatcher) == .saved)
         #expect(!FileManager.default.fileExists(
             atPath: PiSessionCostCacheIO.unfinishedScanURL(cacheRoot: env.cacheRoot).path))
     }
 
     @Test
-    func `healthy complete scan creates neither unfinished cache nor lock file`() throws {
+    func `healthy complete scan creates no unfinished cache and initializes coordination lock`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let calendar = try Self.utcCalendar()
@@ -730,7 +726,7 @@ struct PiSessionUnfinishedCacheTests {
         let lockURL = unfinishedURL.appendingPathExtension("lock")
         #expect(FileManager.default.fileExists(atPath: cacheURL.path))
         #expect(!FileManager.default.fileExists(atPath: unfinishedURL.path))
-        #expect(!FileManager.default.fileExists(atPath: lockURL.path))
+        #expect(FileManager.default.fileExists(atPath: lockURL.path))
     }
 
     @Test
@@ -767,7 +763,7 @@ struct PiSessionUnfinishedCacheTests {
             pricingKey: pricingKey, cacheRoot: env.cacheRoot, calendar: calendar)[canonical])
         let existingDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: canonical))
         Thread.sleep(forTimeInterval: 0.05)
-        PiSessionCostCacheIO.updateUnfinishedFiles(
+        try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [canonical: .init(usage: existing, contentSHA256: existingDigest)],
             pricingKey: pricingKey,
             cacheRoot: env.cacheRoot,
@@ -925,7 +921,7 @@ extension PiSessionUnfinishedCacheTests {
         let oldDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: oldPath))
 
         // Seed unfinished cache with both recent and old rows.
-        PiSessionCostCacheIO.updateUnfinishedFiles(
+        try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [
                 recentPath: .init(usage: recentUsage, contentSHA256: recentDigest),
                 oldPath: .init(usage: oldUsage, contentSHA256: oldDigest),
@@ -934,20 +930,16 @@ extension PiSessionUnfinishedCacheTests {
             cacheRoot: env.cacheRoot,
             calendar: calendar)
 
-        // Simulate a 30-day complete refresh overwriting pi-sessions-v11.json with ONLY recentPath.
+        // A 30-day complete refresh publishing only recentPath must keep oldPath in the unfinished cache.
         var narrowerComplete = PiSessionCostCache()
         narrowerComplete.pricingKey = pricingKey
         narrowerComplete.files = [recentPath: recentUsage]
-        #expect(PiSessionCostCacheIO.save(cache: narrowerComplete, cacheRoot: env.cacheRoot, calendar: calendar))
-
-        // An overlapping 365-day complete refresh resumes to prune after saving earlier:
-        // only rows covered by the CURRENT on-disk complete cache may be pruned, so oldPath must survive.
-        PiSessionCostCacheIO.updateUnfinishedFiles(
-            newlyParsed: [:],
-            pruneAgainstCompleteCache: true,
+        #expect(PiSessionCostCacheIO.saveCompleteAndPruneUnfinished(
+            cache: narrowerComplete,
+            reusedUnfinished: [:],
             pricingKey: pricingKey,
             cacheRoot: env.cacheRoot,
-            calendar: calendar)
+            calendar: calendar) == .saved)
         let remaining = PiSessionCostCacheIO.loadUnfinishedFiles(
             pricingKey: pricingKey, cacheRoot: env.cacheRoot, calendar: calendar)
         #expect(remaining[recentPath] == nil)
@@ -967,24 +959,22 @@ extension PiSessionUnfinishedCacheTests {
         let usage = PiSessionFileUsage(mtimeUnixMs: 1000, size: 8, parsedBytes: 8, fileIdentity: "1:1")
 
         // Repriced incomplete scan (P2) persists unfinished cache.
-        PiSessionCostCacheIO.updateUnfinishedFiles(
+        try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [path: .init(usage: usage, contentSHA256: digest)],
             pricingKey: newPricingKey,
             cacheRoot: env.cacheRoot,
             calendar: calendar)
 
-        // Older complete scan (P1) had saved complete cache for P1 and now attempts to prune.
+        // Older complete scan (P1) saves complete cache for P1 and must leave P2's unfinished cache intact.
         var oldComplete = PiSessionCostCache()
         oldComplete.pricingKey = oldPricingKey
         oldComplete.files = [path: usage]
-        #expect(PiSessionCostCacheIO.save(cache: oldComplete, cacheRoot: env.cacheRoot, calendar: calendar))
-
-        PiSessionCostCacheIO.updateUnfinishedFiles(
-            newlyParsed: [:],
-            pruneAgainstCompleteCache: true,
+        #expect(PiSessionCostCacheIO.saveCompleteAndPruneUnfinished(
+            cache: oldComplete,
+            reusedUnfinished: [:],
             pricingKey: oldPricingKey,
             cacheRoot: env.cacheRoot,
-            calendar: calendar)
+            calendar: calendar) == .saved)
 
         // P2's unfinished cache file must remain intact.
         let unfinishedURL = PiSessionCostCacheIO.unfinishedScanURL(cacheRoot: env.cacheRoot)
@@ -1043,10 +1033,23 @@ extension PiSessionUnfinishedCacheTests {
                 return self.value
             }
         }
+        final class OnceFlag: @unchecked Sendable {
+            private let lock = NSLock()
+            private var fired = false
+            func tryFire() -> Bool {
+                self.lock.withLock {
+                    if self.fired { return false }
+                    self.fired = true
+                    return true
+                }
+            }
+        }
+        let pausedOnce = OnceFlag()
         let resultBox = ScanResultBox()
 
         DispatchQueue.global().async {
             let observer: @Sendable () -> Void = {
+                guard pausedOnce.tryFire() else { return }
                 enteredBParse.signal()
                 allowResume.wait()
             }
@@ -1085,78 +1088,168 @@ extension PiSessionUnfinishedCacheTests {
 
     @Test
     func `complete cache save serializes with unfinished cache lock`() throws {
+        final class ResultBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value: PiSessionCostScanner.DailyReportResult?
+            func set(_ value: PiSessionCostScanner.DailyReportResult?) { self.lock.withLock { self.value = value } }
+            func get() -> PiSessionCostScanner.DailyReportResult? { self.lock.withLock { self.value } }
+        }
+
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let calendar = try Self.utcCalendar()
-        let pricingKey = "serialized-save-v1"
-        let recentURL = try env.writePiSessionFile(relativePath: "a-recent.jsonl", contents: "{\"a\":1}\n")
-        let oldURL = try env.writePiSessionFile(relativePath: "b-old.jsonl", contents: "{\"b\":2}\n")
-        let recentPath = recentURL.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
-        let oldPath = oldURL.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
-        let recentUsage = PiSessionFileUsage(mtimeUnixMs: 1000, size: 8, parsedBytes: 8, fileIdentity: "1:1")
-        let oldUsage = PiSessionFileUsage(mtimeUnixMs: 900, size: 8, parsedBytes: 8, fileIdentity: "1:2")
-        let recentDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: recentPath))
-        let oldDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: oldPath))
+        let today = try #require(ISO8601DateFormatter().date(from: "2026-09-19T12:00:00Z"))
+        func offset(_ days: Int) -> Date { calendar.date(byAdding: .day, value: days, to: today)! }
+        let shortSince = offset(-29)
+        let wideSince = offset(-364)
 
-        PiSessionCostCacheIO.updateUnfinishedFiles(
-            newlyParsed: [
-                recentPath: .init(usage: recentUsage, contentSHA256: recentDigest),
-                oldPath: .init(usage: oldUsage, contentSHA256: oldDigest),
-            ],
-            pricingKey: pricingKey,
-            cacheRoot: env.cacheRoot,
-            calendar: calendar)
+        let recentURL = try Self.writeMessage(env: env, name: "a-recent.jsonl", day: offset(-2), input: 10, output: 0)
+        let oldURL = try Self.writeMessage(env: env, name: "b-old.jsonl", day: offset(-90), input: 20, output: 0)
+        let recoveringURL = try env.writePiSessionFile(relativePath: "c-recovering.jsonl", contents: "{\"partial\":")
+        let validRecovering = try env.jsonl([
+            Self.entry(env: env, day: offset(-120), id: "turn-3", input: 30, output: 0),
+        ])
+        try FileManager.default.setAttributes([.modificationDate: offset(-2)], ofItemAtPath: recentURL.path)
+        try FileManager.default.setAttributes([.modificationDate: offset(-90)], ofItemAtPath: oldURL.path)
+        try FileManager.default.setAttributes([.modificationDate: offset(-120)], ofItemAtPath: recoveringURL.path)
 
-        var wideCache = PiSessionCostCache()
-        wideCache.pricingKey = pricingKey
-        wideCache.files = [recentPath: recentUsage, oldPath: oldUsage]
-        let wideCacheSnapshot = wideCache
+        let options = try Self.fixedRootOptions(env: env, calendar: calendar)
+        let completeURL = PiSessionCostCacheIO.cacheFileURL(cacheRoot: env.cacheRoot)
+        let unfinishedURL = PiSessionCostCacheIO.unfinishedScanURL(cacheRoot: env.cacheRoot)
+        let lockURL = unfinishedURL.appendingPathExtension("lock")
 
-        var narrowCache = PiSessionCostCache()
-        narrowCache.pricingKey = pricingKey
-        narrowCache.files = [recentPath: recentUsage]
-        let narrowCacheSnapshot = narrowCache
+        // Start from a completely empty cache directory (no complete cache, no auxiliary cache, no lock file).
+        #expect(!FileManager.default.fileExists(atPath: completeURL.path))
+        #expect(!FileManager.default.fileExists(atPath: unfinishedURL.path))
+        #expect(!FileManager.default.fileExists(atPath: lockURL.path))
 
-        // Verify saveCompleteAndPruneUnfinished holds the lock across complete write and prune so an
-        // overlapping narrower complete save cannot interleave between them.
-        let pausedAfterWrite = DispatchSemaphore(value: 0)
-        let allowPrune = DispatchSemaphore(value: 0)
-        let wideDone = DispatchSemaphore(value: 0)
-        let narrowSaveDone = DispatchSemaphore(value: 0)
+        // Pause the 30-day production scanner right before lock acquisition (while cache dir is still empty).
+        let shortPausedBeforeLock = DispatchSemaphore(value: 0)
+        let allowShortToProceed = DispatchSemaphore(value: 0)
+        let shortDone = DispatchSemaphore(value: 0)
+        let shortResult = ResultBox()
 
         DispatchQueue.global().async {
-            let hook: @Sendable () -> Void = {
-                pausedAfterWrite.signal()
-                allowPrune.wait()
+            let beforeLockHook: @Sendable () -> Void = {
+                shortPausedBeforeLock.signal()
+                allowShortToProceed.wait()
             }
-            let outcome = PiSessionCostCacheIO.$afterCompleteSaveBeforePruneForTesting.withValue(hook) {
-                PiSessionCostCacheIO.saveCompleteAndPruneUnfinished(
-                    cache: wideCacheSnapshot,
-                    reusedUnfinished: [:],
-                    pricingKey: pricingKey,
-                    cacheRoot: env.cacheRoot,
-                    calendar: calendar)
+            let result = try? PiSessionCostCacheIO.$beforeCompleteSaveLockForTesting.withValue(beforeLockHook) {
+                try PiSessionCostScanner.loadDailyReportResultCancellable(
+                    provider: .pi,
+                    since: shortSince,
+                    until: today,
+                    now: today.addingTimeInterval(1),
+                    options: options,
+                    checkCancellation: nil)
             }
-            #expect(outcome == .saved)
+            shortResult.set(result)
+            shortDone.signal()
+        }
+
+        #expect(shortPausedBeforeLock.wait(timeout: .now() + 10) == .success)
+        #expect(!FileManager.default.fileExists(atPath: completeURL.path))
+        #expect(!FileManager.default.fileExists(atPath: unfinishedURL.path))
+        #expect(!FileManager.default.fileExists(atPath: lockURL.path))
+
+        // While 30-day is paused, an incomplete 365-day scan creates auxiliary state for the first time.
+        let wideIncomplete = try Self.countedScan(
+            provider: .pi, since: offset(-364), until: today, now: today.addingTimeInterval(2), options: options)
+        #expect(!wideIncomplete.result.isComplete)
+        #expect(FileManager.default.fileExists(atPath: unfinishedURL.path))
+        #expect(FileManager.default.fileExists(atPath: lockURL.path))
+
+        // Now repair the damaged old file and start a 365-day production scanner paused after complete write,
+        // before pruning unfinished.json.
+        try validRecovering.write(to: recoveringURL, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: offset(-120)], ofItemAtPath: recoveringURL.path)
+
+        let widePausedBeforePrune = DispatchSemaphore(value: 0)
+        let allowWidePrune = DispatchSemaphore(value: 0)
+        let wideDone = DispatchSemaphore(value: 0)
+        let wideResult = ResultBox()
+
+        DispatchQueue.global().async {
+            let afterWriteHook: @Sendable () -> Void = {
+                widePausedBeforePrune.signal()
+                allowWidePrune.wait()
+            }
+            let result = try? PiSessionCostCacheIO.$afterCompleteSaveBeforePruneForTesting.withValue(afterWriteHook) {
+                try PiSessionCostScanner.loadDailyReportResultCancellable(
+                    provider: .pi,
+                    since: wideSince,
+                    until: today,
+                    now: today.addingTimeInterval(3),
+                    options: options,
+                    checkCancellation: nil)
+            }
+            wideResult.set(result)
             wideDone.signal()
         }
 
-        #expect(pausedAfterWrite.wait(timeout: .now() + 10) == .success)
+        #expect(widePausedBeforePrune.wait(timeout: .now() + 10) == .success)
 
-        DispatchQueue.global().async {
-            _ = PiSessionCostCacheIO.save(cache: narrowCacheSnapshot, cacheRoot: env.cacheRoot, calendar: calendar)
-            narrowSaveDone.signal()
-        }
+        // Release the 30-day production writer: it MUST block on the lock instead of bypassing it.
+        allowShortToProceed.signal()
+        #expect(shortDone.wait(timeout: .now() + 0.15) == .timedOut)
+        #expect(PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot).files.count == 3)
 
-        #expect(narrowSaveDone.wait(timeout: .now() + 0.15) == .timedOut)
-        #expect(PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot).files.count == 2)
-
-        allowPrune.signal()
+        // Once the 365-day writer finishes pruning and releases the lock, both writers settle cleanly.
+        allowWidePrune.signal()
         #expect(wideDone.wait(timeout: .now() + 5) == .success)
-        #expect(narrowSaveDone.wait(timeout: .now() + 5) == .success)
-        #expect(!FileManager.default.fileExists(
-            atPath: PiSessionCostCacheIO.unfinishedScanURL(cacheRoot: env.cacheRoot).path))
-        #expect(PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot).files.keys.sorted() == [recentPath])
+        #expect(shortDone.wait(timeout: .now() + 5) == .success)
+        #expect(wideResult.get()?.isComplete == true)
+        #expect(wideResult.get()?.report.summary?.totalTokens == 60)
+        #expect(shortResult.get()?.isComplete == true)
+        #expect(shortResult.get()?.report.summary?.totalTokens == 10)
+        #expect(!FileManager.default.fileExists(atPath: unfinishedURL.path))
+
+        // Second scenario from an empty cache directory: a 30-day complete scan finishing while a 365-day
+        // scan is still incomplete must retain reusable long-window rows for the next 365-day scan.
+        let env2 = try CostUsageTestEnvironment()
+        defer { env2.cleanup() }
+        let recent2 = try Self.writeMessage(env: env2, name: "a-recent.jsonl", day: offset(-2), input: 10, output: 0)
+        let old2 = try Self.writeMessage(env: env2, name: "b-old.jsonl", day: offset(-90), input: 20, output: 0)
+        let damaged2 = try env2.writePiSessionFile(relativePath: "c-damaged.jsonl", contents: "{\"partial\":")
+        try FileManager.default.setAttributes([.modificationDate: offset(-2)], ofItemAtPath: recent2.path)
+        try FileManager.default.setAttributes([.modificationDate: offset(-90)], ofItemAtPath: old2.path)
+        try FileManager.default.setAttributes([.modificationDate: offset(-120)], ofItemAtPath: damaged2.path)
+        let options2 = try Self.fixedRootOptions(env: env2, calendar: calendar)
+
+        let short2Paused = DispatchSemaphore(value: 0)
+        let allowShort2 = DispatchSemaphore(value: 0)
+        let short2Done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            let beforeLockHook: @Sendable () -> Void = {
+                short2Paused.signal()
+                allowShort2.wait()
+            }
+            _ = try? PiSessionCostCacheIO.$beforeCompleteSaveLockForTesting.withValue(beforeLockHook) {
+                try PiSessionCostScanner.loadDailyReportResultCancellable(
+                    provider: .pi,
+                    since: shortSince,
+                    until: today,
+                    now: today.addingTimeInterval(1),
+                    options: options2,
+                    checkCancellation: nil)
+            }
+            short2Done.signal()
+        }
+        #expect(short2Paused.wait(timeout: .now() + 10) == .success)
+
+        let wide2First = try Self.countedScan(
+            provider: .pi, since: offset(-364), until: today, now: today.addingTimeInterval(2), options: options2)
+        #expect(!wide2First.result.isComplete)
+        #expect(wide2First.parses == 3)
+
+        allowShort2.signal()
+        #expect(short2Done.wait(timeout: .now() + 5) == .success)
+
+        // The 30-day complete write pruned only recent2; b-old.jsonl stays reusable in unfinished cache.
+        let wide2Next = try Self.countedScan(
+            provider: .pi, since: offset(-364), until: today, now: today.addingTimeInterval(3), options: options2)
+        #expect(!wide2Next.result.isComplete)
+        #expect(wide2Next.parses == 1)
     }
 
     @Test
@@ -1175,14 +1268,14 @@ extension PiSessionUnfinishedCacheTests {
         try "{\"a\":2}\n".write(to: url, atomically: false, encoding: .utf8)
         let currentDigest = try #require(PiSessionCostCacheIO.fileContentSHA256(atPath: path))
         let currentUsage = PiSessionFileUsage(mtimeUnixMs: 2000, size: 8, parsedBytes: 8, fileIdentity: "1:1")
-        PiSessionCostCacheIO.updateUnfinishedFiles(
+        try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [path: .init(usage: currentUsage, contentSHA256: currentDigest)],
             pricingKey: newPricingKey,
             cacheRoot: env.cacheRoot,
             calendar: calendar)
 
         // Old pricing P1 submits a non-empty candidate that fails disk digest verification.
-        PiSessionCostCacheIO.updateUnfinishedFiles(
+        try PiSessionCostCacheIO.updateUnfinishedFiles(
             newlyParsed: [path: .init(usage: staleUsage, contentSHA256: staleDigest)],
             pricingKey: oldPricingKey,
             cacheRoot: env.cacheRoot,
@@ -1235,13 +1328,13 @@ extension PiSessionUnfinishedCacheTests {
         #expect(wideAgain.parses == 1)
     }
 
-    private static func utcCalendar() throws -> Calendar {
+    static func utcCalendar() throws -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
         return calendar
     }
 
-    private static func fixedRootOptions(
+    static func fixedRootOptions(
         env: CostUsageTestEnvironment,
         calendar: Calendar) throws -> PiSessionCostScanner.Options
     {
@@ -1256,7 +1349,7 @@ extension PiSessionUnfinishedCacheTests {
             environment: ["HOME": env.root.path])
     }
 
-    private static func writeMessage(
+    static func writeMessage(
         env: CostUsageTestEnvironment,
         name: String,
         day: Date,
@@ -1268,7 +1361,7 @@ extension PiSessionUnfinishedCacheTests {
             contents: env.jsonl([self.entry(env: env, day: day, id: "turn-1", input: input, output: output)]))
     }
 
-    private static func entry(
+    static func entry(
         env: CostUsageTestEnvironment,
         day: Date,
         id: String,
@@ -1289,7 +1382,7 @@ extension PiSessionUnfinishedCacheTests {
         ]
     }
 
-    private static func catalog(inputCostPerMillion: Double) throws -> ModelsDevCatalog {
+    static func catalog(inputCostPerMillion: Double) throws -> ModelsDevCatalog {
         let json = """
         {"openai":{"id":"openai","models":{"gpt-5.6-sol":{
           "id":"gpt-5.6-sol",
@@ -1299,7 +1392,7 @@ extension PiSessionUnfinishedCacheTests {
         return try JSONDecoder().decode(ModelsDevCatalog.self, from: Data(json.utf8))
     }
 
-    private static func currentPricingKey(now: Date, cacheRoot: URL) -> String {
+    static func currentPricingKey(now: Date, cacheRoot: URL) -> String {
         let artifact = ModelsDevCache.load(now: now, cacheRoot: cacheRoot).artifact
         return CostUsagePricingKey.codex(
             modelsDevArtifact: artifact,
@@ -1310,7 +1403,7 @@ extension PiSessionUnfinishedCacheTests {
             customPricingFingerprint: CostUsageCustomPricing.load().fingerprint)
     }
 
-    private static func countedScan(
+    static func countedScan(
         provider: UsageProvider,
         since: Date,
         until: Date,

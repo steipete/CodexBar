@@ -154,8 +154,13 @@ public struct CodexBarConfigStore: @unchecked Sendable {
 /// Serializes compare-and-replace across processes without locking the inode replaced by rename.
 enum PrivateFileWriteLock {
     static func withLock(
-        for fileURL: URL, fileManager: FileManager = .default, wait: Bool = true, _ body: () throws -> Void) throws
+        for fileURL: URL,
+        fileManager: FileManager = .default,
+        wait: Bool = true,
+        checkCancellation: (() throws -> Void)? = nil,
+        _ body: () throws -> Void) throws
     {
+        try checkCancellation?()
         try fileManager.createDirectory(
             at: fileURL.deletingLastPathComponent(),
             withIntermediateDirectories: true)
@@ -170,12 +175,24 @@ enum PrivateFileWriteLock {
         guard fstat(descriptor, &metadata) == 0,
               metadata.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), metadata.st_uid == geteuid()
         else { throw POSIXError(.EINVAL) }
-        while flock(descriptor, LOCK_EX | (wait ? 0 : LOCK_NB)) != 0 {
-            if errno == EINTR { continue }
-            if !wait, errno == EWOULDBLOCK { return }
+        let useNonBlocking = !wait || checkCancellation != nil
+        while flock(descriptor, LOCK_EX | (useNonBlocking ? LOCK_NB : 0)) != 0 {
+            if errno == EINTR {
+                try checkCancellation?()
+                continue
+            }
+            if errno == EWOULDBLOCK || errno == EAGAIN {
+                if !wait { return }
+                if let checkCancellation {
+                    try checkCancellation()
+                    Thread.sleep(forTimeInterval: 0.01)
+                    continue
+                }
+            }
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         defer { _ = flock(descriptor, LOCK_UN) }
+        try checkCancellation?()
         try body()
     }
 }
